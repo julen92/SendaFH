@@ -516,7 +516,9 @@ function Own.findGate(g, level)
 				if Guides.Matches(goal.only, player) then
 					if goal.t == "level" then
 						opening = true
-						if (goal.level or 0) > need then need = goal.level end
+						-- A grind camp ends at goal.level, but opens at the guide's entry level.
+						local entry = (goal.grind and g.minLevel) or goal.level or 0
+						if entry > need then need = entry end
 					elseif goal.t == "accept" then
 						opening = true
 						giver = giver or goal

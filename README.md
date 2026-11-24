@@ -14,6 +14,14 @@
   <a href="https://github.com/fitzforge/polestar">Polestar original</a>
 </p>
 
+## Clarofluvial, Monte Hyjal y grindeo AoE
+
+Clarofluvial tiene una ruta para cada facción. Monte Hyjal reúne 160 pasos y continúa hacia Silithus. En la beta 0.6.4, busca **AoE** en `/senda guides` para empezar con **Mago Escarcha al 14** o **Paladín Protección al 20**. El 22 es el objetivo del primer campamento de paladín.
+
+![Las cuatro guías de SendaFH](docs/sendafh/guias-0.6.4/guias-de-senda.gif)
+
+[Ver las cinco demostraciones dentro del juego](docs/sendafh/guias-0.6.4/README.md) · [Descargas oficiales de SendaFH](https://www.curseforge.com/wow/addons/sendafh/files)
+
 ## Qué es SendaFH
 
 **SendaFH es una adaptación de [Polestar](https://github.com/fitzforge/polestar), de Fitz y sus colaboradores**, mantenida por Forever Hispano. Partimos de su trabajo y añadimos nuestra traducción, estilo visual y soporte para la comunidad hispana.
