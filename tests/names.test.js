@@ -149,15 +149,15 @@ emit({ N.Localised(), N.Quest(176) or false, N.Npc(448) or false, N.Object(68) o
 
 test('the names pack is optional: never reported missing, named when it is from another version', () => {
 	const check = (addons) => run({
-		before: `stub.addons = { { name = "SendaFH" }, { name = "SendaFH_Guides" }, { name = "SendaFH_Codex" }${addons} }`,
+		before: `stub.addons = { { name = "SendaFH" }, { name = "SendaFH_Guides" }, { name = "SendaFH_Guides_Alliance" }, { name = "SendaFH_Codex" }${addons} }`,
 		script: 'local missing, stale = SendaFH.Data.CheckInstall(); emit({ table.concat(missing, ","), table.concat(stale, ",") })',
 	})[0];
 	assert.deepEqual(check(''), ['', '']);
 	assert.deepEqual(check(', { name = "SendaFH_Names_frFR" }'), ['', '']);
 	assert.deepEqual(run({
-		before: 'stub.addons = { { name = "SendaFH" }, { name = "SendaFH_Guides" }, { name = "SendaFH_Codex" }, { name = "SendaFH_Names_frFR" } }\nstub.addonMeta["SendaFH_Names_frFR"] = { Version = "0.0.1" }',
+		before: 'stub.addons = { { name = "SendaFH" }, { name = "SendaFH_Guides" }, { name = "SendaFH_Guides_Alliance" }, { name = "SendaFH_Codex" }, { name = "SendaFH_Names_frFR" } }\nstub.addonMeta["SendaFH_Names_frFR"] = { Version = "0.0.1" }',
 		script: 'local missing, stale = SendaFH.Data.CheckInstall(); emit({ table.concat(missing, ","), table.concat(stale, ",") })',
-	})[0], ['', 'SendaFH_Names_frFR (0.0.1)']);
+	})[0], ['', 'SendaFH_Names_frFR 0.0.1']);
 });
 
 // ---------------------------------------------------------------------------
@@ -197,8 +197,8 @@ test('an English client keeps the guide\'s English, its quest title before the c
 test('the target button\'s macro targets the French name; an English client\'s the English one', () => {
 	const script = 'local B = SendaFH.QoL.Buttons; emit(B.TargetMacro(B.TargetNames(), 1))';
 	const before = 'stub.world.accept(7, { { text = "Kobold Vermin slain: 0/10", required = 10 }, { text = "Handful of Oats: 0/8", required = 8 } })';
-	assert.deepEqual(run({ guide: true, before, script }), ['/targetexact Vermine kobold']);
-	assert.deepEqual(run({ locale: null, guide: true, before, script }), ['/targetexact Kobold Vermin']);
+	assert.deepEqual(run({ guide: true, before, script }), ['/cleartarget [nocombat]\n/targetexact Vermine kobold\n/cleartarget [dead]']);
+	assert.deepEqual(run({ locale: null, guide: true, before, script }), ['/cleartarget [nocombat]\n/targetexact Kobold Vermin\n/cleartarget [dead]']);
 });
 
 const fs = require('node:fs');

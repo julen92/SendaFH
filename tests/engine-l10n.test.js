@@ -77,7 +77,7 @@ SendaFH.RegisterGuide({ id = "test/darkshire", pack = "test", title = "Darkshire
 	{ goals = { { t = "sethome", npc = 6790, npcName = "Innkeeper Trelayne", location = "Darkshire", area = 42 } } },
 	{ goals = { { t = "getfp", npc = 2409, npcName = "Felicia Maline", location = "Darkshire", node = 12, area = 42 } } },
 	{ goals = { { t = "fly", location = "Stormwind City", area = 1519 } } },
-	{ goals = { { t = "hearth", location = "Darkshire", area = 42 } } },
+	{ goals = { { t = "hearth", location = "Darkshire", area = 42 }, { t = "note", text = "Back to the inn." } } }, -- keep the arrival visible even when a standalone hearth would be skipped
 	{ goals = { { t = "level", level = 60 } } },
 } })
 `;
@@ -171,7 +171,7 @@ test('a goal the compiler left without an ID keeps matching by its English name:
 	const GUIDE = `
 SendaFH.RegisterGuide({ id = "test/names", pack = "test", title = "Names", faction = "Alliance", minLevel = 1, maxLevel = 60, steps = {
 	{ goals = { { t = "sethome", location = "Darkshire" } } },
-	{ goals = { { t = "hearth", location = "Darkshire" } } },
+	{ goals = { { t = "hearth", location = "Darkshire" }, { t = "note", text = "Back to the inn." } } }, -- keep the arrival visible even when a standalone hearth would be skipped
 	{ goals = { { t = "getfp", location = "Darkshire" } } },
 	{ goals = { { t = "level", level = 60 } } },
 } })

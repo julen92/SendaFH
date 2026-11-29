@@ -310,10 +310,11 @@ async function checkCmd(argv) {
 	const { checkVendored } = require('../lib/nav/vendor');
 	const { checkPack } = require('../lib/nav/pack');
 	const out = o.out ? path.resolve(o.out) : NAV_ADDON;
-	const problems = [...checkVendored(out), ...checkPack(out)];
+	const split = fs.existsSync(path.join(path.dirname(out), 'SendaFH_Nav_EK')) || fs.existsSync(path.join(path.dirname(out), 'SendaFH_Nav_Kalimdor'));
+	const problems = split ? require('../lib/nav/distribution').checkDistribution(out) : [...checkVendored(out), ...checkPack(out)];
 	for (const p of problems) console.error(`nav check: ${p}`);
 	if (problems.length) return 1;
-	console.log('nav check: the vendored files match UPSTREAM.json and the packed maps PACK.json');
+	console.log('nav check: the navigation reader and packed maps match their manifests');
 	return 0;
 }
 

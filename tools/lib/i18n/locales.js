@@ -12,8 +12,8 @@
 
 const LOCALES = {
 	deDE: { language: 'German', status: 'reviewed', translators: ['thecodingcortex'] },
-	esES: { language: 'Spanish (Spain)', status: 'ai', translators: [] },
-	esMX: { language: 'Spanish (Latin America)', status: 'ai', translators: ['CDVolvik'] },
+	esES: { language: 'Spanish (Spain)', status: 'reviewed', translators: ['Forever Hispano'] },
+	esMX: { language: 'Spanish (Latin America)', status: 'reviewed', translators: ['CDVolvik', 'Forever Hispano'] },
 	frFR: { language: 'French', status: 'reviewed', translators: ['Yendi'] },
 	koKR: { language: 'Korean', status: 'ai', translators: [] },
 	ptBR: { language: 'Portuguese (Brazil)', status: 'ai', translators: [] },

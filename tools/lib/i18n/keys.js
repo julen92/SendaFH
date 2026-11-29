@@ -144,7 +144,7 @@ function keysInSource(src, file) {
 // Each list names where its values come from; a value added there is added here.
 const DATA_KEYS = {
 	// The guide format's categories (docs/GUIDE_FORMAT.md, `category`; UI/Picker.lua CATEGORIES, UI.Category).
-	'UI/Picker.lua': ['Leveling', 'Class', 'Professions', 'Reputation', 'Exploration', 'Legacy', 'Collectibles'],
+	'UI/Picker.lua': ['Leveling', 'Class', 'Professions', 'Reputation', 'Exploration', 'Legacy', 'Collectibles', 'Miscellaneous'],
 	// UI.RaceName: Forever's race files (tools/lib/game/races.js) as RACE_NAMES words them,
 	// where the client has no name for the race (Skyborne) or no C_CreatureInfo.GetRaceInfo;
 	// UI.ClassName when the client has no LOCALIZED_CLASS_NAMES_MALE.
@@ -154,6 +154,7 @@ const DATA_KEYS = {
 	'Lookup/Sources.lua': ['Alchemy', 'Blacksmithing', 'Enchanting', 'Engineering', 'Herbalism', 'Leatherworking', 'Mining', 'Skinning', 'Tailoring', 'Cooking', 'Fishing', 'First Aid'],
 	// ns.stage (Core/Init.lua), the chip beside the version (Theme/Widgets.lua).
 	'Core/Init.lua': ['Beta'],
+	'Core/Engine.lua': ['Riding'],
 };
 
 // The spec labels of Gear/Weights.lua (`label = "..."` in a spec row), shown through L[spec.label].
@@ -210,6 +211,34 @@ function extractKeys(addonDir) {
 		for (const key of list) add(key, { file, line: 0, data: true });
 	}
 	for (const key of specLabels(addonDir)) add(key, { file: 'Gear/Weights.lua', line: 0, data: true });
+	// These labels are looked up as L[variable]. The Codex stores each page
+	// as a Lua source string, so decode that outer literal before reading notes.
+	const dataFields = [
+		['Core/ClassTrainers.lua', 'landmark'],
+		['Dungeons/Dungeons.lua', 'note'],
+		['Talents/Builds.lua', 'specs'],
+		['../SendaFH_Codex/Dungeons1.lua', 'note'],
+	];
+	for (const [rel, field] of dataFields) {
+		const file = path.resolve(addonDir, rel);
+		if (!fs.existsSync(file)) continue;
+		const tokens = tokenize(fs.readFileSync(file, 'utf8'), rel);
+		const pages = rel.startsWith('../') ? tokens.filter(t => t.type === 'string' && t.value.startsWith('return {')).map(t => tokenize(t.value, rel)) : [tokens];
+		for (const page of pages) {
+			for (let i = 0; i < page.length - 2; i++) {
+				if (page[i].type !== 'name' || page[i].value !== field || page[i+1].value !== '=') continue;
+				const value = page[i+2];
+				const where = { file: rel, line: page[i].line, data: true };
+				if (value.type === 'string') add(value.value, where);
+				if (field === 'specs' && value.value === '{') {
+					for (let j = i+3; j < page.length && page[j].value !== '}'; j++) {
+						if (page[j].type === 'string') add(page[j].value, where);
+					}
+				}
+			}
+		}
+	}
+
 	return keys;
 }
 
