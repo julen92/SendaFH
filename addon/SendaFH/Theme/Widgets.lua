@@ -2543,3 +2543,20 @@ function W.OnOptionsRegistered(fn)
 end
 
 ns.On("SENDAFH_HIDDEN", function() W.HideMenu(); W.HideTooltip() end)
+
+function W.FrameClose(frame, close)
+	local function paint() close:SetShown(not Theme.Kit()) end
+	paint()
+	Theme.OnChanged(paint)
+	Theme.Repaint(frame)
+end
+
+function W.FitText(fs, width)
+	local path, size, flags = fs:GetFont()
+	if not path or not size then return end
+	local normal = fs.psNormalSize or size
+	fs.psNormalSize = normal
+	fs:SetFont(path, normal, flags)
+	local used = W.TextWidth(fs)
+	if used > width and used > 0 then fs:SetFont(path, math.max(normal * 0.75, normal * width / used), flags) end
+end

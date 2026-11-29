@@ -599,3 +599,10 @@ function UI.StepHidden(i)
  local _, hidden = E.StepNumber(i)
  return hidden == true
 end
+
+ns.OnInit(function()
+	if ns.IsNewAccount() then
+		local settings = ns.DB().settings
+		if not (settings.qol and settings.qol.targetSimple ~= nil) then ns.Set("qol.targetSimple", false) end
+	end
+end)

@@ -37,6 +37,9 @@ end
 
 local defaults = {
 	itemButton = true,       -- quest item button
+	targetSimple = true,  -- preserve the familiar single button for existing characters
+	targetPlate = true,
+	pingTarget = false,
 	targetButton = true,     -- target macro button
 	rareButton = true,       -- target button for a rare the addon spotted
 	hearthButton = true,     -- Hearthstone button while a hearth goal is active

@@ -37,6 +37,8 @@ Los avisos de objetos indican qué misión necesita una pieza antes de borrarla 
 
 La beta 0.6.6 recupera las peticiones pendientes de la flecha, corrige el orden de Fine Feathered Friend en Hyjal, los dos pilones de Shen’dralas, el inicio de Delivering Closure y los instructores de Sastrería. Las guías de mazmorra comprueban la clase, la facción y los requisitos de los conjuntos de nivel 60.
 
+**Configuración inicial.** Senda Original es el aspecto de una cuenta nueva. El asistente de siete pasos permite ajustar misiones, objetivos, grupos, el trazado en el mapa y la apariencia. Puedes volver a abrirlo con `/senda install`. Las cuentas existentes conservan su tema y su progreso. En Apariencia puedes probar los temas de Senda y Polestar antes de elegirlos.
+
 Al restaurar copias de 25 personajes se conservaron 34 capítulos, 117 marcas manuales, cinco pasos omitidos y tres fijados. También se probaron las dos ediciones de las rutas y la actualización directa desde las revisiones 2 y 3. Estas pruebas se hicieron fuera del juego.
 
 ## Instalación y primeros pasos

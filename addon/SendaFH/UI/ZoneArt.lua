@@ -244,6 +244,7 @@ function ZA.Paint(a, uiMapID, focusX, focusY, index)
 	local fx = min(1, max(0, (focusX or 50) / 100))
 	local fy = min(1, max(0, (focusY or 50) / 100))
 	local s, x, y = frame(w, h, a.psFocusY or h / 2, lw, lh, fx, fy, max(w / lw, h / lh) * (a.psZoom or ZA.ZOOM))
+	a.psCanvas = { x, y, lw * s, lh * s }
 	a.Canvas:SetSize(lw * s, lh * s)
 	a.Canvas:ClearAllPoints()
 	a.Canvas:SetPoint("TOPLEFT", a, "TOPLEFT", x, -y)

@@ -48,6 +48,73 @@ for (const locale of ['esES','esMX']) {
 				'stub.login()',
 				'local N=SendaFH; local pack=N.Guides.Pack("guides")',
 				'N.UI.ShowReport(); SendaFHReport.Invite:Click()',
+				`local welcome = N.UI.Welcome
+				assert(N.Theme.SkinKey() == "sendafh" and N.Theme.SchemeKey() == "hispano", "fresh account theme")
+				welcome.Show("look")
+				SendaFHWelcome.Skip:Click()
+				assert(N.Theme.SkinKey() == "sendafh", "skipping setup changed the skin")
+				welcome.Show()
+				local pages = {"welcome","questing","targeting","groups","route","look","finish"}
+				for i, key in ipairs(pages) do
+					local page, at, count = welcome.Page()
+					assert(page == key and at == i and count == 7, key .. " " .. tostring(page) .. " " .. tostring(count))
+					if i < #pages then SendaFHWelcome.Next:Click(); stub.advance(0.3) end
+				end
+				SendaFHWelcome.Back:Click(); stub.advance(0.3)
+				assert(welcome.Page() == "look")
+				SendaFHWelcome.Next:Click(); stub.advance(0.3)
+				SendaFHWelcome.Finish:Click()
+				assert(not welcome.IsShown())
+				local f = SendaFHWelcome
+				welcome.Show("groups")
+				for _,card in ipairs(f.GroupQuests.cards) do
+					card:Click("LeftButton")
+					assert(N.Get("behavior.groupQuests") == card.psValue)
+				end
+				welcome.Show("route")
+				assert(#f.Styles == 3 and #f.Lines == 3)
+				for _,card in ipairs(f.Styles) do card:Click("LeftButton"); assert(N.Get("nav.routeStyle") == card.psStyle) end
+				for _,card in ipairs(f.Lines) do card:Click("LeftButton"); assert(N.Get("nav.lineStyle") == card.psStyle) end
+				welcome.Show("look")
+				local count = 0
+				for _,card in ipairs(f.Skins) do
+					card:Click("LeftButton")
+					assert(N.Theme.RequestedSkinKey() == card.psLook, card.psLook)
+					assert(card.Art.psSwatches[7] and N.Theme.Palette().bg, "miniature: " .. card.psLook)
+					count = count + 1
+				end
+				assert(count == #N.Theme.SkinChoices() and count == 18)
+				N.Set("ui.skin", "sendafh")
+				assert(f.pages.look.Body.PreviewName:GetText() == "Senda Original")
+				for _,card in ipairs(f.Schemes) do
+					card:Click("LeftButton")
+					assert(N.Theme.SchemeKey() == card.psValue)
+					assert(f.pages.look.Body.Preview.Art.psSwatchPalette == N.Theme.Palette(), "stale scheme preview")
+				end
+				N.Set("ui.scheme", nil)
+				N.Set("ui.skin", "polestar")
+				for _,card in ipairs(f.Schemes) do
+					card:Click("LeftButton")
+					assert(N.Theme.SchemeKey() == card.psValue, card.psValue)
+				end
+				assert(N.Get("ui.scheme") == "hispano")
+				for _,card in ipairs(f.LayoutPick.cards) do
+					card:Click("LeftButton")
+					assert(N.Theme.LayoutId() == card.psValue)
+				end
+				welcome.Show("finish")
+				f.Browse:Click()
+				assert(not welcome.IsShown())
+				local picker = N.UI.Picker
+				local id = "forever/50-60/mount-hyjal"
+				picker.Select(id); assert(picker.Selected() == id)
+				picker.ToggleFavorite(id); assert(picker.IsFavorite(id))
+				picker.ToggleFavorite(id); assert(not picker.IsFavorite(id))
+				SlashCmdList.SENDAFH("install")
+				assert(welcome.IsShown() and welcome.Page() == "welcome")
+				welcome.Show("finish")
+				f.Recorder:Click(); assert(SendaFHReport:IsShown())
+				welcome.Hide()`,
 				'local hyjal=N.Guides.Get("forever/50-60/mount-hyjal")',
 				'emit({wolf=N.SendaTranslateText("Young Wolves"), npc=N.Names.Npc(196),',
 				'invite=SendaFHCopy.Box:GetText(), command=SLASH_SENDAFH3, errors=N.Errors(),',

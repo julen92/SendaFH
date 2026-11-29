@@ -534,9 +534,13 @@ end
 -- guide order, then the next from each, up to MAX_NAMES, so a goal with many
 -- mobs (five creatures drop the Nightsaber Fang) cannot crowd out the goals
 -- after it. view, raw: QoL.CurrentStep()'s, when the caller has them.
+local npcFallbackVerb = { accept = true, turnin = true, train = true, talk = true }
+local fallbackNames = {}
+
 function Buttons.TargetNames(view, raw)
 	wipe(names)
 	wipe(nameSeen)
+	wipe(fallbackNames)
 	goalCount = 0
 	if not view then view, raw = QoL.CurrentStep() end
 	if not view then return names end
@@ -554,6 +558,10 @@ function Buttons.TargetNames(view, raw)
 				-- /targetexact needs the name as the client writes it.
 				local N = ns.Names
 				addName((N and N.Npc(rg.npc or gv.npc)) or rg.npcName or gv.npcName or rg.target or gv.subject)
+			elseif npcFallbackVerb[gv.t] then
+				local id = rg.npc or gv.npc
+				local name = (id and ns.Names and ns.Names.Npc(id)) or rg.npcName or gv.npcName
+				if Buttons.MacroSafeName(name) then fallbackNames[#fallbackNames + 1] = name end
 			elseif gv.t == "collect" or gv.t == "use" then
 				-- Prefer this goal's farm creatures to world-wide drop tables.
 				local N = ns.Names
@@ -586,6 +594,17 @@ function Buttons.TargetNames(view, raw)
 				more = true
 			end
 			goalPos[i] = p
+		end
+	end
+	-- A quest giver shares many hunt steps. Offer the NPC when the step has
+	-- no hunt or quest-interaction target, without displacing a nearby mob.
+	if #names == 0 then
+		for _, name in ipairs(fallbackNames) do
+			if not nameSeen[name] then
+				names[#names + 1] = name
+				nameSeen[name] = true
+				if #names == MAX_NAMES then break end
+			end
 		end
 	end
 	return names
@@ -683,14 +702,87 @@ function Buttons.TargetAllowsDead(view, raw)
 	return false
 end
 
+local function questMark(kind)
+	local mark = Buttons.MarkLine(kind)
+	local ping = SLASH_PING1
+	if ns.Get("qol.pingTarget") and type(ping) == "string" and ping:match("^/[^%c%s]+$")
+		and IsInGroup and IsInGroup() and not (IsInRaid and IsInRaid() and not (UnitIsGroupLeader("player") or UnitIsGroupAssistant("player"))) then
+		local line = ping .. " [@target]"
+		return mark and (mark .. "\n" .. line) or line
+	end
+	return mark
+end
+
+-- Plain frames in the wizard, secure buttons with the same face on the HUD.
+local function targetRow(parent, secure)
+	local row = CreateFrame(secure and "Button" or "Frame", nil, parent, secure and "SecureActionButtonTemplate" or nil)
+	row:SetSize(176, 24)
+	if secure then row:RegisterForClicks("AnyUp", "AnyDown") end
+	row.bg = row:CreateTexture(nil, "BACKGROUND")
+	row.bg:SetAllPoints()
+	row.bg:SetTexture(media("white"))
+	row.icon = row:CreateTexture(nil, "ARTWORK")
+	row.icon:SetSize(20, 20)
+	row.icon:SetPoint("LEFT", row, "LEFT", 3, 0)
+	row.label = row:CreateFontString(nil, "OVERLAY")
+	font(row.label, "small")
+	row.label:SetPoint("LEFT", row.icon, "RIGHT", 5, 0)
+	row.label:SetPoint("RIGHT", row, "RIGHT", -4, 0)
+	row.label:SetJustifyH("LEFT")
+	row.label:SetWordWrap(false)
+	return row
+end
+
+local function paintRow(row, name, data)
+	color(row.bg, "panelAlt")
+	color(row.label, data and data.friendly and "npc" or "text")
+	row.label:SetText(name)
+	row.icon:SetTexture(data and data.item and GetItemIcon and GetItemIcon(data.item) or media("qol-target"))
+	if data and data.id and SetPortraitTextureFromCreatureDisplayID and C_CreatureInfo and C_CreatureInfo.GetCreatureInfo then
+		local info = C_CreatureInfo.GetCreatureInfo(data.id)
+		if info and info.displayID then SetPortraitTextureFromCreatureDisplayID(row.icon, info.displayID) end
+	end
+end
+
+function Buttons.PreviewTarget(parent, name, data)
+	local row = targetRow(parent, false)
+	paintRow(row, name, data)
+	return row
+end
+
+local targetRows, details = {}, {}
+local function detail(name, id, item, friendly)
+	if name then details[name] = { id = id, item = item, friendly = friendly } end
+end
+
 local function applyTarget(b)
 	QoL.Secure("target", function()
 		local list = target.list
-		local text = Buttons.TargetMacro(list, target.cycle, Buttons.MarkLine("mob"), target.allowDead)
+		local selected = list[target.cycle]
+		local meta = details[selected]
+		local text = Buttons.TargetMacro(list, target.cycle, questMark(meta and meta.friendly and "npc" or "mob"), target.allowDead)
 		b:SetAttribute("type", text and "macro" or nil)
 		b:SetAttribute("macrotext", text)
 		b.applied = list[target.cycle]
-		b.Label:SetText(b.applied or "")
+		local simple = ns.Get("qol.targetSimple")
+		b.Label:SetText(simple and ns.Get("qol.targetPlate") and b.applied or "")
+		for i = 1, MAX_NAMES do
+			local name = not simple and list[i]
+			local row = targetRows[i]
+			if name then
+				if not row then
+					row = targetRow(b, true)
+					row:SetPoint("TOPLEFT", b, "TOPRIGHT", 5, -(i - 1) * 26)
+					targetRows[i] = row
+				end
+				local data = details[name]
+				paintRow(row, name, data)
+				local macro = Buttons.TargetMacro({ name }, 1, questMark(data and data.friendly and "npc" or "mob"), target.allowDead)
+				row:SetAttribute("type", macro and "macro" or nil)
+				row:SetAttribute("macrotext", macro)
+				row:SetShown(macro ~= nil)
+			elseif row then row:Hide() end
+		end
 		if text then b:Show() else b:Hide() end
 	end)
 end
@@ -785,9 +877,9 @@ local function applyStep(b)
 	QoL.Secure("step", function()
 		local text, item
 		if step.kind == "target" then
-			text = Buttons.TargetMacro(step.list, step.cycle, Buttons.MarkLine("mob"), target.allowDead)
+			text = Buttons.TargetMacro(step.list, step.cycle, questMark("mob"), target.allowDead)
 		elseif step.kind == "npc" then
-			text = Buttons.TargetMacro({ step.value }, 1, Buttons.MarkLine("npc"))
+			text = Buttons.TargetMacro({ step.value }, 1, questMark("npc"))
 		elseif step.kind == "item" then
 			item = "item:" .. step.value
 		end
@@ -822,11 +914,28 @@ local function refresh()
 	end
 	applyItem(hearthButton, haveHearth and Client.HEARTHSTONE or nil, nil, nil, blocked)
 
+	wipe(details)
+	for i, goal in ipairs(view and view.goals or {}) do
+		local g = raw and raw[i] or goal
+		local id = g.npc or goal.npc
+		local friendly = goal.t == "accept" or goal.t == "turnin" or goal.t == "train" or goal.t == "talk"
+		detail((id and ns.Names and ns.Names.Npc(id)) or g.npcName or g.target or goal.subject, id, g.item, friendly)
+		for _, source in ipairs(g.fromNpcs or {}) do
+			detail((source.npc and ns.Names and ns.Names.Npc(source.npc)) or source.npcName, source.npc, g.item)
+		end
+	end
 	local list = QoL.On("targetButton") and view and Buttons.TargetNames(view, raw) or {}
 	-- The mark settings are part of both signatures, so changing one re-applies.
 	local mark = QoL.On("markTarget") and (markSetting("mob") .. " " .. markSetting("npc") .. "\n") or ""
 	local allowDead = Buttons.TargetAllowsDead(view, raw)
-	local sig = mark .. tostring(allowDead) .. "\n" .. concat(list, "\n")
+	local appearance = tostring(ns.Get("qol.targetSimple")) .. tostring(ns.Get("qol.targetPlate"))
+	mark = mark .. (questMark("mob") or "")
+	local signature = {}
+	for i, name in ipairs(list) do
+		local data = details[name]
+		signature[i] = data and (tostring(data.id) .. ":" .. tostring(data.item) .. ":" .. tostring(data.friendly)) or ""
+	end
+	local sig = appearance .. concat(signature, "\n") .. mark .. tostring(allowDead) .. "\n" .. concat(list, "\n")
 	if sig ~= target.sig then
 		target.sig = sig
 		target.allowDead = allowDead
@@ -950,6 +1059,7 @@ ns.RegisterEvent("BAG_UPDATE_DELAYED", function()
 	refreshSoon()
 end)
 ns.RegisterEvent("QUEST_LOG_UPDATE", refreshSoon)
+ns.RegisterEvent("GROUP_ROSTER_UPDATE", refreshSoon)
 ns.RegisterEvent("QUEST_ACCEPTED", refreshSoon)
 ns.RegisterEvent("QUEST_TURNED_IN", refreshSoon)
 ns.RegisterEvent("BAG_UPDATE_COOLDOWN", repaintItems)

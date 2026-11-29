@@ -58,11 +58,13 @@ jobs:
       - name: Install Lua 5.1
         run: sudo apt-get update -q && sudo apt-get install -y -q lua5.1
       - name: Translation and module tests
-        run: node --test tests/i18n.test.js tests/engine-l10n.test.js tests/names.test.js tests/sendafh-modules.test.js
+        run: node --test tests/i18n.test.js tests/engine-l10n.test.js tests/names.test.js tests/sendafh-modules.test.js tests/ui-welcome.test.js tests/theme.test.js tests/qol.test.js
       - name: Spanish layout tests
         env:
           SENDA_TEST_LOCALE: esES
-        run: node --test tests/text-fit.test.js
+        run: |
+          node --test tests/text-fit.test.js
+          SENDA_TEST_LOCALE=esMX node --test tests/text-fit.test.js
       - name: Locale coverage
         run: node tools/senda-locale-audit.js
       - name: Guide coverage

@@ -2,6 +2,13 @@ SendaFH 0.6.6
 
 Beta para WoW Forever 1.60.1
 
+Configuración y apariencia
+• Senda Original, con los colores Hispano, es el aspecto inicial. Si ya habías elegido otro, se conserva al actualizar.
+• Abre los siete pasos con /senda install para configurar misiones, selección de objetivos, grupos, rutas y apariencia. Desde la última pantalla puedes abrir la biblioteca o preparar un informe.
+• Puedes alternar los aspectos de Senda y Polestar, previsualizar sus colores y elegir dónde aparecen los próximos pasos.
+• En pasos mixtos, el botón da prioridad al objetivo de la misión. En pasos de instructor usa el nombre del NPC en el idioma del cliente.
+• Se han recuperado traducciones que faltaban en las dos ediciones de las rutas para esES y esMX.
+
 Flecha y rutas
 • La flecha vuelve a calcular el camino si se pierde un temporizador. Un fallo en un tramo deja continuar las demás rutas pendientes.
 • Monte Hyjal ofrece Fine Feathered Friend tras entregar Celastrus the Bitter. La flecha usa los tramos correspondientes al nuevo orden.

@@ -201,6 +201,21 @@ test('the target button\'s macro targets the French name; an English client\'s t
 	assert.deepEqual(run({ locale: null, guide: true, before, script }), ['/cleartarget [nocombat]\n/targetexact Kobold Vermin\n/cleartarget [dead]']);
 });
 
+test('the live target button uses the French client name on an instructor-only step', () => {
+	const script = `
+		local B = SendaFH.QoL.Buttons
+		SendaFH.QoL.CurrentStep = function()
+			return {goals={{t="train", status="active", npc=240, npcName="Marshal Dughan"}}}
+		end
+		B.Refresh()
+		emit(B.target:GetAttribute("macrotext"))
+		emit(B.target.applied)
+	`;
+	const [macro, selected] = run({ guide: true, script });
+	assert.match(macro, /\/targetexact Maréchal Dughan\n/);
+	assert.equal(selected, 'Maréchal Dughan');
+});
+
 const fs = require('node:fs');
 const path = require('node:path');
 const { buildQuestDB, writeQuestDB } = require('../tools/lib/questdb/build');

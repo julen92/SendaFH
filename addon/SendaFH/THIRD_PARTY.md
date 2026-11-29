@@ -267,6 +267,8 @@ and acknowledgments apply. [Polestar v0.4.3](https://github.com/fitzforge/polest
 
 The local walking scheduler fix adapts Routing/PathJobs.lua from [Polestar v0.4.3.1](https://github.com/fitzforge/polestar/releases/tag/v0.4.3.1). The original notices in SendaFH_Nav/Routing/PathJobs.lua and Routing/LICENSE apply.
 
+The seven-page setup adapts Polestar 0.4.3.1's Welcome module and its esES/esMX interface translations. The concept looks adapt the original colour tokens. The curtain, glare and parchment header textures come from Aurora, Sheen, Vellum and Waymark in Polestar_Skins. Senda Original and Senda Atlas remain available. [Polestar 0.4.3.1 source](https://github.com/fitzforge/polestar/tree/v0.4.3.1)
+
 ## SendaFH 0.6.6
 
 This beta adapts selected quest data, dungeon journal entries, walking legs, and guide instructions from Polestar 0.4.3.1 (GPL-3.0). The release includes Senda-specific integration with the older journal and quest data formats, both Spanish locales, and save migrations for the existing route editions.

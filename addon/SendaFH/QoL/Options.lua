@@ -52,6 +52,9 @@ register(QUESTING, L["Buttons"], L["Action buttons"], {
 		help = L["A new one each press, so the last few NPCs keep theirs. Every press counts, even one that marks nothing."] },
 	{ kind = "slider", key = "qol.buttonScale", label = L["Button size"], min = 0.6, max = 1.6, step = 0.05, format = function(v) return math.floor(v * 100 + 0.5) .. "%" end,
 		help = L["Scale of the quest item, Hearthstone, target and rare buttons. Drag one to move them all."] },
+	{ kind = "toggle", key = "qol.targetSimple", label = L["Simple target button"], help = L["One square button instead of the list: each click targets the next name."] },
+	{ kind = "toggle", key = "qol.targetPlate", label = L["Show who it targets"], help = L["Shows the next target name beside the single button."], disabled = function() return not ns.Get("qol.targetSimple") end },
+	{ kind = "toggle", key = "qol.pingTarget", label = L["Ping it for my group"], help = L["Ping the selected target for your group."], disabled = function() return type(SLASH_PING1) ~= "string" end },
 	{ kind = "dropdown", key = "qol.buttonTextSide", label = L["Target name position"], help = L["Where the target's name shows around the target button: right, left, above or below."],
 		choices = { { value = "right", label = L["Right"] }, { value = "left", label = L["Left"] }, { value = "above", label = L["Above"] }, { value = "below", label = L["Below"] } } },
 	{ kind = "button", label = L["Reset button positions"], help = L["Put the buttons back in their default spot."],
@@ -136,7 +139,7 @@ local function restockSlider(kind, label, step, help)
 end
 
 register(QOL, L["Vendors"], L["Restock"], {
-	{ kind = "toggle", key = "qol.restock", label = L["Restock button"] },
+	{ kind = "toggle", key = "qol.restock", label = L["Restock button"], help = L["Show the supplies button at merchants."] },
 		restockSlider("drink", L["Drinks"], 5, L["Keeps this many drinks in your bags. The merchant's best one for your level is bought."]),
 		restockSlider("food", L["Food"], 5, L["Keeps this much food in your bags. The merchant's best one for your level is bought."]),
 		restockSlider("ammo", L["Ammunition"], 100, L["Keeps this many arrows or shot for the bow, crossbow or gun you wear."]),

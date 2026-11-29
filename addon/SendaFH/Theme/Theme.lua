@@ -142,7 +142,7 @@ local SCHEMES = {
 	},
 }
 Theme.SCHEMES = SCHEMES
-Theme.SCHEME_ORDER = { "hispano", "dusk", "night", "graphite" }
+Theme.SCHEME_ORDER = { "hispano", "dusk", "night", "graphite", "ellesmere", "aurora", "beacon", "umbra" }
 
 -- "#rrggbb" and an alpha -> { r, g, b, a }.
 local function hex(s, a)
@@ -150,6 +150,20 @@ local function hex(s, a)
 	return { tonumber(r, 16) / 255, tonumber(g, 16) / 255, tonumber(b, 16) / 255, a or 1 }
 end
 Theme.HexColor = hex
+local function scheme(base, colours)
+	local result = {}
+	for role, c in pairs(SCHEMES[base]) do result[role] = c end
+	for role, colour in pairs(colours) do result[role] = hex(colour) end
+	return result
+end
+SCHEMES.aurora = scheme("night", { bg = "0a0920", panel = "151234", panelAlt = "282348", sky = "352956" })
+SCHEMES.beacon = scheme("graphite", { bg = "050505", panel = "101010", panelAlt = "242424", sky = "101010", text = "ffffff" })
+SCHEMES.umbra = scheme("night", { bg = "0b0c0e", panel = "16171a", panelAlt = "25262a", sky = "16171a" })
+
+function Theme.SchemeSetting()
+	return Theme.SkinKey() == "polestar" and "ui.polestarScheme" or "ui.scheme"
+end
+
 
 -- Skins (ui.skin): "sendafh", the house style above (the default), the
 -- two directions of the design handoff, and the game's own looks
@@ -260,8 +274,53 @@ SKIN_PALETTES.atlas = gamePalette({
  icon=hex("D8B779"), iconHover=hex("F6E9CA"), navRest=hex("C5D0C1"), rowLabel=hex("F4EEDC"), tabRest=hex("C5D0C1"),
  frameEdge=hex("6C7555"), frameEdgeDark=hex("394F42"), titleLine=hex("6C7555"),
 })
+-- Colour tokens and header art adapted from the Polestar 0.4.3.1 concept skins.
+local conceptLooks = {
+	{ id = "polestarAtlas", name = "Polestar · Atlas", colours = {
+		CLEAR = "00000000", accent = "e6ba66"
+	} },
+	{ id = "aurora", name = "Aurora", colours = {
+		bg = "090c1cf7", panel = "0d1127fa", panelAlt = "151a37", sidebar = "05070f", footer = "070916", sky = "100f33", text = "f2f6ff", textDim = "c3cce6", textMuted = "99a4c8", ink = "dcfff4", star = "e6fff7", shade = "00000c", scrim = "03050d", onAccent = "02130e", shadow = "00000ab3", accent = "79f8c1"
+	}, art = "aurora" },
+	{ id = "beacon", name = "Beacon", colours = {
+		bg = "000000", panel = "0a0a0a", panelAlt = "1c1c1c", sidebar = "000000", footer = "000000", sky = "141414", text = "ffffff", textDim = "e8e8e8", textMuted = "c9c9c9", ink = "ffffff", star = "ffffff00", shade = "000000", scrim = "000000", onAccent = "000000", shadow = "00000000", accent = "ffffff"
+	} },
+	{ id = "hairline", name = "Hairline", colours = {
+		bg = "08090bd9", panel = "0b0c0ff0", panelAlt = "0e1013", sidebar = "060709", footer = "07080a", sky = "08090b", text = "f4f5f7", textDim = "c2c5cc", textMuted = "91959e", ink = "ffffff", star = "ffffff00", shade = "000000", scrim = "000000", onAccent = "08090b", shadow = "00000000", border = "ffffff2e", windowBorder = "ffffff38", divider = "ffffff14", separator = "ffffff14", rowLine = "ffffff0d", hover = "ffffff12", selected = "ffffff17", accent = "58a6ff", pinRing = "ffffff73"
+	} },
+	{ id = "lanterns", name = "Lanterns", colours = {
+		bg = "17121e", panel = "261d31", sidebar = "181220", sky = "372943", text = "fff4e5", accent = "f4ae58"
+	} },
+	{ id = "lumen", name = "Lumen", colours = {
+		bg = "070a10a6", panel = "0b0f17f2", panelAlt = "ffffff14", sidebar = "05070c", footer = "05070c", sky = "070a10", text = "f3f7fb", textDim = "c6d2de", textMuted = "92a3b4", ink = "dfefff", star = "ffffff00", shade = "000000", scrim = "04070c", onAccent = "06111a", shadow = "00000000", accent = "6fe3ff", border = "dfefff1a", divider = "dfefff14", hover = "dfefff12", selected = "dfefff1f", success = "5ee6a4", warning = "ffc157", danger = "ff7b7b", quest = "ffd977", npc = "8fd0ff", item = "c9b1ff", place = "f8b48c", object = "d8cdb6", level = "f5f9ff", skill = "9fe87a", spell = "7ee7f5", faction = "f79fd0", area = "ecc4a0", achievement = "ffaa5c", dungeon = "ad93ff", experimental = "cf8dff", rare = "ff8a62"
+	} },
+	{ id = "sheen", name = "Sheen", colours = {
+		bg = "0a0f16cc", panel = "0d131cf0", panelAlt = "ffffff14", sidebar = "070b11e6", footer = "070b11e6", sky = "0f1824", text = "f2f6fa", textDim = "c2ccd8", textMuted = "8f9bab", ink = "e6f0fa", star = "ffffff99", shade = "000000", scrim = "04070b", onAccent = "07111a", shadow = "000000bf", accent = "7fdcea", glow = "7fdcea", border = "e6f0fa1f", divider = "e6f0fa14", separator = "e6f0fa14", rowLine = "e6f0fa0d", hover = "e6f0fa12", selected = "e6f0fa1f", haze = "7fdcea33"
+	}, art = "sheen" },
+	{ id = "umbra", name = "Umbra", colours = {
+		bg = "141516f7", panel = "1a1b1dfa", panelAlt = "232426", sidebar = "0f1011", footer = "111213", sky = "1c1d20", text = "ececec", textDim = "b8b9bc", textMuted = "8d8f93", ink = "ffffff", star = "ffffff59", shade = "000000", scrim = "0a0a0b", onAccent = "141516", shadow = "000000a6", accent = "64dabe"
+	} },
+	{ id = "vellum", name = "Vellum", colours = {
+		bg = "e7dbbf", panel = "efe5cf", panelAlt = "dccda8", sidebar = "d8c8a2", footer = "dfd0ad", sky = "d3c096", text = "2a1d12", textDim = "4a3626", textMuted = "513f30", star = "ffffff00", shade = "6b5035", scrim = "f3eadb", onAccent = "f7efdc", shadow = "3a261466", accent = "7b241a", border = "5a3d22bf", divider = "5a3d2273", separator = "5a3d2273", rowLine = "5a3d2259", success = "1f5a2e", warning = "5f3b00", danger = "962222", quest = "654200", npc = "1c477c", item = "553484", place = "7e3c12", object = "524026", level = "1e1a16", skill = "2f5a12", spell = "105a64", faction = "7e2c58", area = "6c3f1a", achievement = "804208", dungeon = "45338c", experimental = "6b2a88", rare = "8f3414", icon = "4a3626", iconHover = "2a1d12", buttonText = "2a1d12", tabRest = "513f30", navRest = "4a3626"
+	}, art = "vellum" },
+	{ id = "waymark", name = "Waymark", colours = {
+		bg = "15110cf5", panel = "1a150ffa", panelAlt = "251e15", sidebar = "0f0c08", footer = "110e0a", sky = "1c1711", text = "f5f0e5", textDim = "d1c7b3", textMuted = "a59a83", ink = "f5f0e5", star = "ffffff80", shade = "000000", scrim = "080604", onAccent = "15110c", shadow = "000000b3", border = "c9a66a47", windowBorder = "c9a66a66", divider = "c9a66a26", separator = "c9a66a26", rowLine = "c9a66a17", accent = "e6ba66"
+	}, art = "waymark" },
+}
+local conceptArt = {}
+for _, look in ipairs(conceptLooks) do
+	local palette = {}
+	for token, value in pairs(SKIN_PALETTES.halo) do palette[token] = value end
+	for token, value in pairs(look.colours) do
+		palette[token] = hex(value, tonumber(value:sub(7, 8), 16) and tonumber(value:sub(7, 8), 16) / 255 or 1)
+	end
+	SKIN_PALETTES[look.id] = palette
+	conceptArt[look.id] = look.art
+end
+
+SKIN_PALETTES.polestar = SCHEMES.dusk
 Theme.SKIN_PALETTES = SKIN_PALETTES
-Theme.SKIN_ORDER = { "atlas", "sendafh", "halo", "hearth", "forever", "blizzard", "classic" }
+Theme.SKIN_ORDER = { "polestar", "atlas", "sendafh", "halo", "hearth", "forever", "blizzard", "classic" }
 -- The skins drawn in game colours and controls (the client's check boxes,
 -- sliders, red buttons, the game font with its hard shadow).
 local GAME_SKINS = { hearth = true, forever = true, blizzard = true, classic = true }
@@ -428,8 +487,8 @@ end
 -- The scheme in use: "ellesmere" only while EllesmereUI is there, and an
 -- unknown value (an older or newer build) falls back to Dusk.
 function Theme.SchemeKey()
-	local k = get("ui.scheme")
-	if k == "ellesmere" then return S and "ellesmere" or "dusk" end
+	local k = Theme.SkinKey() == "polestar" and (get("ui.polestarScheme") or "dusk") or get("ui.scheme")
+	if k == "ellesmere" then return "ellesmere" end
 	return SCHEMES[k] and k or "dusk"
 end
 
@@ -441,7 +500,10 @@ function Theme.SchemeChoices()
 		{ value = "night", text = ns.L["Night"] },
 		{ value = "graphite", text = ns.L["Graphite"] },
 	}
-	if S then out[#out + 1] = { value = "ellesmere", text = "EllesmereUI" } end
+	out[#out + 1] = { value = "ellesmere", text = "EllesmereUI" }
+	for _, id in ipairs({ "aurora", "beacon", "umbra" }) do
+		out[#out + 1] = { value = id, text = id:sub(1, 1):upper() .. id:sub(2) }
+	end
 	return out
 end
 
@@ -530,15 +592,61 @@ function Theme.GameSkin(key)
 end
 
 function Theme.SkinChoices()
-	return {
+	local out = {
+		{ value = "polestar", text = "Polestar" },
 		{ value = "atlas", text = ns.L["Senda · Atlas"] },
-		{ value = "sendafh", text = ns.L["Original"] },
+		{ value = "sendafh", text = "Senda " .. ns.L["Original"] },
 		{ value = "halo", text = ns.L["Halo"] },
 		{ value = "hearth", text = ns.L["Hearth"] },
 		{ value = "forever", text = ns.L["WoW Forever"] },
 		{ value = "blizzard", text = ns.L["Blizzard"] },
 		{ value = "classic", text = ns.L["Classic"] },
 	}
+	for _, look in ipairs(conceptLooks) do out[#out + 1] = { value = look.id, text = look.name } end
+	return out
+end
+
+function Theme.LayoutId() return get("ui.guideLayout") == "atlas" and "atlas" or "" end
+function Theme.SetLayout(id) ns.Set("ui.guideLayout", id == "atlas" and "atlas" or nil) end
+function Theme.LayoutPresets()
+	return { { id = "atlas", label = "Atlas", help = ns.L["Upcoming steps above the current step card."] } }
+end
+
+function Theme.SkinInfo(id)
+	for _, choice in ipairs(Theme.SkinChoices()) do
+		if choice.value == id then return { name = choice.text } end
+	end
+end
+
+-- Reuse the miniature when the pointer moves between skins.
+function Theme.DrawSkinCard(card, id)
+	local p = SKIN_PALETTES[id]
+	if id == Theme.SkinKey() then
+		p = Theme.Palette()
+	elseif id == "sendafh" or id == "polestar" then
+		local scheme = id == "sendafh" and (get("ui.scheme") or "hispano") or (get("ui.polestarScheme") or "dusk")
+		p = SCHEMES[scheme == "ellesmere" and "graphite" or scheme] or SCHEMES.dusk
+	end
+	if not p then return end
+	local width, height = card:GetWidth(), card:GetHeight()
+	if card.psSwatchPalette == p and card.psSwatchW == width and card.psSwatchH == height then return end
+	card.psSwatchPalette, card.psSwatchW, card.psSwatchH = p, width, height
+	local accent = p.accent or (id == "polestar" and { 0, 0.82, 0.64 } or DEFAULT_ACCENT)
+	card.psSwatches = card.psSwatches or {}
+	local function part(i, x, y, w, h, colour)
+		local t = card.psSwatches[i] or card:CreateTexture(nil, "ARTWORK", nil, i - 4)
+		card.psSwatches[i] = t
+		t:SetColorTexture(unpack(colour))
+		t:SetPoint("TOPLEFT", card, "TOPLEFT", x * width, -y * height)
+		t:SetSize(math.max(1, width * w), math.max(1, height * h))
+	end
+	part(1, 0, 0, 1, 1, p.bg)
+	part(2, 0, 0, 1, 0.22, p.sky or p.panel)
+	part(3, 0, 0.28, 0.018, 0.42, accent)
+	part(4, 0.12, 0.34, 0.57, 0.05, p.text)
+	part(5, 0.12, 0.53, 0.40, 0.04, p.textMuted)
+	part(6, 0.06, 0.85, 0.31, 0.03, accent)
+	part(7, 0.70, 0.78, 0.25, 0.15, accent)
 end
 
 -- The tokens the skins added, in the house style: what each one stands for
@@ -588,7 +696,7 @@ end
 
 local function resolve()
 	local skin = Theme.SkinKey()
-	if skin ~= "sendafh" then return resolveSkin(skin) end
+	if skin ~= "sendafh" and skin ~= "polestar" then return resolveSkin(skin) end
 	local key = Theme.SchemeKey()
 	local src = SCHEMES[key == "ellesmere" and "graphite" or key]
 	local out = {}
@@ -619,6 +727,7 @@ local function resolve()
 	elseif Theme.FollowsEllesmereAccent() then
 		r, g, b = euiAccent()
 	end
+	if not r and skin == "polestar" then r, g, b = 0, 0.82, 0.64 end
 	if not r then r, g, b = DEFAULT_ACCENT[1], DEFAULT_ACCENT[2], DEFAULT_ACCENT[3] end
 	out.accent = { r, g, b, 1 }
 	-- Text on an accent fill: the scheme's dark ink, or the light text when
@@ -659,7 +768,7 @@ local function resolve()
 	out.padSelect = { r, g, b, 0.12 }
 	out.chipAccent = { r, g, b, 0.16 }
 	out.inputBg = { out.shade[1], out.shade[2], out.shade[3], 0.35 }
-	out.skin = "sendafh"
+	out.skin = skin
 	return out
 end
 
@@ -857,7 +966,7 @@ local FAMILIES = { inter = FACES, fira = FIRA }
 
 -- The font a skin starts with (ui.font "skin", the default): the house
 -- style and Blizzard the game's own, Halo Fira Sans.
-local SKIN_FONT = { atlas = "inter", sendafh = "game", halo = "fira", hearth = "game", forever = "game", blizzard = "game", classic = "game" }
+local SKIN_FONT = { polestar = "game", atlas = "inter", sendafh = "game", halo = "fira", hearth = "game", forever = "game", blizzard = "game", classic = "game" }
 
 -- A skin's own sizes, where they differ from the ladder above (the handoff's
 -- typography: DIRECTION_B_HALO.md §2, the same in DIRECTION_A_BLIZZARD.md §2).
@@ -920,7 +1029,7 @@ function Theme.FontKey()
 	-- No setting at all (a Nav-only load, before UI registers its defaults):
 	-- Inter in the house style, as before skins.
 	if f == nil and skin == "sendafh" then return "inter" end
-	if f == nil or f == "skin" or not (f == "game" or FAMILIES[f]) then f = SKIN_FONT[skin] end
+	if f == nil or f == "skin" or not (f == "game" or FAMILIES[f]) then f = SKIN_FONT[skin] or "inter" end
 	return f
 end
 
@@ -1619,6 +1728,22 @@ local function paint(frame, kind)
 	local own = SKIN_PAINT[skin]
 	local fn = (own and own[kind]) or HOUSE_PAINT[kind] or HOUSE_PAINT.panel
 	fn(frame)
+	if kind == "window" then
+		local art = conceptArt[skin]
+		local texture = frame.psConceptArt
+		if art then
+			if not texture then
+				texture = frame:CreateTexture(nil, "BACKGROUND", nil, 1)
+				texture:SetPoint("TOPLEFT", frame, "TOPLEFT", 1, -1)
+				texture:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -1, -1)
+				frame.psConceptArt = texture
+			end
+			texture:SetHeight(math.min(96, frame:GetHeight() or 96))
+			texture:SetTexture("Interface\\AddOns\\" .. ADDON .. "\\Media\\Looks\\" .. art)
+			texture:SetAlpha(0.42)
+			texture:Show()
+		elseif texture then texture:Hide() end
+	end
 end
 
 function Theme.Skin(frame, kind)
@@ -1680,7 +1805,7 @@ function Theme.Refresh()
 end
 
 local LOOKS = {
-	["ui.accent"] = true, ["ui.font"] = true, ["ui.skin"] = true, ["ui.scheme"] = true, ["ui.bgColor"] = true, ["ui.bgOpacity"] = true,
+	["ui.accent"] = true, ["ui.font"] = true, ["ui.skin"] = true, ["ui.scheme"] = true, ["ui.polestarScheme"] = true, ["ui.bgColor"] = true, ["ui.bgOpacity"] = true,
 	["ui.brightness"] = true, ["ui.matchAccent"] = true, ["ui.classAccent"] = true, ["ui.matchFont"] = true,
 	["ui.border"] = true, ["ui.borderColor"] = true, ["ui.borderAccent"] = true, ["ui.borderSize"] = true,
 	["ui.band"] = true, ["ui.shadow"] = true, ["nav.arrowColor"] = true, ["nav.arrowNearColor"] = true,

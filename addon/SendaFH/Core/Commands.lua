@@ -152,6 +152,7 @@ ns.RegisterCommand("path", function()
 	end
 end, L["Choose (or change) where to level next"])
 
+ns.RegisterCommand("install", function() ns.Fire("SHOW_WELCOME") end, L["Show the welcome again"])
 ns.RegisterCommand("welcome", function()
 	ns.Fire("SHOW_WELCOME")
 end, L["Show the welcome again"])

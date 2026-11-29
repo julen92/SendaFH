@@ -152,7 +152,7 @@ O.ResetPositions = resetPositions
 local function borderOff() return not ns.Get("ui.border") end
 -- Settings of the house style alone: every other skin brings its own grounds,
 -- no starlit band and no drop shadow (Theme.lua, "Skins").
-local function houseOnly() return Theme.SkinKey() ~= "sendafh" end
+local function houseOnly() return Theme.SkinKey() ~= "sendafh" and Theme.SkinKey() ~= "polestar" end
 local function px(v) return string.format(L["%d px"], floor(v + 0.5)) end
 -- Guidance options with no effect while Shortest Path Forever guides (Nav/Handoff.lua).
 local function H(c)
@@ -182,6 +182,8 @@ local BUILTIN = {
 		{ kind = "toggle", key = "ui.showNotes", label = L["Step tips"], help = L["The author's tip under the goals, one line until clicked."] },
 		{ kind = "toggle", key = "ui.notesOpen", label = L["Expand step tips"], help = L["Start each step with its tip in full instead of one line."],
 			disabled = function() return not ns.Get("ui.showNotes") end },
+		{ kind = "dropdown", key = "ui.guideLayout", label = L["Guide window layout"], get = Theme.LayoutId, set = Theme.SetLayout,
+			choices = function() return { { value = "", label = "Polestar" }, { value = "atlas", label = "Atlas" } } end },
 		{ kind = "slider", key = "ui.upcoming", label = L["Upcoming steps"], min = 0, max = 6, step = 1, format = "%d", help = L["How many steps the Up next list holds; 0 turns it off."] },
 		{ kind = "toggle", key = "ui.upcomingOpen", label = L["Expand Up next"], help = L["Start with the upcoming steps listed instead of collapsed."] },
 	} },
@@ -312,7 +314,7 @@ local BUILTIN = {
 			help = L["The accent follows your class: warlock purple, shaman blue, druid orange. Picking your own accent turns this off."] },
 	} },
 	{ page = LOOK, tab = L["Colour & type"], section = L["Background"], controls = {
-		{ kind = "dropdown", key = "ui.scheme", label = L["Colour scheme"], disabled = houseOnly,
+		{ kind = "dropdown", key = "ui.scheme", get = Theme.SchemeKey, set = function(v) ns.Set(Theme.SchemeSetting(), v) end, label = L["Colour scheme"], disabled = houseOnly,
 			help = L["How deep the night runs. Dusk is the default, Night the darkest, Graphite a neutral grey; EllesmereUI takes its panel colour and accent."],
 			choices = function() return Theme.SchemeChoices() end },
 		{ kind = "color", key = "ui.bgColor", label = L["Background colour"], disabled = houseOnly,

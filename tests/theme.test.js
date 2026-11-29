@@ -28,6 +28,7 @@ const contrast = (a, b) => {
 	const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
 	return (x + 0.05) / (y + 0.05);
 };
+const SCHEMES = ['hispano', 'dusk', 'night', 'graphite', 'ellesmere', 'aurora', 'beacon', 'umbra'];
 const GROUNDS = ['bg', 'panel', 'panelAlt', 'sidebar', 'footer', 'sky'];
 const SUBJECTS = ['quest', 'npc', 'item', 'place', 'object', 'level', 'skill', 'spell', 'faction', 'area', 'achievement', 'dungeon', 'rare', 'success', 'warning', 'danger'];
 
@@ -52,7 +53,7 @@ test('every colour scheme keeps the text ladder legible on every ground (7:1 pri
 			out[key] = T.Palette()
 		end
 		emit(out)`);
-	assert.deepEqual(Object.keys(out).sort(), ['dusk', 'graphite', 'night']);
+	assert.deepEqual(Object.keys(out).sort(), SCHEMES.slice().sort());
 	for (const [key, pal] of Object.entries(out)) assertLegible(key, pal);
 });
 
@@ -85,12 +86,14 @@ test('item quality and quest difficulty colours, lifted, read at 4.5:1 on a sele
 	}
 });
 
-test('Dusk is the default and visibly lighter than Night; Night keeps the original palette exactly', () => {
+test('Senda starts in Hispano; Dusk is visibly lighter than Night; Night keeps the original palette exactly', () => {
 	const [out] = run(`
+		local initial = T.SchemeKey()
+		SendaFH.Set("ui.scheme", "dusk")
 		local dusk = T.Palette()
 		SendaFH.Set("ui.scheme", "night")
-		emit({ key = dusk.scheme, dusk = dusk, night = T.Palette() })`);
-	assert.equal(out.key, 'dusk');
+		emit({ key = initial, dusk = dusk, night = T.Palette() })`);
+	assert.equal(out.key, 'hispano');
 	for (const g of ['bg', 'panel', 'panelAlt', 'sidebar', 'footer', 'sky']) {
 		assert.ok(lum(out.dusk[g]) > lum(out.night[g]) * 2, `Dusk ${g} is clearly lighter`);
 		assert.ok(out.dusk[g][2] > out.dusk[g][0], `Dusk ${g} stays navy, not grey`);
@@ -159,7 +162,7 @@ test('house style: the game\'s font by default and Inter on request, SendaFH gol
 			band = { T.BandCoords(720, 112) }, schemes = T.SchemeChoices() })`);
 	assert.deepEqual(out.before, ['Fonts\\FRIZQT__.TTF', 15, ''], 'the game\'s own font by default');
 	assert.deepEqual(out.inter, ['Interface\\AddOns\\SendaFH\\Media\\Fonts\\Inter-SemiBold.ttf', 15, ''], 'ui.font = inter re-fonts live');
-	assert.deepEqual(round(out.default), [0.9, 0.73, 0.4], 'SendaFH gold');
+	assert.deepEqual(round(out.default), [0.91, 0.57, 0.39], 'Senda Original accent');
 	assert.deepEqual(out.tex, [1, 0.5, 0]);
 	assert.ok(out.fired >= 1);
 	assert.equal(out.eui, false);
@@ -170,14 +173,14 @@ test('house style: the game\'s font by default and Inter on request, SendaFH gol
 	assert.equal(out.media, 'Interface\\AddOns\\SendaFH\\Media\\UI\\check');
 	assert.equal(out.verb, 'Interface\\AddOns\\SendaFH\\Media\\UI\\icon-kill');
 	assert.deepEqual(round(out.band), [0, 0.703, 0, 0.875], 'the band is cropped to the header, never stretched');
-	assert.deepEqual(out.schemes.map((c) => c.value), ['dusk', 'night', 'graphite'], 'EllesmereUI is offered only when installed');
+	assert.deepEqual(out.schemes.map((c) => c.value), SCHEMES);
 });
 
-test('settings from before schemes: a stored gold accent was the old default; any other stays the user\'s own', () => {
+test('settings from before schemes: a stored house accent was the old default; any other stays the user\'s own', () => {
 	const ui = (accent) => `SendaFHDB = { schema = 1, settings = { ui = { accent = ${accent} } } }`;
-	const [gold] = run(`emit({ accent = SendaFH.Get("ui.accent"), live = { T.Accent() } })`, { before: ui('{ 0.9, 0.73, 0.4 }') });
+	const [gold] = run(`emit({ accent = SendaFH.Get("ui.accent"), live = { T.Accent() } })`, { before: ui('{ 0.91, 0.57, 0.39 }') });
 	assert.equal(gold.accent, false);
-	assert.deepEqual(round(gold.live), [0.9, 0.73, 0.4]);
+	assert.deepEqual(round(gold.live), [0.91, 0.57, 0.39]);
 	const [own] = run(`emit({ accent = SendaFH.Get("ui.accent"), live = { T.Accent() } })`, { before: ui('{ 0.2, 0.6, 1 }') });
 	assert.deepEqual(own.accent, [0.2, 0.6, 1]);
 	assert.deepEqual(round(own.live), [0.2, 0.6, 1]);
@@ -190,6 +193,8 @@ test('EllesmereUI: an optional scheme and follow toggles, never a lock', () => {
 		local GF = SendaFH.UI.GuideFrame
 		uistub.setGuide(uistub.elwynn, 3)
 		local function fill() local r, g, b = GF.parts.line.Fill:GetVertexColor() return { r, g, b } end
+		local original = fill()
+		SendaFH.Set("ui.matchAccent", true)
 		local before = fill()
 		local fired = 0
 		T.OnChanged(function() fired = fired + 1 end)
@@ -213,7 +218,7 @@ test('EllesmereUI: an optional scheme and follow toggles, never a lock', () => {
 		local cancelled = { accent = SendaFH.Get("ui.accent"), match = SendaFH.Get("ui.matchAccent") }
 		SendaFH.Set("ui.accent", { 1, 0, 0 })
 		local own = SendaFH.Get("ui.matchAccent")
-		look["ui.matchAccent"]:Click()
+		SendaFH.Set("ui.matchAccent", true)
 		local rematched = { accent = SendaFH.Get("ui.accent"), live = { T.Accent() } }
 		local font = look["ui.font"]
 		local fontLabel = font.Button.Label:GetText()
@@ -222,10 +227,11 @@ test('EllesmereUI: an optional scheme and follow toggles, never a lock', () => {
 		for _, r in ipairs(SendaFHMenu.rows) do if r:IsShown() then items[#items + 1] = r.Text:GetText() end end
 		for _, r in ipairs(SendaFHMenu.rows) do if r:IsShown() and r.Text:GetText() == "Inter" then r:Click() end end
 		local inter = { match = SendaFH.Get("ui.matchFont"), font = { fs:GetFont() }, label = font.Button.Label:GetText() }
-		look["ui.matchFont"]:Click()
+		font.Button:Click()
+		for _, row in ipairs(SendaFHMenu.rows) do if row:IsShown() and row.Text:GetText() == "EllesmereUI" then row:Click() end end
 		emit({ registered = stub.skinRegistered, eui = T.IsEllesmere(), skinned = #stub.skinned,
 			shellArt = SendaFHGuideFrame.euiSkin or false, houseBg = SendaFHGuideFrame.psSkin.bg:IsShown(),
-			band = GF.parts.band:IsShown(), followFont = followFont, before = before, after = after, fired = fired,
+			band = GF.parts.band:IsShown(), followFont = followFont, original = original, before = before, after = after, fired = fired,
 			schemes = schemes, euiGround = euiGround, euiPal = euiPal, note = note, opened = opened, enabled = swatch:IsEnabled(),
 			picked = picked, cancelled = cancelled, own = own, rematched = rematched, fontLabel = fontLabel, items = items, inter = inter,
 			refollow = { fs:GetFont() } })`, { before: 'stub.withEllesmere()' });
@@ -236,10 +242,11 @@ test('EllesmereUI: an optional scheme and follow toggles, never a lock', () => {
 	assert.equal(out.houseBg, true);
 	assert.equal(out.band, true);
 	assert.deepEqual(out.followFont, ['Fonts\\FRIZQT__.TTF', 13, ''], 'the game\'s font by default, even with EllesmereUI');
-	assert.deepEqual(round(out.before), [0.05, 0.82, 0.62], 'follows its accent by default');
+	assert.deepEqual(round(out.original), [0.91, 0.57, 0.39], 'starts with the Senda Original accent');
+	assert.deepEqual(round(out.before), [0.05, 0.82, 0.62], 'follows the external accent when enabled');
 	assert.deepEqual(round(out.after), [0.6, 0.48, 1], 'S.OnLooksChanged repaints accent-coloured elements');
 	assert.ok(out.fired >= 1);
-	assert.deepEqual(out.schemes.map((c) => c.value), ['dusk', 'night', 'graphite', 'ellesmere']);
+	assert.deepEqual(out.schemes.map((c) => c.value), SCHEMES);
 	assert.ok(Math.abs(out.euiGround[0] - out.euiGround[2]) < 0.03, 'the EllesmereUI scheme takes its neutral panel colour');
 	assert.equal(out.euiGround[3], 0.95, 'and its opacity');
 	assertLegible('ellesmere', out.euiPal);
@@ -253,8 +260,8 @@ test('EllesmereUI: an optional scheme and follow toggles, never a lock', () => {
 	assert.equal(out.own, false);
 	assert.equal(out.rematched.accent, false, 'following again drops your own accent');
 	assert.deepEqual(round(out.rematched.live), [0.6, 0.48, 1]);
-	assert.equal(out.fontLabel, 'Game font');
-	assert.deepEqual(out.items, ['Game font', 'Inter', 'EllesmereUI']);
+	assert.equal(out.fontLabel, "The skin's font");
+	assert.deepEqual(out.items, ["The skin's font", 'Game font', 'Inter', 'Fira Sans', 'EllesmereUI']);
 	assert.equal(out.inter.match, false, 'choosing another font turns following off');
 	assert.deepEqual(out.inter.font, ['Interface\\AddOns\\SendaFH\\Media\\Fonts\\Inter-Medium.ttf', 13, '']);
 	assert.equal(out.inter.label, 'Inter');

@@ -41,6 +41,16 @@ function run(script, opts = {}) {
 // Options
 // ---------------------------------------------------------------------------
 
+// Names are attempted in preference order. A dead first match must not
+// block another living target with a different name.
+function exactTargets(...names) {
+	const lines = ['/cleartarget [nocombat]'];
+	for (const [i, name] of names.entries()) {
+		lines.push((i ? '/targetexact [noexists] ' : '/targetexact ') + name, '/cleartarget [dead]');
+	}
+	return lines.join('\n');
+}
+
 test('options: every qol setting is registered, on Questing or Quality of Life, with label and help', () => {
 	const [specs, defaults] = run(`
 		local out = {}
@@ -149,8 +159,8 @@ test('secure buttons: changes during combat wait for PLAYER_REGEN_ENABLED; displ
 		q.combat(false)
 		emit({ b:GetAttribute("item"), t:GetAttribute("macrotext"), b:GetScale(), b.itemID, b.Count:GetText() })
 	`);
-	assert.deepEqual(out[0], ['item:900', '/targetexact Murloc', 1, 900]);
-	assert.deepEqual(out[1], ['item:903', '/targetexact Gnoll', 1.4, 903, '4']);
+	assert.deepEqual(out[0], ['item:900', exactTargets('Murloc'), 1, 900]);
+	assert.deepEqual(out[1], ['item:903', exactTargets('Gnoll'), 1.4, 903, '4']);
 });
 
 test('secure buttons: a login under combat lockdown (/reload mid-fight) defers every protected call', () => {
@@ -189,7 +199,7 @@ test('quest item button: range tint and cooldown follow the item', () => {
 	assert.deepEqual(cd, [50, 10]);
 });
 
-test('target button: kill targets and QuestDB droppers, preferred name last, each click cycles', () => {
+test('target button: kill targets and QuestDB droppers, first living match wins and each click cycles', () => {
 	const out = run(`
 		local t = SendaFHTargetButton
 		q.step({
@@ -218,12 +228,12 @@ test('target button: kill targets and QuestDB droppers, preferred name last, eac
 		q.step({ { t = "goto", map = 9000, x = 1, y = 1 } })
 		emit({ t:GetAttribute("macrotext") or "nil", t:IsShown() })
 	`);
-	assert.equal(out[0], '/targetexact Kobold Vermin');
-	assert.deepEqual(out[1], ['macro', '/targetexact Kobold Laborer\n/targetexact Kobold Vermin', 'Kobold Vermin']);
+	assert.equal(out[0], exactTargets('Kobold Vermin'));
+	assert.deepEqual(out[1], ['macro', exactTargets('Kobold Vermin', 'Kobold Laborer'), 'Kobold Vermin']);
 	assert.equal(out[2], out[1][1]);
-	assert.deepEqual(out[3], ['/targetexact Kobold Vermin\n/targetexact Kobold Laborer', 'Kobold Laborer']);
+	assert.deepEqual(out[3], [exactTargets('Kobold Laborer', 'Kobold Vermin'), 'Kobold Laborer']);
 	assert.equal(out[4], out[3][0], 'no macro change in combat');
-	assert.equal(out[5], '/targetexact Kobold Laborer\n/targetexact Kobold Vermin', 'cycled once combat ended');
+	assert.equal(out[5], exactTargets('Kobold Vermin', 'Kobold Laborer'), 'cycled once combat ended');
 	assert.deepEqual(out[6], ['nil', false]);
 });
 
@@ -276,17 +286,17 @@ test('step key: one binding does the step\'s next action, the NPC, the quest ite
 		emit(now())
 		emit(s:IsShown())
 	`);
-	assert.deepEqual(out[0], ['macro', '/targetexact Marshal McBride']);
-	assert.deepEqual(out[1], ['macro', '/targetexact Kobold Worker\n/targetexact Kobold Vermin']);
-	assert.deepEqual(out[2], ['macro', '/targetexact Kobold Vermin\n/targetexact Kobold Worker'], 'a press moves to the next name');
+	assert.deepEqual(out[0], ['macro', exactTargets('Marshal McBride')]);
+	assert.deepEqual(out[1], ['macro', exactTargets('Kobold Vermin', 'Kobold Worker')]);
+	assert.deepEqual(out[2], ['macro', exactTargets('Kobold Worker', 'Kobold Vermin')], 'a press moves to the next name');
 	assert.deepEqual(out[3], ['item', 'item:900']);
 	assert.deepEqual(out[4], ['item', 'item:900'], 'guide order: the collect has no mobs to target');
 	assert.deepEqual(out[5], ['item', 'item:6948']);
 	assert.deepEqual(out[6], ['item', 'item:901']);
 	assert.deepEqual(out[7], ['nil', 'nil']);
-	assert.deepEqual(out[8], ['macro', '/targetexact Murloc']);
-	assert.deepEqual(out[9], ['macro', '/targetexact Murloc'], 'no change in combat');
-	assert.deepEqual(out[10], ['macro', '/targetexact Marshal Dughan']);
+	assert.deepEqual(out[8], ['macro', exactTargets('Murloc')]);
+	assert.deepEqual(out[9], ['macro', exactTargets('Murloc')], 'no change in combat');
+	assert.deepEqual(out[10], ['macro', exactTargets('Marshal Dughan')]);
 	assert.equal(out[11], false, 'a key only: no button on screen');
 });
 
@@ -310,10 +320,10 @@ test('step key: the route\'s own goals come before optional ones, and an NPC nam
 		q.step({ { t = "talk", npc = 241, npcName = "Marshal\\tDughan" } })
 		emit(now())
 	`);
-	assert.deepEqual(out[0], ['macro', '/targetexact Kobold Vermin'], 'an optional accept does not take the key');
-	assert.deepEqual(out[1], ['macro', '/targetexact Marshal Dughan']);
-	assert.deepEqual(out[2], ['macro', '/targetexact Marshal McBride'], 'optional goals still count once the route\'s are done');
-	assert.deepEqual(out[3], ['macro', '/targetexact Kobold Vermin'], 'the unsafe NPC goal is passed over');
+	assert.deepEqual(out[0], ['macro', exactTargets('Kobold Vermin')], 'an optional accept does not take the key');
+	assert.deepEqual(out[1], ['macro', exactTargets('Marshal Dughan')]);
+	assert.deepEqual(out[2], ['macro', exactTargets('Marshal McBride')], 'optional goals still count once the route\'s are done');
+	assert.deepEqual(out[3], ['macro', exactTargets('Kobold Vermin')], 'the unsafe NPC goal is passed over');
 	assert.deepEqual(out[4], ['nil', 'nil'], 'a tab is a control character too: no macro');
 });
 
@@ -362,8 +372,8 @@ test('target button: a name with a line break or other control character never r
 		emit(SendaFH.QoL.Buttons.TargetMacro({ "Kobold Laborer", "Bad\\n/run X()" }, 2))
 	`);
 	assert.deepEqual(out[0], ['nil', false], 'only unsafe names: no macro, no button');
-	assert.equal(out[1], '/targetexact Kobold Laborer');
-	assert.equal(out[2], '/targetexact Kobold Laborer', 'TargetMacro itself drops an unsafe name');
+	assert.equal(out[1], exactTargets('Kobold Laborer'));
+	assert.equal(out[2], exactTargets('Kobold Laborer'), 'TargetMacro itself drops an unsafe name');
 });
 
 test('hearth: button while a hearth goal is open; GetHearth reports bind and cooldown', () => {
@@ -1723,13 +1733,13 @@ test("flight: marks the route's next flight destination, else the fly goal; neve
 test('death: decision weighs the run against resurrection sickness', () => {
 	const out = run(`
 		local D = QoL.Death
-		emit({ D.Sickness(5), D.Sickness(10), D.Sickness(14), D.Sickness(20), D.Sickness(60) })
+		emit({ D.Sickness(5), D.Sickness(10), D.Sickness(14), D.Sickness(14, {level=14, seconds=240}), D.Sickness(20), D.Sickness(60) })
 		emit({ D.Decide(700, 20, 7, 8) })            -- level 8: no sickness, healer is close
 		emit({ D.Decide(700, 20, 7, 30) })           -- level 30: 100 s run beats 600 s sickness
 		emit({ (D.Decide(nil, 20, 7, 30)) })         -- corpse elsewhere: healer
 		emit({ D.Decide(70, 40, 7, 8, "corpse") })   -- healer wins by under 5 s: keep the corpse
 	`);
-	assert.deepEqual(out[0], [0, 0, 240, 600, 600]);
+	assert.deepEqual(out[0], [0, 0, 600, 240, 600, 600]);
 	assert.deepEqual(out[1].slice(0, 1), ['healer']);
 	assert.deepEqual(out[2].slice(0, 2), ['corpse', 100]);
 	assert.equal(out[3][0], 'healer');
@@ -1949,12 +1959,20 @@ test('summons: accepted out of combat when able to teleport; the dialog closes; 
 		s.combat.player = true; local combat = summon(); s.combat.player = false
 		s.canTeleport = false; local cannot = summon(); s.canTeleport = true
 		stub.keys.shift = true; local shift = summon(); stub.keys.shift = false
-		s.gamepad = true; local pad = summon(); local padClosed = #calls("StaticPopup_Hide"); s.gamepad = false
-		emit({ combat = combat, cannot = cannot, shift = shift, pad = pad, padClosed = padClosed })
+		emit({ combat = combat, cannot = cannot, shift = shift })
 	`);
 	assert.equal(out[0], 0, 'off by default');
 	assert.deepEqual(out[1], { n: 1, closed: 1, msg: true });
-	assert.deepEqual(out[2], { combat: 0, cannot: 0, shift: 0, pad: 1, padClosed: 0 }, 'Gamepad style: dialogs left alone');
+	assert.deepEqual(out[2], { combat: 0, cannot: 0, shift: 0 });
+	const [pad] = run(`
+		set("acceptSummon", true)
+		q.calls = {}
+		q.showPopup("CONFIRM_SUMMON")
+		stub.fire("CONFIRM_SUMMON", 0, false)
+		stub.runTimers()
+		emit({ accepted = #calls("ConfirmSummon"), closed = #calls("StaticPopup_Hide") })
+	`, { before: 'stub.qol.social.gamepad = true' });
+	assert.deepEqual(pad, { accepted: 1, closed: 0 }, 'the interface style is read at login');
 });
 
 test('resurrections: accepted after the corpse delay while still offered; never from a caster in combat or in Hardcore', () => {

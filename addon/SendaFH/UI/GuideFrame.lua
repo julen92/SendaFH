@@ -624,7 +624,10 @@ local function upRow(i)
 	return r
 end
 
-local function upcomingOpen() return ns.Get("ui.upcomingOpen") and true or false end
+local function upcomingOpen()
+	if ns.Get("ui.guideLayout") == "atlas" then return ns.Get("ui.atlasUpcomingOpen") ~= false end
+	return ns.Get("ui.upcomingOpen") and true or false
+end
 
 ---------------------------------------------------------------------------
 -- Along the way: open goals of `along` steps the route has passed
@@ -1431,6 +1434,8 @@ function GF.Layout()
   local room = UIParent:GetHeight() * 0.65 / max(0.1, scale)
   y = stack(list, y, UI.StepList.Layout(width, room - ((showStrip and TAB_H or 0) + NAV_H + PROG_H + y)))
  elseif state == "steps" then
+		local atlas = ns.Get("ui.guideLayout") == "atlas"
+		if atlas and upnext:IsShown() then y = stack(upnext, y, layoutUpnext(width)) end
 		local h = layoutCard(width)
 		-- The card animates its own offset; keep its anchor's base in step.
 		if Anim.IsRunning(card, "offset") then
@@ -1443,7 +1448,7 @@ function GF.Layout()
 		if GF.here and GF.here:IsShown() then y = stack(GF.here, y, GF.LayoutHere(width)) end
 		if after:IsShown() then y = stack(after, y, layoutAfter(width)) end
 		if along:IsShown() then y = stack(along, y, layoutAlong(width)) end
-		if upnext:IsShown() then y = stack(upnext, y, layoutUpnext(width)) end
+		if not atlas and upnext:IsShown() then y = stack(upnext, y, layoutUpnext(width)) end
 	else
 		y = stack(empty, y, layoutEmpty(width))
 		y = stackJourney(y, width)
@@ -1690,7 +1695,8 @@ end
 
 local function fillUpcoming(E, index)
 	for i = 1, #upRows do upRows[i]:Hide() end
-	local want = compact() and 0 or (ns.Get("ui.upcoming") or 0)
+	local count = ns.Get("ui.upcoming") or 0
+	local want = compact() and 0 or (ns.Get("ui.guideLayout") == "atlas" and max(2, count) or count)
 	local n, count = 0, E.GetStepCount and E.GetStepCount() or 0
 	local i = index + 1
 	while n < want and i <= count do
@@ -2241,7 +2247,9 @@ local APPLY = {
 	-- Re-pin by the other corner where the window stands now, so it does not jump.
 	["ui.growUp"] = function() GF.SavePosition(); GF.Layout() end,
 	["ui.barsBottom"] = function() GF.Layout() end,
+	["ui.guideLayout"] = function() GF.Render() end,
 	["ui.upcoming"] = function() GF.Render() end,
+	["ui.atlasUpcomingOpen"] = function() GF.Render() end,
 	["ui.upcomingOpen"] = function() GF.Render() end,
 	["ui.showNotes"] = function() GF.Render() end,
 	["ui.notesOpen"] = function() tipOpen = ns.Get("ui.notesOpen") and true or false; GF.Render() end,
@@ -3063,7 +3071,10 @@ local function build()
 	toggle.Icon:SetPoint("RIGHT", toggle, "RIGHT", -PAD, 0)
 	toggle.Icon:SetTexture(Theme.Media("chevron-down"))
 	W.Color(toggle.Icon, "textMuted")
-	toggle:SetScript("OnClick", function() ns.Set("ui.upcomingOpen", not upcomingOpen()) end)
+	toggle:SetScript("OnClick", function()
+		local key = ns.Get("ui.guideLayout") == "atlas" and "ui.atlasUpcomingOpen" or "ui.upcomingOpen"
+		ns.Set(key, not upcomingOpen())
+	end)
 	toggle:SetScript("OnEnter", function(self) W.Color(self.Label, "textDim"); GF.HoverIn() end)
 	toggle:SetScript("OnLeave", function(self) W.Color(self.Label, "textMuted") end)
 	upnext.Toggle = toggle

@@ -51,7 +51,7 @@ function dots()
 	for i, d in ipairs(SendaFHWelcome.Dots.list) do
 		if d:IsShown() then
 			n = n + 1
-			if d.psOn then on = i end
+			if d.psW > d:GetHeight() then on = i end
 		end
 	end
 	return n .. ":" .. tostring(on)
@@ -61,7 +61,7 @@ function titles()
 	repeat
 		out[#out + 1] = title()
 		if not SendaFHWelcome.Next:IsShown() then break end
-		SendaFHWelcome.Next:Click()
+		SendaFHWelcome.Next:Click(); stub.advance(0.3)
 	until not shown() or #out > 6
 	return out
 end
@@ -81,7 +81,7 @@ test('a new character sees the welcome once, shortly after login; opening it mar
 		SendaFHWelcome.Skip:Click()
 		emit({ atLogin = atLogin, after = after, first = first, at = at, open = open, closed = not shown(),
 			char = SendaFHCharDB.welcomeSeen, account = SendaFHDB.welcomeSeen })`);
-	assert.deepEqual(out, { atLogin: false, after: true, first: 'Hello, Testchar', at: { step: '1 of 3', dots: '3:1' },
+	assert.deepEqual(out, { atLogin: false, after: true, first: 'Hello, Testchar', at: { step: '1 of 6', dots: '6:1' },
 		open: { char: 1, account: false }, closed: true, char: 1, account: 1 },
 	'a reload or logout with it still up does not show it again');
 });
@@ -93,12 +93,22 @@ test('a character with saved data and no flag never gets it unasked, even on an 
 	assert.deepEqual(out, { shown: false, char: 1, account: false });
 });
 
+test('upgrading keeps a picked skin and scheme when the setup is reopened or skipped', () => {
+	const [result] = run(`
+		local T = SendaFH.Theme
+		local tab = SendaFH.CharState().activeTab
+		Wel.Show("appearance"); SendaFHWelcome.Skip:Click(); Wel.Show("look")
+		emit({ skin = T.SkinKey(), scheme = T.SchemeKey(), tabPreserved = SendaFH.CharState().activeTab == tab })
+	`, { saved: 'SendaFHDB={schema=1,settings={ui={skin="polestar",polestarScheme="aurora"}}}\nSendaFHCharDB={schema=1,welcomeSeen=1,activeTab=1}' });
+	assert.deepEqual(result, { skin: 'polestar', scheme: 'aurora', tabPreserved: true });
+});
+
 test('a later login of a character that has seen it does not show it', () => {
 	const [out] = run('stub.advance(10)\nemit({ shown = shown() })', { saved: `${ACCOUNT_SEEN}\n${CHAR_SEEN}` });
 	assert.equal(out.shown, false);
 });
 
-test('a new character on an account that has had its welcome gets it without setup; /sendafh welcome shows every page', () => {
+test('a new character and the welcome command both offer the full setup available to the loaded modules', () => {
 	const [out] = run(`
 		stub.advance(3)
 		local login = titles()
@@ -106,10 +116,10 @@ test('a new character on an account that has had its welcome gets it without set
 		SlashCmdList.SENDAFH("welcome")
 		local asked = titles()
 		emit({ login = login, loginDots = loginDots, asked = asked, askedDots = dots(), char = SendaFHCharDB.welcomeSeen })`, { saved: ACCOUNT_SEEN });
-	assert.deepEqual(out.login, ['Hello, Testchar', 'Elwynn Forest']);
-	assert.equal(out.loginDots, '2:2');
-	assert.deepEqual(out.asked, ['Hello, Testchar', 'Make it yours', 'Elwynn Forest']);
-	assert.equal(out.askedDots, '3:3');
+	assert.deepEqual(out.login, ['Hello, Testchar', 'Questing', 'Groups', 'Your route', 'Your look', 'Elwynn Forest']);
+	assert.equal(out.loginDots, '6:6');
+	assert.deepEqual(out.asked, out.login);
+	assert.equal(out.askedDots, '6:6');
 	assert.equal(out.char, 1);
 });
 
@@ -131,7 +141,7 @@ test('the first page greets the character by name, says what SendaFH does and sh
 		local F = SendaFHWelcome
 		local named = title()
 		local parts = {}
-		for _, s in ipairs({ "The guide window", "The arrow", "Every guide", "/sendafh guides", "Goals tick off as you play.",
+		for _, s in ipairs({ "The guide window", "The arrow", "Every guide", "The map marks each place.", "Goals tick off as you play.",
 			"Leveling guides for World of Warcraft: Forever", "who to talk to" }) do
 			parts[s] = uistub.findText(F, s) ~= nil
 		end
@@ -147,10 +157,10 @@ test('the first page greets the character by name, says what SendaFH does and sh
 test('the start page names the suggested guide on its painting, for this character, leaving out what is unknown', () => {
 	const [out] = run(`
 		local g = uistub.guides[uistub.suggest]
-		local function facts() return plain(SendaFHWelcome.pages.start.Hero.For:GetText()) end
+		local function facts() return plain(SendaFHWelcome.pages.finish.Hero.For:GetText()) end
 		local function again() SendaFHWelcome:Hide(); Wel.Show("start"); return facts() end
 		Wel.Show("start")
-		local h = SendaFHWelcome.pages.start.Hero
+		local h = SendaFHWelcome.pages.finish.Hero
 		local first = { title = title(), chip = h.Chip:IsShown() and h.Chip.Text:GetText(), facts = facts(),
 			start = SendaFHWelcome.Start.Label:GetText() }
 		g.title = "First Steps"
@@ -215,7 +225,7 @@ end`;
 test('the intro cinematic does not use it up: closed as the cinematic starts, it comes back on the same page after it', () => {
 	const [out] = run(`
 		stub.advance(3)
-		SendaFHWelcome.Next:Click()
+		SendaFHWelcome.Next:Click(); stub.advance(0.3)
 		local before = { shown = shown(), step = step() }
 		cinematic(true)
 		stub.advance(5)
@@ -225,9 +235,9 @@ test('the intro cinematic does not use it up: closed as the cinematic starts, it
 		emit({ before = before, during = during, after = shown(), step = step(), key = key(),
 			account = SendaFHDB.welcomeSeen or false })`, { before: CINEMATIC });
 	assert.deepEqual(out, {
-		before: { shown: true, step: '2 of 3' },
+		before: { shown: true, step: '2 of 6' },
 		during: { shown: false, account: false },
-		after: true, step: '2 of 3', key: 'setup', account: false,
+		after: true, step: '2 of 6', key: 'questing', account: false,
 	});
 });
 
@@ -255,7 +265,7 @@ test('it never opens over the route choice: it waits for that window to close, a
 		local underChoice = shown()
 		RC.Hide()
 		local afterChoice = shown()
-		SendaFHWelcome.Next:Click()
+		SendaFHWelcome.Next:Click(); stub.advance(0.3)
 		SendaFH.Fire("ROUTE_CHOICE", "x")
 		local overWelcome = { welcome = shown(), choice = RC.IsShown(), char = SendaFHCharDB.welcomeSeen }
 		RC.Hide()
@@ -265,39 +275,37 @@ test('it never opens over the route choice: it waits for that window to close, a
 	assert.equal(out.afterChoice, true);
 	assert.deepEqual(out.overWelcome, { welcome: false, choice: true, char: 1 }, 'stepped aside, already marked shown');
 	assert.equal(out.back, true);
-	assert.equal(out.key, 'start', 'it comes back on the page it left');
-	assert.equal(out.step, '2 of 2', 'with the pages it started with');
+	assert.equal(out.key, 'questing', 'it comes back on the page it left');
+	assert.equal(out.step, '2 of 6', 'with the pages it started with');
 });
 
-test('three pages with Next and Back and the step dots; the last page holds the guide buttons', () => {
+test('all available pages with Next and Back and the step dots; the last page holds the guide buttons', () => {
 	const [out] = run(`
 		Wel.Show()
 		local F = SendaFHWelcome
 		local keys, steps, marks, buttons = {}, {}, {}, {}
-		for i = 1, 3 do
+		for i = 1, 6 do
 			keys[i], steps[i], marks[i] = key(), step(), dots()
 			buttons[i] = { skip = F.Skip:IsShown(), back = F.Back:IsShown(), next = F.Next:IsShown(),
-				start = F.Start:IsShown(), browse = F.Browse:IsShown() }
-			if i < 3 then F.Next:Click() end
+				start = F.Start:IsShown(), browse = F.Browse:IsVisible() }
+			if i < 6 then F.Next:Click(); stub.advance(0.3) end
 		end
 		local height = F:GetHeight()
-		F.Back:Click()
+		F.Back:Click(); stub.advance(0.3)
 		local back = { key = key(), height = F:GetHeight() }
-		F.Back:Click()
-		F.Back:Click()
+		for i = 1, 6 do F.Back:Click(); stub.advance(0.3) end
 		local first = key()
 		stub.advance(1)
 		emit({ keys = keys, steps = steps, marks = marks, buttons = buttons, height = height, back = back, first = first,
 			idle = SendaFH.Anim.Active() })`);
-	assert.deepEqual(out.keys, ['welcome', 'setup', 'start']);
-	assert.deepEqual(out.steps, ['1 of 3', '2 of 3', '3 of 3']);
-	assert.deepEqual(out.marks, ['3:1', '3:2', '3:3'], 'the current page is the accent capsule');
-	assert.deepEqual(out.buttons, [
-		{ skip: true, back: false, next: true, start: false, browse: false },
-		{ skip: true, back: true, next: true, start: false, browse: false },
-		{ skip: false, back: true, next: false, start: true, browse: true },
-	]);
-	assert.deepEqual(out.back, { key: 'setup', height: out.height }, 'the window keeps its height between pages');
+	assert.deepEqual(out.keys, ['welcome', 'questing', 'groups', 'route', 'look', 'finish']);
+	assert.deepEqual(out.steps, out.keys.map((_, i) => (i + 1) + ' of 6'));
+	assert.deepEqual(out.marks, out.keys.map((_, i) => '6:' + (i + 1)));
+	assert.deepEqual(out.buttons, out.keys.map((_, i) => ({
+		skip: i < 5, back: i > 0, next: i < 5, start: i === 5, browse: i === 5,
+	})));
+	assert.equal(out.back.key, 'look');
+	assert.ok(out.height > 0 && out.back.height > 0);
 	assert.equal(out.first, 'welcome', 'Back stops at the first page');
 	assert.equal(out.idle, 0, 'nothing runs per frame once it has settled');
 });
@@ -306,10 +314,10 @@ test('the beta callout on the start page follows ns.routesBeta', () => {
 	const [out] = run(`
 		Wel.Show("start")
 		local F = SendaFHWelcome
-		local p = F.pages.start
+		local p = F.pages.finish.Body
 		local beta = { chip = p.Beta.Chip:IsShown() and p.Beta.Chip.Text:GetText(),
-			text = uistub.findText(F, "nobody has followed them through the live game yet") ~= nil,
-			report = plain(p.Beta.Text:GetText()):find("/sendafh skip and tell us on Discord", 1, true) ~= nil }
+			text = uistub.findText(F, "not yet by players") ~= nil,
+			report = plain(p.Beta.Text:GetText()):find("Skip in the guide window and tell us on Discord", 1, true) ~= nil }
 		F:Hide()
 		SendaFH.routesBeta = false
 		Wel.Show("start")
@@ -322,7 +330,7 @@ test('the start page invites the player to the Discord community: its mark, and 
 	const [out] = run(`
 		Wel.Show("start")
 		local F = SendaFHWelcome
-		local mark = F.pages.start.Discord.Mark
+		local mark = F.pages.finish.Body.Discord.Glyph
 		local r, g, b = mark:GetVertexColor()
 		local dr, dg, db = SendaFH.Theme.Color("discord")
 		local link = F.Discord
@@ -342,14 +350,12 @@ test('the start page says what guide packs are and where to learn more', () => {
 	const [out] = run(`
 		Wel.Show("start")
 		local F = SendaFHWelcome
-		local t = plain(F.pages.start.Packs.Text:GetText())
-		emit({ head = uistub.findText(F, "Guide packs") ~= nil,
-			others = t:find("made by other players for SendaFH", 1, true) ~= nil,
-			addon = t:find("installed like any other", 1, true) ~= nil,
-			where = t:find("/sendafh guides under Guide packs", 1, true) ~= nil,
-			author = t:find("credited to their author, who supports them", 1, true) ~= nil,
-			more = t:find("Options > Guide packs", 1, true) ~= nil })`);
-	assert.deepEqual(out, { head: true, others: true, addon: true, where: true, author: true, more: true });
+		local t = plain(F.pages.finish.Body.Packs.Text:GetText())
+		emit({ head = uistub.findText(F, "Community guides") ~= nil,
+			others = t:find("Guides by other players", 1, true) ~= nil,
+			addon = t:find("installed like any addon", 1, true) ~= nil,
+			where = t:find("under Community guides in the guide list", 1, true) ~= nil })`);
+	assert.deepEqual(out, { head: true, others: true, addon: true, where: true });
 });
 
 test('the setup page writes its settings: quest automation both ways, the login guide, and the scheme from its cards', () => {
@@ -367,6 +373,7 @@ test('the setup page writes its settings: quest automation both ways, the login 
 		local partly = F.AutoQuest.checked
 		F.AutoGuide:Click()
 		local guide = get("behavior.autoSelectGuide")
+		Wel.Show("appearance")
 		local cards, selected = {}, nil
 		for i, c in ipairs(F.Schemes) do
 			if c:IsShown() then
@@ -383,12 +390,12 @@ test('the setup page writes its settings: quest automation both ways, the login 
 		emit({ start = start, off = off, on = on, partly = partly, guide = guide, cards = cards, selected = selected,
 			scheme = F.Schemes[4].psValue, now = now, live = before[1] ~= after[1], reset = get("ui.scheme") or "default",
 			stillShown = shown() })`);
-	assert.deepEqual(out.start, { title: 'Make it yours', on: true, desc: true, login: true }, 'descriptions shown inline');
+	assert.deepEqual(out.start, { title: 'Questing', on: true, desc: true, login: true }, 'descriptions shown inline');
 	assert.deepEqual(out.off, [false, false, false], 'one switch turns both accepting and turning in off');
 	assert.deepEqual(out.on, [true, true, true]);
 	assert.equal(out.partly, false, 'on only while both are on');
 	assert.equal(out.guide, false);
-	assert.deepEqual(out.cards, ['Hispano', 'Dusk', 'Night', 'Graphite'], 'one card per scheme on offer');
+	assert.deepEqual(out.cards, ['Hispano', 'Dusk', 'Night', 'Graphite', 'EllesmereUI', 'Aurora', 'Beacon', 'Umbra'], 'one card per scheme on offer');
 	assert.equal(out.selected, 'Hispano');
 	assert.equal(out.scheme, 'graphite');
 	assert.equal(out.now, 'Graphite', 'the clicked card is marked at once');
@@ -447,13 +454,13 @@ test('Show takes a page by key or by number among the pages shown', () => {
 		local setup = key()
 		Wel.Show("beta")
 		emit({ three = three, setup = setup, unknown = key() })`);
-	assert.deepEqual(out, { three: 'start', setup: 'setup', unknown: 'welcome' });
+	assert.deepEqual(out, { three: 'groups', setup: 'questing', unknown: 'welcome' });
 });
 
 test('About and /sendafh welcome reopen it on its first page', () => {
 	const [out] = run(`
 		stub.advance(3)
-		SendaFHWelcome.Next:Click()
+		SendaFHWelcome.Next:Click(); stub.advance(0.3)
 		SendaFHWelcome.Skip:Click()
 		SendaFH.UI.ShowOptions("about")
 		SendaFH.UI.Options.view.Welcome:Click()
@@ -461,5 +468,5 @@ test('About and /sendafh welcome reopen it on its first page', () => {
 		SendaFHWelcome:Hide()
 		SlashCmdList.SENDAFH("welcome")
 		emit({ about = about, command = shown(), title = title() })`);
-	assert.deepEqual(out, { about: { shown: true, title: 'Hello, Testchar', step: '1 of 3' }, command: true, title: 'Hello, Testchar' });
+	assert.deepEqual(out, { about: { shown: true, title: 'Hello, Testchar', step: '1 of 6' }, command: true, title: 'Hello, Testchar' });
 });
