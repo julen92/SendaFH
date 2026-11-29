@@ -1,0 +1,10 @@
+SendaFH · candidata local de rutas 51-60 · 22/10/2026
+
+Base conservada: 0.6.0-beta.8, con accesos y revisiones anteriores.
+Doce guías completas y 428 pasos revisados.
+Vigilantes de Donova y Salfa en la primera caza occidental;
+martillo de Taelan opcional para grupo y caminos aclarados.
+66 textos de esES/esMX, 105 simulaciones, seis cargas de partidas.
+Las simulaciones no equivalen a probar todos los pasos en el servidor.
+Versión sin cambiar. No instalado ni enviado a CurseForge.
+Detalles y límites: Source/docs/REVISION-RUTAS-51-60-2026-10-22.md

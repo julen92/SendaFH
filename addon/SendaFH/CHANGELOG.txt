@@ -1,0 +1,279 @@
+SendaFH 0.6.6
+
+Beta para WoW Forever 1.60.1
+
+Flecha y rutas
+• La flecha vuelve a calcular el camino si se pierde un temporizador. Un fallo en un tramo deja continuar las demás rutas pendientes.
+• Monte Hyjal ofrece Fine Feathered Friend tras entregar Celastrus the Bitter. La flecha usa los tramos correspondientes al nuevo orden.
+
+Misiones y profesiones
+• En Shen’dralas, repara los pilones occidental y oriental con las piezas de Mordent y cuatro cristales por reparación. La guía reconoce cada objetivo en el diario.
+• En Clarofluvial, Demar Brant ofrece Delivering Closure en 66,57 / 80,96. La guía, el Códice y la base de misiones apuntan al mismo personaje.
+• Sastrería lleva los chalecos de tejido mágico hasta habilidad 200. A partir de ahí indica dónde aprender la cinta con Timothy Worthington (Alianza) o Daryl Stack (Horda). Se ajustaron las cantidades de tela e hilo.
+• Los preparativos de mazmorra y las guías del Códice tienen en cuenta la clase, la facción y la misión anterior al ofrecer las variantes de los conjuntos de nivel 60.
+
+Progreso
+• Se conservan las decisiones marcadas en los pasos que cambian y en las dos ediciones de las rutas. Se verificaron las actualizaciones desde las revisiones 2 y 3.
+• Pruebas locales con 25 partidas y comprobaciones específicas de navegación, mazmorras y guías. La beta está pendiente de validación dentro del juego.
+
+SendaFH 0.6.5 beta · revisión 3
+
+🗺️ Monte Hyjal y Shen’dralas
+• La flecha dispone de 162 tramos precalculados en Monte Hyjal y 51 en Shen’dralas, sumando Alianza y Horda. Si ya habías empezado la edición anterior de la ruta, Senda usa los tramos que corresponden a tus pasos.
+
+📜 Cuatro correcciones de misión
+• Humedales. Consigue la carne de los raptores, úsala en la guarida de Carnage y recoge su cabeza después del combate.
+• Vega de Tuercespina. Usa la gema de alma sobre Yenniku mientras sigue vivo.
+• Clarofluvial. La flecha pasa por la entrada de la cueva al buscar a la aprendiz Claire, tanto para aceptar su misión como para entregarla.
+• Monte Hyjal. Recoge las dos misiones del puesto antes de matar los arbustos corruptos. Así sus bajas y sus hojas cuentan en la misma visita.
+
+🧭 Flecha y druida Cielonatos
+• La flecha recalcula con menos frecuencia cuando estás quieto. Al caminar, girar o cambiar de altura, mantiene su ritmo habitual.
+• En la guía de forma de oso de la Horda, Senda indica el camino hasta los muelles de Zephras y qué nave tomar para encontrar a Muln en Mulgore.
+
+💾 Progreso al actualizar
+• Las marcas, los pasos omitidos y los pasos fijados se trasladan a su posición en las guías corregidas. Se ha comprobado con copias de 25 personajes y con las dos ediciones de las guías.
+
+Esta revisión se ha probado en local. El embarque en la nave queda pendiente de una prueba dentro del juego.
+
+SendaFH 0.6.5 beta · revisión 2
+
+🧭 Flecha y objetivos
+• En Gnomeregan, la ruta espera a la puerta de la planta inferior si hay dos plantas superpuestas. Estar encima de la puerta en el mapa ya no basta para completar el paso.
+• Cuando hay varios objetivos de campo independientes, la flecha calcula en qué orden visitarlos y tiene en cuenta la siguiente parada obligatoria. Respeta el campamento elegido a mano y mantiene el objetivo durante el combate mientras siga pendiente.
+
+👥 Jugar en grupo
+• Escribe /senda grupo para abrir el panel. Si tu compañero comparte su progreso desde las opciones de grupo, verás su paso de guía. Los contadores de misión siguen funcionando con la beta anterior.
+• Pulsa el nombre para dirigir la flecha hacia tu compañero y vuelve a pulsarlo para retomar tu guía.
+
+🎒 Mercaderes
+• Elige cuánta comida, bebida y munición quieres llevar por personaje. En el mercader verás el precio antes de pulsar Reponer. También puedes usar /senda reponer bebida 20 o /senda reponer <objeto> <cantidad>.
+• Si cambian los artículos o el precio, el botón actualiza la oferta antes de comprar. Los pedidos en camino cuentan para evitar compras duplicadas.
+• El aviso de recompra contrasta la lista del mercader con lo que salió de tus bolsas. Un objeto antiguo cuya información carga tarde ya no genera un aviso por sí solo.
+
+💾 Progreso
+• Se han comparado los datos restaurados de 24 personajes con la beta anterior, incluidas sus marcas manuales, pasos omitidos y objetivos fijados.
+
+SendaFH 0.6.5
+
+Beta para WoW Forever 1.60.1
+
+🧭 Flecha y navegación
+• En la isla de los Cielonatos, la flecha sigue el camino hasta el instructor de guerreros incluso después de pasar el punto de entrada. Senda puede reconocer la planta al hablar con un instructor o un PNJ de servicios cercano.
+• La entrada de Gnomeregan apunta a la puerta inferior. Tanto el marcador del mapa como la página de la mazmorra conservan la altura al indicar el camino por el ascensor.
+• El ascensor reconoce el desembarque si has salido por la planta correcta entre dos lecturas de posición.
+• Los pasos de ida a un portal pueden avanzar al llegar al otro lado. Se han revisado los dos sentidos entre Darnassus y Rut’theran y los portales hacia las Agujas Rohashi y Valanaar.
+
+🎒 Objetos de misión
+• Las bolsas del juego y Baganator pueden marcar los objetos que necesitan el diario o la guía activa.
+• La confirmación de borrado indica para qué necesitas el objeto. Si lo vendes, Senda ofrece recomprar esa pila al mercader por el precio indicado. Tú confirmas la compra.
+• Encontrarás «Avisos de objetos de misión» en los ajustes de misiones. La venta automática de objetos grises de Senda también respeta los objetos protegidos.
+
+💾 Progreso
+• Se mantienen las guías y sus pasos de la 0.6.4. Puedes actualizar conservando tus datos guardados y continuar en el mismo personaje.
+
+HISTORIAL
+
+SendaFH 0.6.4
+Beta para WoW Forever 1.60.1
+
+🗺️ Dos guías de leveo en área
+• Mago Escarcha, niveles 14–60. La guía AoE ya viene con Senda. Incluye 22 campamentos entre ambas facciones y consejos para reagrupar, usar Ventisca y recuperar distancia.
+• Paladín Protección, niveles 20–60. La ruta empieza con Consagración y escudo. Incluye 20 campamentos entre ambas facciones y un tramo final contra no-muertos en las Tierras de la Peste.
+• Encontraréis vuestra ruta en la categoría de clase buscando «AoE». Podéis abrirla en otra pestaña y alternar con las misiones. La flecha señala un área de aparición y el paso avanza al alcanzar el nivel indicado.
+• El primer campamento de Protección se abre al 20, con lobos en el Bosque del Ocaso o múrlocs en Argénteos según la facción. El 22 marca el cambio al siguiente campamento. Escarcha empieza al 14 con el mismo criterio.
+
+💾 Vuestro progreso
+• Si ya importasteis la guía original de Escarcha en la 0.6.3, la edición integrada conserva la pestaña, los favoritos, las marcas, los pasos omitidos y el paso fijado. La entrada aparece una sola vez en la biblioteca.
+• Si habíais modificado la guía importada, vuestra edición y la de Senda se mantienen por separado.
+
+Para informar de un campamento, enviad el resultado de /senda report junto con vuestra clase, nivel y facción.
+
+HISTORIAL
+
+SendaFH 0.6.3
+Beta para WoW Forever 1.60.1
+
+🗺️ Rutas de nivel 12 a 60
+• Actualizamos 59 capítulos para la Alianza y la Horda con los recorridos de Polestar 0.4.2.2. Monte Hyjal se incorpora al tramo final con 160 pasos y una continuación a Silithus según tu facción.
+• Ampliamos las indicaciones en español y los datos locales de misiones, personajes y objetos que utilizan estas rutas.
+
+🧭 Flecha, escaleras y ascensores
+• La flecha tiene en cuenta la altura al seguir escaleras con tramos superpuestos. Al visitar a los instructores de guerreros de Cielonatos apunta al piso de Ren, Corsan o Seena.
+• Cuando el cliente informa de la altura, el ascensor reconoce la llegada a la planta de destino. Alejarse en la planta de salida ya no da el viaje por completado. Se ha ajustado también la indicación de embarque.
+• Las interacciones usan la posición del personaje. Si falta información del mapa o falla un camino a pie, Senda reintenta la búsqueda. La flecha y el mapa siguen al Ángel de la Resurrección más cercano.
+
+🛠️ Misiones y navegación
+• Corregidos tres destinos en la cueva de Gelinda en Riverglades y la entrega de la escolta de Tooga a Torta en Tanaris.
+• Los materiales de tres misiones de la Horda cuentan al transformarlos. Ajustados los pasos de Kum’isha y Harlo Barnaby y la lista de vendedores cercanos.
+
+💾 Progreso al actualizar
+• Los capítulos empezados conservan su edición, sus marcas, los pasos omitidos y el paso fijado. Los capítulos que empiezas después de actualizar utilizan la ruta nueva.
+• Senda conserva una copia de las marcas de versiones antiguas antes de reasignarlas cuando ha cambiado la estructura de una guía.
+
+Si la flecha te marca otro piso, envíanos el resultado de /senda report e indica si estabas al pie de la escalera, en el rellano o dentro del ascensor.
+
+HISTORIAL
+
+SendaFH 0.6.2
+Beta para WoW Forever 1.60.1
+
+• Cielonatos. Al cambiar de poblado, el aviso de entrenamiento vuelve a buscar al instructor que corresponde. En Shen’dar, la guía, el códice y los servicios cercanos sitúan al instructor de guerreros Corsan Earthrazer cerca de 44,9 / 45,2.
+• Flecha y vuelos. En edificios y escaleras, la flecha distingue las plantas cuando hay datos de altura. Al cambiar de piso se recalcula el tramo afectado. Sobrevolar un objetivo en un vuelo de maestro de rutas ya no adelanta los pasos a pie.
+• Misiones y objetos. En Ishamuhale, recoger el cebo y conseguir el colmillo cuentan por separado. En Economic Warfare, Gorhak pide cinco tótems. La guía de Ravenholdt sitúa a Anastasia Miller en las Tierras Altas de Arathi, cerca de 26,8 / 64,4. En Lessons Anew se reconocen los dos instructores que pueden ofrecer la misión.
+• Bibliotecas. La guía y el mapa tienen en cuenta los libros que llevas y el bibliotecario de tu facción. Los marcadores se actualizan al ganar o perder un libro.
+• Pícaros. El pago por el Cuerno de Xelthos se cobra directamente en el cofre. Si tarda, la guía indica dónde buscar la carta de C. Se conserva el progreso al actualizar desde una versión anterior.
+• Se revisaron 70 indicaciones de aceptación o entrega en ocho guías, incluidas las de sacerdotes, centauros, Mulgore y Vega de Tuercespina.
+
+HISTORIAL
+
+SendaFH 0.6.1
+Beta de prueba
+
+• La búsqueda del instructor de clase espera a que el personaje aparezca en el mapa. Si cambias de poblado, «Servicios cercanos» y el aviso de entrenamiento vuelven a calcular qué instructor te conviene. En una lección de la guía se conserva el destino elegido.
+• En la isla de los Cielonatos, la flecha indica la atalaya cuando te envía a Ren. El juego sigue sin proporcionar una altura verificada para este personaje en los datos revisados.
+• Se han completado indicaciones que aparecían en inglés en los clientes de España y México. Incluyen plantas de edificios, entradas de cuevas, rampas, patrullas, encargos de instructores y misiones de escolta.
+• Se han aclarado varios textos de profesiones y el aviso de cuándo retomar una misión de clase.
+
+HISTORIAL
+
+SendaFH 0.6.0-beta.23-navfix.5 — candidata local, pendiente de prueba en juego
+19 de noviembre de 2026
+
+- Misiones cercanas comprueba el objeto necesario para cada interacción.
+  En The Rescue, la llave de Drull sólo permite sugerir su cerradura y la
+  de Tog'thar sólo la suya, también si se carga tarde la base de misiones.
+- Otro paso de uso de la misma misión ya no elimina los requisitos de la
+  interacción. Clam Bait conserva la recogida de la almeja sin exigir llevar
+  antes el objeto que se obtiene al recogerla.
+- Cuando sólo se conocen herramientas por misión, el aviso espera a que
+  estén todas. Si la guía declara un objeto concreto, ese dato tiene prioridad.
+  El filtro sólo afecta a sugerencias anticipadas; la guía normal continúa.
+- La comprobación de recogidas previas del mismo paso respeta la herramienta
+  de esa interacción. Los cambios en las bolsas vuelven a evaluar el aviso.
+- Eliminado el índice de excepciones por misión que causaba el problema;
+  historial interno actualizado y corregida la codificación del texto antiguo.
+- Incluye navfix.1–4: flecha, pendientes/escaleras, rendimiento del buscador,
+  ruta del pico, Varimathras, conservación de alturas y protección del diario.
+
+RESUMEN DEL CONTENIDO PUBLICADO CONSERVADO
+Según los anuncios aportados y su contraste con los datos actuales:
+- 17/11: Riverglades Alianza (115 pasos), Horda (94) y Shen'dralas (29):
+  238 pasos con sus continuaciones; vuelos y conexiones de estas zonas.
+- beta.21: misiones cercanas, carga de navegación por continente, opciones
+  de mapa/flecha, vista previa de apariencias y textos de profesiones.
+- Catálogo actual: 265 guías y 5.681 pasos; 28 planes de talentos, 7 skins.
+El detalle de los 82 puntos auditados y sus límites se entrega por separado;
+las cifras históricas no sustituyen pruebas de cada misión en el servidor.
+
+HISTORIAL
+
+SendaFH 0.6.0-beta.23-navfix.4 — pendiente de prueba en juego
+19 de noviembre de 2026
+
+- Varimathras: elimina la ubicación falsa de Argénteos en Códice y QuestDB;
+  mantiene la coordenada existente de Entrañas. La página de Sima Ígnea ya
+  apuntaba a Entrañas; no se modifica una entrada o altura sin verificarla.
+- Las guías generadas, recogidas y entregas de mazmorras conservan la altura
+  del destino cuando el origen la proporciona, incluido z=0. No se inventan
+  alturas para coordenadas que no las tienen.
+- Limpieza del diario: protege requisitos transitivos y alternativas de las
+  misiones actuales/futuras de la ruta, otras pestañas y cadenas explícitas
+  del diario de mazmorras. Si faltan datos de la ruta seleccionada, no propone
+  abandonos. Cachea la protección del diario de mazmorras por ruta.
+- Mensajes de la revisión del diario ajustados a la protección de requisitos.
+- Incluye todas las mejoras anteriores de flecha, pendientes, escaleras,
+  selección de superficies y memoria de navfix.1–3.
+
+HISTORIAL
+
+SendaFH 0.6.0-beta.23-navfix.3 — pendiente de prueba en juego
+19 de noviembre de 2026
+
+- Flecha: distingue rampas interiores suaves de escaleras que pasan sobre
+  otras plantas; avanza cuando se alcanza el punto indicado en curvas
+  cerradas y no queda retenida detrás de un desnivel exterior ya alcanzado.
+- Adelanto visible de la flecha y simplificación del zigzag del camino una
+  sola vez, con un máximo de 64 consultas por camino. Conserva cambios de
+  planta y extremos de saltos, caídas, trepadas y ascensores.
+- Se mantienen las correcciones de Senda: paradas obligatorias, comprobación
+  de atajos conservados, origen interior y rechazo de rutas offline en otra
+  planta. Incluye las mejoras anteriores de objetivos y estabilidad de ruta.
+- Buscador: tablas de árboles más compactas, liberación de árboles antiguos
+  al terminar la cola y lectura de zonas por bloques reutilizables. Mantiene
+  el presupuesto de búsqueda de 2 ms de Senda.
+- Selección de superficies próximas al destino y corrección de la estimación
+  A* cuando el destino se ajusta al terreno transitable, tomadas de Polestar.
+
+40/40 escenarios Lua 5.1. Detalles: SENDA-LEEME.txt y THIRD_PARTY.md.
+
+HISTORIAL
+
+SendaFH 0.6.0-beta.23-navfix.2 — candidata local, pendiente de prueba en juego
+19 de noviembre de 2026
+
+Incluye navfix.1 y adapta la estabilidad de rutas de Polestar v0.4.1.1.
+La ruta se conserva al cruzar límites de zona salvo una mejora suficiente;
+recuerda alternativas descartadas y conserva el progreso del mismo camino.
+Una búsqueda pendiente se protege brevemente después de cambiar de ruta.
+Se mantiene el recálculo explícito y el cambio inmediato de destino.
+21/21 escenarios Lua 5.1, incluidos los 14 anteriores. Falta prueba en juego.
+Fuente exacta y licencia: THIRD_PARTY.md, CREDITS.txt.
+
+HISTORIAL DE LA CANDIDATA ANTERIOR
+
+SendaFH 0.6.0-beta.23-navfix.1 — candidata local, pendiente de prueba en juego
+19 de noviembre de 2026
+
+Revisión sobre 0.6.0-beta.23 (CurseForge, archivo 9666907).
+Correcciones de estabilidad de objetivos, altura de rutas y llegada,
+plantas interiores, lectura diferida del terreno, paradas obligatorias,
+orientación inválida y actualización de metadatos de destinos.
+Se elimina una definición duplicada de WalkUnreachable conservando la
+implementación que ya estaba activa. Se corrigen variables globales accidentales.
+Metadatos e instrucciones actualizados. Ver SENDA-LEEME.txt.
+
+Validación: 14/14 escenarios Lua 5.1; 276 Lua con sintaxis válida; 265 guías
+válidas según su validador; 70 huellas de archivos de terreno correctas.
+No se ha ejecutado esta candidata dentro de WoW Forever.
+
+HISTORIAL INCLUIDO EN EL ZIP ORIGINAL
+El CHANGELOG.txt de beta.23 todavía describía beta.20. Se conserva a
+continuación como historial; no enumera todos los cambios de beta.21–23.
+
+SendaFH 0.6.0-beta.20 — WoW Forever 1.60.1
+9 de noviembre de 2026 · Beta
+
+IMPORTANTE AL ACTUALIZAR
+Reinicia el juego: esta actualización incorpora archivos nuevos y /reload no basta.
+Las rutas del 12 al 60 cambian de orden. Abre /senda y revisa la guía sugerida para tu nivel y facción. Si estás terminando una zona, puedes acabarla antes de cambiar.
+Tus misiones del diario se conservan; Senda aprovecha los objetivos completados y el progreso compatible. Las misiones antiguas que la nueva ruta no use no se abandonan automáticamente.
+
+RUTAS DEL 12 AL 60
+- 55 rutas principales renovadas para Alianza y Horda, con zonas ordenadas para encajar mejor las misiones con el nivel.
+- Horda pasa por Argénteos antes de Los Baldíos; Alianza reorganiza el circuito de Loch Modan, Crestagrana y Páramos de Poniente.
+- Recogidas, entregas y visitas agrupadas para reducir desplazamientos repetidos.
+- Pasos explícitos cuando hace falta alcanzar un nivel, con alternativas de mazmorra.
+
+MISIONES CERCANAS
+- Nuevo panel con hasta tres objetivos útiles de pasos posteriores y su distancia.
+- Aprovecha el diario y el progreso real para adelantar objetivos mientras pasas por la zona.
+- Alcance configurable y opción para desactivarlo; respeta vuelos, escoltas e instancias.
+
+NAVEGACIÓN Y PROGRESO
+- Adaptación del progreso a la nueva estructura de las rutas.
+- Mejoras en flecha, viajes entre continentes, seguimiento y convivencia con TomTom.
+- Revisado el uso de piedra de hogar durante misiones con tiempo limitado.
+- Ajustes a paradas de vuelo y vendedor que podían retener el avance.
+- Ocultación de la guía en mazmorras, bandas y campos de batalla, con reapertura manual.
+- Información de grupo más clara y avisos de objetos que inician misiones. Las automatizaciones de grupo siguen desactivadas por defecto.
+
+CORRECCIONES Y COMPATIBILIDAD
+- 17 requisitos de cadenas revisados, incluidos encargos de clase y recorridos de Costa Oscura, Humedales y Trabalomas.
+- Piznik se presenta como actividad de grupo; ajustes al tomo del Martillo Crepuscular, la caja de herramientas de Loch Modan y el orden de La llave de la ciudad.
+- Los instructores respetan mejor la ciudad prevista y contemplan instructores neutrales. Los maestros de armas, mascotas y monturas ya no se confunden con instructores de clase.
+- Rutas, buscador y mapa comparten los datos revisados. Los objetivos de hablar con un personaje conservan su crédito y usan marcadores de interacción.
+- Comprobado el puente con Companion: destinos temporales, coordenadas y recuperación de la ruta.
+- Conservadas las guías de profesiones y las correcciones propias anteriores. Textos de guía esES/esMX revisados.
+
+Esta beta ha pasado las comprobaciones automatizadas y los arranques simulados indicados en el informe; la revisión completa dentro de Forever sigue pendiente. Seguiremos puliendo las rutas y atendiendo los reportes de la comunidad. Si encuentras un problema, incluye versión, nivel, facción, zona, guía, paso y diagnóstico.

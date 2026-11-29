@@ -1,0 +1,4 @@
+SendaFH 0.6.0-beta.8
+21 de octubre de 2026. Traducciones, pestañas compactas y rangos recomendados de mazmorras.
+Consulta CHANGELOG.txt y LEEME.txt. Los informes de Source conservan su fecha y estado histórico.
+Las rutas siguen en beta y necesitan comprobaciones graduales dentro de WoW. No borres WTF ni SavedVariables.

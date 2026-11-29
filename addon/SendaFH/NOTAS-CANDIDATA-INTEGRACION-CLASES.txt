@@ -1,0 +1,10 @@
+SendaFH · candidata local de integración de guías de clase · 22/10/2026
+
+Base conservada: 0.6.0-beta.8, con accesos y revisiones anteriores.
+66 guías, 562 pasos. Dos guías corregidas y cuatro objetivos añadidos.
+Materiales de la túnica del brujo y finalización del exorcismo del mago.
+Doce textos esES/esMX; 274 combinaciones jugables comprobadas.
+132 cargas de partidas y 90 casos compartidos con el leveo.
+Las simulaciones no equivalen a probar todos los pasos en el servidor.
+Versión sin cambiar. No instalado ni enviado a CurseForge.
+Detalles: Source/docs/REVISION-INTEGRACION-CLASES-2026-10-22.md

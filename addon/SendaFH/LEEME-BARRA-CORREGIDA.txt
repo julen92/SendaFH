@@ -1,0 +1,4 @@
+SendaFH 0.6.0-beta.7
+20 de octubre de 2026. Corrección de la barra de navegación, verificada con las siete skins.
+Consulta CHANGELOG.txt y LEEME.txt. Los informes de Source conservan su fecha y estado histórico anterior al envío.
+Las rutas siguen en beta y necesitan comprobaciones graduales dentro de WoW. No borres WTF ni SavedVariables.

@@ -142,7 +142,7 @@ end
 -- Sending
 ---------------------------------------------------------------------------
 
-ns.RegisterDefaults("party", { share = false, show = false })
+ns.RegisterDefaults("party", { share = false, show = false, panel = true, chat = false, chatLoot = false, chatEcho = true, chatHideOthers = false, chatOnlyNeeded = false })
 
 local DEBOUNCE = 2 -- seconds after a quest log change
 local JOIN_MIN, JOIN_SPREAD = 3, 3 -- snapshot 3-6 s after the roster gains someone
@@ -185,6 +185,32 @@ local function send(msgs)
 	return #msgs
 end
 
+-- The guide step travels separately so older clients can keep using quest counts.
+local lastGuide, guidePending
+local function sendGuide(force)
+	if not sharing() then return end
+	local E = ns.Engine
+	local g = E and E.GetGuide and E.GetGuide()
+	local step = g and E.GetLiveStep and E.GetLiveStep()
+	local id = g and g.id
+	local msg = "2G|0|"
+	if type(step) == "number" and step > 0 and step <= 99999 and type(id) == "string"
+		and #id <= 200 and id:match("^[%w_./:%-]+$") then
+		msg = "2G|" .. step .. "|" .. id
+	end
+	if (force or msg ~= lastGuide) and send({msg}) == 1 then lastGuide = msg end
+end
+
+local function changedGuide()
+	if guidePending or not sharing() then return end
+	if not (C_Timer and C_Timer.After) then return sendGuide(false) end
+	guidePending = true
+	C_Timer.After(0.5, function() guidePending = false; sendGuide(false) end)
+end
+ns.On("GUIDE_CHANGED", changedGuide)
+ns.On("STEP_CHANGED", changedGuide)
+ns.On("GUIDE_COMPLETED", changedGuide)
+
 -- Sends quests `ids` (sorted) as they are in `now`; what went out becomes
 -- lastSent, the rest stays pending for the next change.
 local function sendQuests(ids, now, snapshot, asks)
@@ -217,6 +243,7 @@ local function snapshot(asks)
 	for q in pairs(now) do ids[#ids + 1] = q end
 	table.sort(ids)
 	if sendQuests(ids, now, true, asks) then
+		sendGuide(true)
 		owed, lastSnapshotAt = nil, GetTime()
 	else
 		owed = { asks = (owed and owed.asks) or asks }
@@ -273,6 +300,7 @@ local function progressChanged()
 end
 
 local function forgetAll()
+	lastGuide = nil
 	local had = next(members) ~= nil or next(roster) ~= nil
 	roster, lastSent, members, owed, shared, askOwed = {}, {}, {}, nil, false, false
 	if had then progressChanged() end
@@ -354,6 +382,20 @@ local function onAddonMessage(_, prefix, text, channel, sender)
 	local key = Ambiguate and Ambiguate(sender, "none") or sender
 	local short = roster[key]
 	if not short then return end
+	if type(text) == "string" and #text <= 210 and text:sub(1, 3) == "2G|" then
+		if not ns.Get("party.show") then return end
+		local digits, id = text:match("^2G|(%d+)|([%w_./:%-]*)$")
+		local step = tonumber(digits)
+		if not step or step > 99999 or #id > 200 or ((step == 0) ~= (id == "")) then return end
+		local m = members[key] or {name=short, quests={}, n=0}
+		members[key] = m
+		if step == 0 then step, id = nil, nil end
+		if step ~= m.step or id ~= m.guide then
+			m.step, m.guide = step, id
+			progressChanged()
+		end
+		return
+	end
 	local snap, entries, asks = Party.Decode(text)
 	if snap == nil then return end
 	if asks and sharing() and not snapPending and not (lastSnapshotAt and GetTime() - lastSnapshotAt < REPLY_GAP) then
@@ -383,6 +425,26 @@ end
 -- Settings
 ---------------------------------------------------------------------------
 
+function Party.PanelMembers()
+	local out = {}
+	for key, name in pairs(roster) do
+		local m = members[key]
+		out[#out+1] = { key=key, name=name, guide=m and m.guide, step=m and m.step }
+	end
+	table.sort(out, function(a,b) return a.key < b.key end)
+	return out
+end
+
+function Party.Position(key)
+	if not (grouped() and ns.Get("party.show") and roster[key]) then return end
+	for i = 1, GetNumSubgroupMembers() do
+		local unit = "party" .. i
+		if memberKey(unit) == key and (not UnitIsConnected or UnitIsConnected(unit)) then
+			return ns.Compat.GetUnitMapPosition(unit)
+		end
+	end
+end
+
 local prefixed = false
 local wasShare, wasShow -- the settings at the last Apply; nil before login
 
@@ -410,6 +472,8 @@ function Party.Apply()
 	local turnedOn = (wasShare == false and share) or (wasShow == false and show)
 	wasShare, wasShow = share, show
 	if turnedOff then
+		if grouped() and lastGuide then send({"2G|0|"}) end
+		lastGuide = nil
 		if grouped() and shared then send(Party.Encode({}, true)) end
 		lastSent, owed, shared = {}, nil, false
 	end
@@ -478,7 +542,7 @@ function Party.Line(goal, noMissing)
 	local parts = {}
 	for _, m in ipairs(Party.Members()) do
 		local counts = m.quests[goal.quest]
-		local c = counts and counts[goal.oi]
+		local c = counts and counts[ns.Engine.ObjectiveLine(goal)]
 		if c then
 			parts[#parts + 1] = c[1] >= c[2] and L["%s done"]:format(m.name) or (m.name .. " " .. c[1] .. "/" .. c[2])
 		end
@@ -496,8 +560,12 @@ end
 Party.OPTIONS = {
 	page = L["Questing"], tab = L["Quests"], section = L["Party"],
 	controls = {
+ { kind = "toggle", key = "party.chat", label = ns.L["Tell my party about objectives and ready quests"], help = ns.L["Optional party messages with the quest name first. Never solo or in raids."] },
+ { kind = "toggle", key = "party.chatLoot", label = ns.L["Tell my party when I loot an item that starts a quest"], help = ns.L["A party chat line with the item's link and the quest it starts."] },
+
 		{ kind = "toggle", key = "party.share", label = L["Share my quest progress with my party"],
-			help = L["Party members who run SendaFH see your counts under their quest goals. Nothing goes to chat."] },
+			help = L["Share your current guide step and quest counts with party members running SendaFH."] },
+		{ kind = "toggle", key = "party.panel", label = L["Show the party guide panel"] },
 		{ kind = "toggle", key = "party.show", label = L["Show my party's progress in the guide"],
 			help = L["Their counts under your quest goals, and who lacks a quest you took."] },
 	},

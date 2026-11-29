@@ -30,7 +30,8 @@
 -- navigator: prev, "8 / 29", next, title, Skip, the bug, menu; the grip)
 -- shows only while the cursor is over the window: the step number fades with
 -- the chevrons that change it, so it never floats alone. Compact mode
--- (ui.compact) keeps the navigator, the focus goals and the progress bar.
+-- (ui.compact) keeps the navigator, the focus goals and the progress bar,
+-- plus the tab strip while more than one guide is open.
 --
 -- Colour: the accent marks interaction and where you are (the active tab,
 -- the arrow's target mark, the current goal's glyph, primary buttons, the
@@ -48,7 +49,10 @@ local UI, Theme, W, Anim = ns.UI, ns.Theme, ns.Widgets, ns.Anim
 local L = ns.L
 local floor, max, min, abs, type, ipairs = math.floor, math.max, math.min, math.abs, type, ipairs
 
+-- The window's sizes: the house style's here, a skin's from Theme.Metric
+-- (readMetrics, on build and on a skin change).
 local PAD = 18
+local ROW_PAD = 0
 local TAB_H = 32
 local NAV_H = 34
 local PROG_H = 26
@@ -59,19 +63,39 @@ local CHECK = 18
 local UP_ROW = 24
 local UP_TOGGLE = 30
 local COMBAT_ALPHA = 0.35
+-- A step's picture in the opened tip: never taller than this, and drawn
+-- 2:1 when its pack gave no size (512x256, a common screenshot texture).
+local PICTURE_MAX_H = 160
+local PICTURE_ASPECT = 2
+
+local function readMetrics()
+	PAD = Theme.Metric("guidePad", 14)
+	TAB_H = Theme.Metric("guideTabs", 28)
+	NAV_H = Theme.Metric("guideNav", 34)
+	PROG_H = Theme.Metric("guideFoot", 26)
+	TEXT_X = PAD + ICON + Theme.Metric("guideIconGap", 10)
+	ROW_MIN = Theme.Metric("guideRow", 24)
+	CHECK = Theme.Metric("guideCheck", 18)
+	UP_ROW = Theme.Metric("guideUpRow", 24)
+	UP_TOGGLE = Theme.Metric("guideUpToggle", 30)
+end
 local TAB_MAX_W = 150
 
 local GF = {}
 UI.GuideFrame = GF
 
-local F, strip, nav, body, card, person, after, upnext, empty, grip, band, banner, foot
-local rows, upRows, tabButtons = {}, {}, {}
-GF.rows, GF.upRows, GF.tabs = rows, upRows, tabButtons -- the pools, for inspection (tests, preview)
+local F, strip, nav, body, card, person, after, along, upnext, empty, grip, band, banner, foot
+local rows, upRows, alongRows, tabButtons = {}, {}, {}, {}
+GF.rows, GF.upRows, GF.alongRows, GF.tabs = rows, upRows, alongRows, tabButtons -- the pools, for inspection (tests, preview)
 local view -- the step view on screen
 local focusGroup -- the group on screen
 local shownIndex, shownGuide, shownFocus -- what the card shows, to tell a change from an update
 local tipOpen = false
+local goalsOpen = false -- busy field steps: presentation only, reset with the focus
+local BUSY_GOALS, PRIMARY_GOALS = 6, 5
 local inCombat = false
+local inInstance, openInside = false, false -- in a dungeon or raid; opened there by the player
+local shownOnEntry = false -- ui.shown when this visit began
 local state = "none" -- "steps" | "noguides" | "noguide" | "notyet" | "complete"
 local texts = {} -- every string the window draws, for transparent-mode outlines
 local chrome = {} -- frames that hide in transparent mode until hovered
@@ -122,6 +146,9 @@ local function goalTooltip(row)
 	local id = "  |c" .. Theme.Hex("textMuted") .. "#"
 	local detail = UI.GoalDetail(goal)
 	if detail then lines[#lines + 1] = detail end
+	-- A busy card moves routine spawn/source text here, never discards it.
+	local full = row.psConcise and UI.GoalSubline(goal)
+	if full and full ~= detail then lines[#lines + 1] = full end
 	if goal.quest then
 		local title = UI.QuestTitle(goal.quest) or (goal.subjectKind == "quest" and goal.subject) or nil
 		lines[#lines + 1] = { left = L["Quest"], right = title and (title .. id .. goal.quest .. "|r") or ("#" .. goal.quest) }
@@ -164,7 +191,11 @@ local function goalTooltip(row)
 	if goal.x and goal.map and ns.Nav and ns.Nav.SetTarget then
 		lines[#lines + 1] = { L["Click to point the arrow here"], ar, ag, ab }
 	end
-	if goal.tickable and goal.status ~= "skipped" then
+	if goal.quest and Engine() and Engine().SkipQuest and (goal.t ~= "accept" or goal.status ~= "done") then
+		local action = goal.unavailable == "skipped" and "Clic derecho para recuperar esta misión"
+			or (goal.tickable and "Clic derecho para marcar u omitir esta misión" or L["Right-click to skip this quest"])
+		lines[#lines + 1] = { action, ar, ag, ab }
+	elseif goal.tickable and goal.status ~= "skipped" then
 		if goal.ticked then
 			lines[#lines + 1] = { L["Right-click to untick"], ar, ag, ab }
 		elseif goal.status ~= "done" then
@@ -177,10 +208,11 @@ local function goalTooltip(row)
 	W.Tooltip(row, tooltipAnchor(), goal.text or "", lines)
 end
 
+-- `p`: a goal's or group's place from the step view, its height `z` included.
 local function pointAt(p, label)
 	local nav = ns.Nav
 	if p and p.x and p.map and nav and nav.SetTarget then
-		nav.SetTarget(p.map, p.x, p.y, label, p.f)
+		nav.SetTarget(p.map, p.x, p.y, label, p.f, nil, p.z)
 		GF.UpdateTargets()
 	end
 end
@@ -189,7 +221,7 @@ end
 -- Goal rows
 ---------------------------------------------------------------------------
 
--- Tick the row's goal done, or untick it (any goal but a note).
+-- Tick the row's goal done, or untick it, when the engine permits that goal.
 local function toggleGoal(row)
 	local E, goal = Engine(), row.psGoal
 	if E and E.ToggleGoal and goal and goal.tickable and view then E.ToggleGoal(view.index, goal.index) end
@@ -198,14 +230,38 @@ end
 -- Skip an optional goal, or bring it back.
 local function skipGoal(row)
 	local E, goal = Engine(), row.psGoal
+	if E and E.SkipQuest and goal and goal.unavailable == "skipped" then return E.SkipQuest(goal.quest, false) end
 	if E and E.SkipGoal and goal and goal.optional and view then E.SkipGoal(view.index, goal.index) end
+end
+
+-- Adapted from Polestar 0.3.0. Capture the action's identity: rows are reused
+-- when the engine advances while this menu is open.
+local function rowMenu(row)
+	local E, goal = Engine(), row.psGoal
+	if not (E and E.SkipQuest and goal and goal.quest and view) then return false end
+	local quest, step, index = goal.quest, view.index, goal.index
+	local guide = E.GetGuide and E.GetGuide()
+	if goal.unavailable == "skipped" then E.SkipQuest(quest, false); return true end
+	local items = {}
+	if (goal.tickable and goal.status ~= "done") or goal.ticked then
+		items[#items + 1] = { text = goal.ticked and L["Untick"] or L["Tick it done"], icon = "check", onClick = function()
+			if E.GetGuide() == guide then E.ToggleGoal(step, index) end
+		end }
+	end
+	if goal.status ~= "done" then
+		items[#items + 1] = { text = "Omitir esta misión", icon = "skip",
+			tip = "Omite esta misión y las que dependen de ella. No la abandona en el diario. Puedes deshacerlo.",
+			onClick = function() E.SkipQuest(quest, true) end }
+	end
+	if #items > 0 then W.ShowMenu(row, items) end
+	return true
 end
 
 local function rowClick(row, button)
 	local goal = row.psGoal
 	if not goal then return end
 	if button == "RightButton" then
-		toggleGoal(row)
+		if not rowMenu(row) then toggleGoal(row) end
 		return
 	end
 	-- A goal of the step the guide is on: the Engine leads the arrow there
@@ -360,9 +416,10 @@ end
 -- accent; the others sit in textDim.
 -- `noParty`: a row above already says the group line (UI.GoalSubline);
 -- `noMissing`: one already names who in the party lacks the goal's quest.
-local function paintRow(r, goal, pop, sameStep, current, noParty, noMissing)
+local function paintRow(r, goal, pop, sameStep, current, noParty, noMissing, concise, noEscort)
 	local sameGoal = sameStep and r.psGoal and r.psGoal.index == goal.index and r.psGoal.t == goal.t
 	r.psGoal = goal
+	r.psConcise = concise and true or false
 	local status = goal.status
 	local done = status == "done"
 	local skipped = status == "skipped"
@@ -370,12 +427,15 @@ local function paintRow(r, goal, pop, sameStep, current, noParty, noMissing)
 	if skipped then
 		W.Color(r.Icon, "textMuted", 0.8)
 	else
-		W.Color(r.Icon, done and "success" or (current and "accent" or "textDim"))
+		local gold = Theme.GameSkin() and (goal.t == "accept" or goal.t == "turnin")
+		W.Color(r.Icon, done and "success" or ((current or gold) and "accent" or "textDim"))
 	end
+	-- The game's looks light the goal to do now with their own art.
+	Theme.KitRowLit(r, current and not done and not skipped and not transparent())
 	r.Text:SetText(UI.GoalLine(goal))
 	-- White while it is to be done; done and skipped goals step back.
 	W.Color(r.Text, (done or skipped) and "textMuted" or "text")
-	local sub = UI.GoalSubline(goal, person.Where:IsShown() and person.psPlace and person.psPlace.map or nil, noParty, noMissing)
+	local sub = UI.GoalSubline(goal, person.Where:IsShown() and person.psPlace and person.psPlace.map or nil, noParty, noMissing, concise, noEscort)
 	r.Sub:SetText(sub or "")
 	r.Sub:SetShown(sub ~= nil)
 	-- An unavailable quest's reason is the point of the line: keep it readable.
@@ -398,7 +458,7 @@ local function paintRow(r, goal, pop, sameStep, current, noParty, noMissing)
 	elseif r.psBar then
 		r.psBar:Hide()
 	end
-	-- Every goal ticks (a note never); a goal the game itself counts done
+	-- Only tickable goals show a check; a goal the game itself counts done
 	-- shows its check but has nothing to undo.
 	r.Check:SetShown(goal.tickable and not skipped and true or false)
 	r.Check.psChecked = done
@@ -407,10 +467,11 @@ local function paintRow(r, goal, pop, sameStep, current, noParty, noMissing)
 	if locked then r.Check:Disable() else r.Check:Enable() end
 	r.Check:SetAlpha(locked and 0.45 or 1)
 	-- An open optional goal skips in one click; a skipped one comes back.
-	local canSkip = goal.optional and (goal.dismissed or (not done and not skipped)) and Engine() and Engine().SkipGoal
+	local questSkipped = goal.unavailable == "skipped" and goal.t == "accept"
+	local canSkip = questSkipped or goal.optional and (goal.dismissed or (not done and not skipped)) and Engine() and Engine().SkipGoal
 	r.Skip:SetShown(canSkip and true or false)
 	if canSkip then
-		r.Skip.Label:SetText(goal.dismissed and L["Undo"] or L["Skip"])
+		r.Skip.Label:SetText((goal.dismissed or questSkipped) and L["Undo"] or L["Skip"])
 		r.Skip:SetWidth(floor(r.Skip.Label:GetStringWidth() + 12 + 0.5))
 	end
 	if pop then
@@ -566,6 +627,40 @@ end
 local function upcomingOpen() return ns.Get("ui.upcomingOpen") and true or false end
 
 ---------------------------------------------------------------------------
+-- Along the way: open goals of `along` steps the route has passed
+-- (Engine.GetAlong), under the card until they are done
+---------------------------------------------------------------------------
+
+local ALONG_MAX = 6
+
+local function alongRow(i)
+	local r = alongRows[i]
+	if r then return r end
+	r = CreateFrame("Button", nil, along)
+	r:SetHeight(UP_ROW)
+	W.Hover(r)
+	r.Icon = r:CreateTexture(nil, "ARTWORK")
+	r.Icon:SetSize(13, 13)
+	r.Icon:SetPoint("LEFT", r, "LEFT", TEXT_X - 2, 0)
+	W.Color(r.Icon, "textMuted")
+	r.Text = T(r, "label", "textDim")
+	r.Text:SetPoint("LEFT", r.Icon, "RIGHT", 9, 0)
+	r:SetScript("OnClick", function(self)
+		local E = Engine()
+		if E and E.AimAlong and self.psStep then E.AimAlong(self.psStep, self.psGoal) end
+	end)
+	r:SetScript("OnEnter", function(self)
+		local lines = {}
+		if self.psPlace then lines[1] = { L["Click to point the arrow here"], Theme.Accent() } end
+		W.Tooltip(self, tooltipAnchor(), self.psTitle or "", lines)
+		GF.HoverIn()
+	end)
+	r:SetScript("OnLeave", function(self) W.HideTooltip(self) end)
+	alongRows[i] = r
+	return r
+end
+
+---------------------------------------------------------------------------
 -- Tab strip
 ---------------------------------------------------------------------------
 
@@ -605,6 +700,13 @@ local function layoutTab(b, pad)
 	b.Range:SetPoint("LEFT", b.Icon, "RIGHT", 6 + (titleW >= 1 and titleW + TAB_RANGE_GAP or 0), 0)
 end
 
+-- With ui.growUp and ui.barsBottom the tab strip and navigator sit at the
+-- bottom, by the edge the window is pinned to, with the progress foot above
+-- the navigator. Otherwise the order runs strip, navigator, body, foot.
+local function barsBottom()
+	return ns.Get("ui.growUp") and ns.Get("ui.barsBottom") and true or false
+end
+
 local function tabButton(i)
 	local b = tabButtons[i]
 	if b then return b end
@@ -619,8 +721,9 @@ local function tabButton(i)
 	b.Bar = b:CreateTexture(nil, "OVERLAY")
 	b.Bar:SetTexture(Theme.Media("white"))
 	b.Bar:SetHeight(2)
-	b.Bar:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 0, 0)
-	b.Bar:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 0, 0)
+	local edge = barsBottom() and "TOP" or "BOTTOM"
+	b.Bar:SetPoint(edge .. "LEFT", b, edge .. "LEFT", 0, 0)
+	b.Bar:SetPoint(edge .. "RIGHT", b, edge .. "RIGHT", 0, 0)
 	W.Color(b.Bar, "accent")
 	b.Icon = b:CreateTexture(nil, "ARTWORK")
 	b.Icon:SetSize(12, 12)
@@ -664,7 +767,7 @@ end
 
 local CATEGORY_ICON = {
 	Leveling = "icon-level", Class = "icon-train", Professions = "icon-craft", Reputation = "icon-rep", Legacy = "icon-achieve",
-	Exploration = "icon-explore", Collectibles = "star", Dungeons = "icon-kill",
+	Exploration = "icon-explore", Collectibles = "star", Miscellaneous = "icon-treasure", Dungeons = "icon-kill",
 }
 GF.CATEGORY_ICON = CATEGORY_ICON
 
@@ -706,6 +809,7 @@ function GF.RenderTabs()
 		W.Color(b.Icon, b.psActive and "accent" or "textMuted")
 		b.Selected:SetShown(b.psActive)
 		b.Bar:SetShown(b.psActive)
+		GF.PaintTab(b)
 		local w = b.psActive and activeW or otherW
 		b:SetWidth(w)
 		layoutTab(b, b:IsMouseOver() and 20 or 8)
@@ -732,7 +836,7 @@ end
 ---------------------------------------------------------------------------
 
 local SKIPPED_SECONDS = 20 -- how long the "Skipped …" notices stay
-local notices = { stepSkip = nil, skipped = nil, away = nil, outlevel = nil, train = nil }
+local notices = { questSkip = nil, stepSkip = nil, skipped = nil, away = nil, outlevel = nil, train = nil }
 GF.notices = notices
 
 -- The step on screen when it is not the live step: { guideId, index, live,
@@ -747,21 +851,82 @@ local function awayNotice(E, g)
 	return a
 end
 
+local function nearbyTrip()
+	local Nearby = ns.Nav and ns.Nav.nearby
+	return Nearby and Nearby.Trip and Nearby.Trip() or nil
+end
+
+-- The end of the active leveling guide reached while steps are still open
+-- (Engine.GuideEnded; the guide-end window's "Back to step N", UI/GuideEnd.lua):
+-- what to start from here, { guideId, label = "The Barrens (12–16)" } or
+-- { guideId, choose = true } for a route choice; nil with nothing to start,
+-- on a finished guide (its complete page offers the next one) or once
+-- dismissed (notices.endSeen, for the session).
+function GF.EndOffer(E, g)
+	if not (g and E and E.GuideEnded and E.GetLiveStep and E.GetLiveStep() ~= nil) then return nil end
+	if notices.endSeen == g.id or not E.GuideEnded(g.id) then return nil end
+	local G = ns.Guides
+	local nextId = E.NextGuide and E.NextGuide(g.id)
+	local nextGuide = nextId and G and G.Get and G.Get(nextId)
+	if nextGuide then
+		local lv = UI.LevelRange(nextGuide.minLevel, nextGuide.maxLevel)
+		return { guideId = g.id, label = (nextGuide.title or nextId) .. (lv and (" (" .. lv .. ")") or "") }
+	end
+	local choice = E.GetRouteChoice and E.GetRouteChoice(g.id)
+	if choice and #choice.options >= 2 then return { guideId = g.id, choose = true } end
+	return nil
+end
+
 local function bannerNotice()
 	local E = Engine()
 	local g = E and E.GetGuide and E.GetGuide()
+	-- On the way to a nearby service (Nav/Nearby.lua): the way back first.
+	local t = nearbyTrip()
+	if t then return "trip", t end
+	local lost, title
+	if E and E.LostQuestion then lost, title = E.LostQuestion() end
+	if lost then return "lost", { quest = lost, title = title } end
+    local group, groupTitle
+    if E and E.GroupQuestion then group, groupTitle = E.GroupQuestion() end
+    if group then return "group", {quest=group,title=groupTitle,guideId=g and g.id} end
+	local room = ns.RoutePlan and ns.RoutePlan.LogOverflow and ns.RoutePlan.LogOverflow()
+	if room then return "log", room end
+	if notices.questSkip then
+		if E and E.IsQuestSkipped and not E.IsQuestSkipped(notices.questSkip.quest) then notices.questSkip = nil
+		else return "questSkip", notices.questSkip end
+	end
 	local k = notices.stepSkip
 	if k and g ~= nil and g.id == k.guideId and (not view or view.index ~= k.step) then return "stepSkip", k end
 	local s = notices.skipped
 	if s and g ~= nil and g.id == s.guideId and E.GetStepIndex() == s.to then return "skipped", s end
 	local a = E and awayNotice(E, g)
 	if a then return "away", a end
+	local c = notices.continued
+	if c and g ~= nil and g.id == c.to then return "continued", c end
+	local en = GF.EndOffer(E, g)
+	if en then return "ended", en end
 	local o = notices.outlevel
 	if o and g ~= nil and g.id == o.guideId then return "outlevel", o end
-	if notices.train then return "train", notices.train end
+	if notices.train then
+		if E and E.NearestClassTrainer then notices.train.trainer = E.NearestClassTrainer() end
+		return "train", notices.train
+	end
 	return nil
 end
 GF.BannerNotice = bannerNotice
+
+ns.On("PLAYER_SKIPPED_QUEST", function(quest, title)
+	if not F or type(quest) ~= "number" then return end
+	local notice = { quest = quest, title = title }
+	notices.questSkip = notice
+	if ns.IsLoggedIn() then GF.Layout() end
+	C_Timer.After(SKIPPED_SECONDS, function()
+		if notices.questSkip == notice then
+			notices.questSkip = nil
+			if F and ns.IsLoggedIn() then GF.Layout() end
+		end
+	end)
+end)
 
 -- Skip the step on screen (the navigator's Skip, the menu).
 function GF.SkipStep()
@@ -789,8 +954,9 @@ end)
 
 local function trainerPlace(t)
 	local zone = t.map and UI.MapName(t.map) or nil
-	if t.npcName and zone then return t.npcName .. ", " .. zone end
-	return t.npcName or zone
+	local name = t.navLabel or t.npcName
+	if name and zone then return name .. ", " .. zone end
+	return name or zone
 end
 
 -- One link-style action in the banner (label, chevron).
@@ -805,7 +971,10 @@ end
 
 function GF.LayoutBanner(width)
 	local kind, n = bannerNotice()
+	local extra = 0
 	banner.psKind = kind
+	banner.psQuest = (kind == "lost" or kind == "group") and n.quest or nil
+    banner.psGuide = kind == "group" and n.guideId or nil
 	banner.Text:SetWidth(width - PAD * 2 - 21 - 24)
 	banner.Later:Hide()
 	if kind == "skipped" then
@@ -820,6 +989,45 @@ function GF.LayoutBanner(width)
 		local h = floor(9 + banner.Text:GetStringHeight() + 9 + 0.5)
 		banner:SetHeight(h)
 		return h
+    elseif kind == "group" then
+        banner.Icon:SetTexture(Theme.Media("icon-accept"))
+        banner.Text:SetText(string.format(L["Do this quest with a group? %s"], n.title or tostring(n.quest)))
+        local w = placeLink(banner.Jump, L["Do with a group"], 0, -4)
+        local other = placeLink(banner.Later, L["Continue solo"], w + 10, -4)
+        if w + 10 + other > banner.Text:GetWidth() then
+            placeLink(banner.Later, L["Continue solo"], 0, -25)
+            extra = 21
+        end
+        banner.Close:Hide()
+	elseif kind == "lost" then
+		banner.Icon:SetTexture(Theme.Media("icon-accept"))
+		banner.Text:SetText("Ya no tienes la misión " .. (n.title or tostring(n.quest)) .. ". Elige si quieres volver a recogerla o continuar sin ella.")
+		local w = placeLink(banner.Jump, "Volver a recogerla", 0, -4)
+		local other = placeLink(banner.Later, "Omitir misión", w + 10, -4)
+		if w + 10 + other > banner.Text:GetWidth() then
+			placeLink(banner.Later, "Omitir misión", 0, -25)
+			extra = 21
+		end
+		banner.Close:Hide()
+	elseif kind == "log" then
+		banner.Icon:SetTexture(Theme.Media("icon-accept"))
+		banner.Text:SetText(string.format("Falta espacio en el diario: este paso recoge %d misión(es) y tienes %d hueco(s). Completa una entrega o revisa el diario.", n.take, n.free))
+		placeLink(banner.Jump, "Revisar diario", 0, -4)
+		banner.Close:Hide()
+	elseif kind == "continued" then
+		-- "Durotar complete — continuing with The Barrens", for SKIPPED_SECONDS.
+		banner.Icon:SetTexture(Theme.Media("check"))
+		banner.Text:SetText(string.format(L["%s complete \226\128\148 continuing with %s"], n.fromTitle, n.toTitle))
+		banner.Jump:Hide()
+		banner.Close:Show()
+		local h = floor(9 + banner.Text:GetStringHeight() + 9 + 0.5)
+		banner:SetHeight(h)
+		return h
+	elseif kind == "questSkip" then
+		banner.Icon:SetTexture(Theme.Media("skip"))
+		banner.Text:SetText("Misión omitida: " .. (n.title or tostring(n.quest)) .. ". También se omiten sus dependencias.")
+		placeLink(banner.Jump, L["Undo"], 0, -4)
+		banner.Close:Show()
 	elseif kind == "stepSkip" then
 		banner.Icon:SetTexture(Theme.Media("skip"))
 		local what = string.format(L["Step %d"], n.step)
@@ -838,6 +1046,17 @@ function GF.LayoutBanner(width)
 			placeLink(banner.Jump, string.format(L["Back to step %d"], n.live), 0, -4)
 		end
 		banner.Close:Show()
+	elseif kind == "trip" then
+		banner.Icon:SetTexture(Theme.Media("icon-goto"))
+		banner.Text:SetText(string.format(L["On the way to %s (%s)."], n.name or "", n.label or ""))
+		placeLink(banner.Jump, L["Back to the guide"], 0, -4)
+		banner.Close:Hide()
+	elseif kind == "ended" then
+		-- The end reached with steps still open: the next guide, when the player wants it.
+		banner.Icon:SetTexture(Theme.Media("check"))
+		banner.Text:SetText(L["You've reached the end of this guide."])
+		placeLink(banner.Jump, n.choose and L["Choose where to go next"] or string.format(L["Start %s"], n.label), 0, -4)
+		banner.Close:Show()
 	elseif kind == "outlevel" then
 		banner.Icon:SetTexture(Theme.Media("icon-level"))
 		banner.Text:SetText(L["You have outlevelled this guide."])
@@ -852,13 +1071,14 @@ function GF.LayoutBanner(width)
 		local parts = { string.format(L["Level %d"], n.level or 0),
 			class and string.format(L["new %s skills"], class) or L["new class skills"] }
 		local place = n.trainer and trainerPlace(n.trainer)
-		if place then parts[#parts + 1] = place end
+		parts[#parts + 1] = place or L["Your position is unavailable. Try again when the map shows your character."]
 		banner.Text:SetText(table.concat(parts, "  \194\183  "))
-		local w = placeLink(banner.Jump, L["Show"], 0, -4)
-		placeLink(banner.Later, L["Later"], w + 10, -4)
+		local x = 0
+		if place then x = placeLink(banner.Jump, L["Show"], 0, -4) + 10 else banner.Jump:Hide() end
+		placeLink(banner.Later, L["Later"], x, -4)
 		banner.Close:Hide()
 	end
-	local h = floor(9 + banner.Text:GetStringHeight() + 4 + 18 + 9 + 0.5)
+	local h = floor(9 + banner.Text:GetStringHeight() + 4 + 18 + 9 + extra + 0.5)
 	banner:SetHeight(h)
 	return h
 end
@@ -868,8 +1088,24 @@ end
 -- point the arrow at the trainer (until the step changes).
 function GF.TakeBanner()
 	local kind, n = bannerNotice()
+    if (kind == "group" or banner.psKind == "group")
+        and not (kind == banner.psKind and n and n.quest == banner.psQuest and n.guideId == banner.psGuide) then GF.Layout(); return end
+
+	if (kind == "lost" or banner.psKind == "lost")
+		and not (kind == banner.psKind and n and n.quest == banner.psQuest) then GF.Layout(); return end
 	local E = Engine()
-	if kind == "stepSkip" then
+	if kind == "trip" then
+		ns.Nav.nearby.EndTrip()
+	elseif kind == "group" then
+		if E and E.AnswerGroup then E.AnswerGroup(n.quest, "do") end
+	elseif kind == "lost" then
+		if E and E.AnswerLost then E.AnswerLost(n.quest, "back") end
+	elseif kind == "log" then
+		if UI.ShowQuestRoom then UI.ShowQuestRoom() end
+	elseif kind == "questSkip" then
+		notices.questSkip = nil
+		if E and E.SkipQuest then E.SkipQuest(n.quest, false) end
+	elseif kind == "stepSkip" then
 		notices.stepSkip = nil
 		if E and E.Unskip then E.Unskip(n.step) end
 	elseif kind == "away" then
@@ -878,6 +1114,12 @@ function GF.TakeBanner()
 		elseif E and E.Goto and n.live then
 			E.Goto(n.live)
 		end
+	elseif kind == "ended" then
+		if n.choose then
+			UI.ShowRouteChoice(n.guideId)
+		elseif E and E.StartNext then
+			E.StartNext(n.guideId)
+		end
 	elseif kind == "outlevel" then
 		notices.outlevel = nil
 		-- A route choice opens the choice window, which loads the zone picked.
@@ -885,21 +1127,41 @@ function GF.TakeBanner()
 			E.SetGuide(n.to)
 		end
 	elseif kind == "train" then
-		notices.train = nil
 		local t, nav2 = n.trainer, ns.Nav
-		if t and t.map and t.x and nav2 and nav2.SetTarget then
-			nav2.SetTarget(t.map, t.x, t.y, t.npcName or L["Class trainer"], t.f, "trainer")
+		if t and nav2 and nav2.SetTarget and nav2.SetTarget(t.map, t.x, t.y, t.navLabel or t.npcName or L["Class trainer"], t.f, "trainer", t.z) then
+			notices.train = nil
 		end
 	end
 	GF.Layout()
+end
+
+function GF.LaterBanner()
+	local kind, n = bannerNotice()
+    if (kind == "group" or banner.psKind == "group")
+        and not (kind == banner.psKind and n and n.quest == banner.psQuest and n.guideId == banner.psGuide) then GF.Layout(); return end
+
+	if (kind == "lost" or banner.psKind == "lost")
+		and not (kind == banner.psKind and n and n.quest == banner.psQuest) then GF.Layout(); return end
+	local E = Engine()
+	if kind == "group" then
+		if E and E.AnswerGroup then E.AnswerGroup(n.quest, "skip") end
+		GF.Layout()
+	elseif kind == "lost" then
+		if E and E.AnswerLost then E.AnswerLost(n.quest, "skip") end
+		GF.Layout()
+	else GF.DismissBanner() end
 end
 
 -- Dismiss the visible notice (training: until the next due level; a step on
 -- screen that is not the live one: until another step is).
 function GF.DismissBanner()
 	local kind, n = bannerNotice()
-	if kind == "away" then
+	if kind == "trip" then
+		ns.Nav.nearby.EndTrip()
+	elseif kind == "away" then
 		notices.away = n.guideId .. ":" .. n.index
+	elseif kind == "ended" then
+		notices.endSeen = n.guideId
 	elseif kind then
 		notices[kind] = nil
 	end
@@ -913,7 +1175,13 @@ end
 ---------------------------------------------------------------------------
 
 local function stripShown()
-	return strip.psHasTabs and not compact()
+	if not strip.psHasTabs then return false end
+	if not compact() then return true end
+	-- Compact hides redundant chrome for a single guide, not the controls
+	-- needed to switch between guides. Read the current tabs here: the strip
+	-- has not rendered yet when a second guide is first opened or restored.
+	local tabs = tabsOf(Engine())
+	return tabs ~= nil and #tabs > 1
 end
 
 local function layoutCard(width)
@@ -932,7 +1200,18 @@ local function layoutCard(width)
 		person:SetPoint("TOPRIGHT", card, "TOPRIGHT", 0, 0)
 		y = h
 	end
+	local more, placed = card.More, false
+	local function placeMore()
+		more:SetWidth(width)
+		more.Label:SetWidth(max(40, width - TEXT_X - PAD - 16))
+		more:ClearAllPoints()
+		more:SetPoint("TOPLEFT", card, "TOPLEFT", 0, -y)
+		more.psLayoutY = y
+		y = y + more:GetHeight()
+		placed = true
+	end
 	for i = 1, #rows do
+		if more:IsShown() and i == more.psSplit + 1 then placeMore() end
 		local r = rows[i]
 		if r:IsShown() then
 			local h = measureRow(r, width)
@@ -943,6 +1222,7 @@ local function layoutCard(width)
 			y = y + h
 		end
 	end
+	if more:IsShown() and not placed then placeMore() end
 	local tip = card.Tip
 	if tip:IsShown() then
 		tip.Text:SetWidth(cw - 18)
@@ -950,6 +1230,23 @@ local function layoutCard(width)
 		tip.psOpen = tipOpen
 		local th = tipOpen and tip.Text:GetStringHeight() or min(tip.Text:GetStringHeight(), tip.Text:GetLineHeight())
 		local h = floor(6 + th + 6 + 0.5)
+		-- The step's picture, under the opened tip: as wide as the text
+		-- column, its aspect kept, no taller than PICTURE_MAX_H.
+		local pic = tipOpen and tip.psImage or nil
+		if pic then
+			local aspect = (pic.w and pic.h) and pic.w / pic.h or PICTURE_ASPECT
+			local iw = max(1, width - TEXT_X - PAD)
+			local ih = iw / aspect
+			if ih > PICTURE_MAX_H then ih, iw = PICTURE_MAX_H, PICTURE_MAX_H * aspect end
+			iw, ih = floor(iw + 0.5), floor(ih + 0.5)
+			tip.Image:SetSize(iw, ih)
+			tip.Image:ClearAllPoints()
+			tip.Image:SetPoint("TOPLEFT", tip, "TOPLEFT", TEXT_X, -h)
+			tip.Image:Show()
+			h = h + ih + 6
+		else
+			tip.Image:Hide()
+		end
 		tip:SetHeight(h)
 		tip:ClearAllPoints()
 		tip:SetPoint("TOPLEFT", card, "TOPLEFT", 0, -(y + 2))
@@ -986,6 +1283,23 @@ local function layoutUpnext(width)
 		y = y - 6
 	end
 	upnext:SetHeight(-y)
+	return -y
+end
+
+local function layoutAlong(width)
+	local y = -UP_TOGGLE
+	for i = 1, #alongRows do
+		local r = alongRows[i]
+		if r:IsShown() then
+			r.Text:SetWidth(width - TEXT_X - 14 - PAD)
+			r:ClearAllPoints()
+			r:SetPoint("TOPLEFT", along, "TOPLEFT", 0, y)
+			r:SetPoint("TOPRIGHT", along, "TOPRIGHT", 0, y)
+			y = y - UP_ROW
+		end
+	end
+	y = y - 6
+	along:SetHeight(-y)
 	return -y
 end
 
@@ -1040,6 +1354,50 @@ local function stackJourney(y, width)
 	return y
 end
 
+local function placeBars(showFoot)
+	local flip = barsBottom()
+	strip:ClearAllPoints()
+	nav:ClearAllPoints()
+	body:ClearAllPoints()
+	foot:ClearAllPoints()
+	band:ClearAllPoints()
+	strip.Rule:ClearAllPoints()
+	nav.Rule:ClearAllPoints()
+	local edge = flip and "TOP" or "BOTTOM"
+	strip.Rule:SetPoint(edge .. "LEFT", strip, edge .. "LEFT", 0, 0)
+	strip.Rule:SetPoint(edge .. "RIGHT", strip, edge .. "RIGHT", 0, 0)
+	nav.Rule:SetPoint(edge .. "LEFT", nav, edge .. "LEFT", 0, 0)
+	nav.Rule:SetPoint(edge .. "RIGHT", nav, edge .. "RIGHT", 0, 0)
+	if flip then
+		strip:SetPoint("BOTTOMLEFT", F, "BOTTOMLEFT", 0, 0)
+		strip:SetPoint("BOTTOMRIGHT", F, "BOTTOMRIGHT", 0, 0)
+		nav:SetPoint("BOTTOMLEFT", strip, "TOPLEFT", 0, 0)
+		nav:SetPoint("BOTTOMRIGHT", strip, "TOPRIGHT", 0, 0)
+		foot:SetPoint("BOTTOMLEFT", nav, "TOPLEFT", 0, 0)
+		foot:SetPoint("BOTTOMRIGHT", nav, "TOPRIGHT", 0, 0)
+		body:SetPoint("TOPLEFT", F, "TOPLEFT", 0, 0)
+		body:SetPoint("TOPRIGHT", F, "TOPRIGHT", 0, 0)
+		band:SetPoint("BOTTOMLEFT", F, "BOTTOMLEFT", 1, 1)
+		band:SetPoint("BOTTOMRIGHT", F, "BOTTOMRIGHT", -1, 1)
+	else
+		strip:SetPoint("TOPLEFT", F, "TOPLEFT", 0, 0)
+		strip:SetPoint("TOPRIGHT", F, "TOPRIGHT", 0, 0)
+		nav:SetPoint("TOPLEFT", strip, "BOTTOMLEFT", 0, 0)
+		nav:SetPoint("TOPRIGHT", strip, "BOTTOMRIGHT", 0, 0)
+		body:SetPoint("TOPLEFT", nav, "BOTTOMLEFT", 0, 0)
+		body:SetPoint("TOPRIGHT", nav, "BOTTOMRIGHT", 0, 0)
+		foot:SetPoint("BOTTOMLEFT", F, "BOTTOMLEFT", 0, 0)
+		foot:SetPoint("BOTTOMRIGHT", F, "BOTTOMRIGHT", 0, 0)
+		band:SetPoint("TOPLEFT", F, "TOPLEFT", 1, -1)
+		band:SetPoint("TOPRIGHT", F, "TOPRIGHT", -1, -1)
+	end
+	for _, b in ipairs(tabButtons) do
+		b.Bar:ClearAllPoints()
+		b.Bar:SetPoint(edge .. "LEFT", b, edge .. "LEFT", 0, 0)
+		b.Bar:SetPoint(edge .. "RIGHT", b, edge .. "RIGHT", 0, 0)
+	end
+end
+
 function GF.Layout()
 	if not F then return end
 	local width = F:GetWidth()
@@ -1052,7 +1410,8 @@ function GF.Layout()
 	nav.Title:SetShown((not showStrip or not steps) and nav.Title:GetText() ~= nil and nav.Title:GetText() ~= "")
 	local skipW = nav.Skip:IsShown() and nav.Skip:GetWidth() + 4 or 0
 	local reportW = nav.Report:IsShown() and nav.Report:GetWidth() or 0
-	nav.Title:SetWidth(max(40, width - PAD - (steps and nav.Steps:GetWidth() + 12 or 0) - 24 - 8 - 8 - skipW - reportW))
+	local nearbyW = nav.Nearby:IsShown() and nav.Nearby:GetWidth() or 0
+	nav.Title:SetWidth(max(40, width - PAD - (steps and nav.Steps:GetWidth() + 12 or 0) - 24 - 8 - 8 - skipW - reportW - nearbyW))
 	card:SetWidth(width)
 
 	local y = 0
@@ -1061,8 +1420,17 @@ function GF.Layout()
 		banner:Show()
 	else
 		banner:Hide()
+		banner.psKind = nil
 	end
-	if state == "steps" then
+	local list = UI.StepList and UI.StepList.Place(body, state == "steps")
+ if list then
+  card:Hide(); after:Hide(); along:Hide(); upnext:Hide()
+  if GF.here then GF.here:Hide() end
+  if UI.JourneyPanel and UI.JourneyPanel.frame then UI.JourneyPanel.frame:Hide() end
+  local scale = F:GetEffectiveScale() / UIParent:GetEffectiveScale()
+  local room = UIParent:GetHeight() * 0.65 / max(0.1, scale)
+  y = stack(list, y, UI.StepList.Layout(width, room - ((showStrip and TAB_H or 0) + NAV_H + PROG_H + y)))
+ elseif state == "steps" then
 		local h = layoutCard(width)
 		-- The card animates its own offset; keep its anchor's base in step.
 		if Anim.IsRunning(card, "offset") then
@@ -1072,13 +1440,15 @@ function GF.Layout()
 		end
 		y = y + h
 		y = stackJourney(y, width)
+		if GF.here and GF.here:IsShown() then y = stack(GF.here, y, GF.LayoutHere(width)) end
 		if after:IsShown() then y = stack(after, y, layoutAfter(width)) end
+		if along:IsShown() then y = stack(along, y, layoutAlong(width)) end
 		if upnext:IsShown() then y = stack(upnext, y, layoutUpnext(width)) end
 	else
 		y = stack(empty, y, layoutEmpty(width))
 		y = stackJourney(y, width)
 	end
-	if GF.xp.psHas and not isCompact and state == "steps" then
+	if GF.xp.psHas and not list and not isCompact and state == "steps" then
 		GF.xp:Show()
 		y = stack(GF.xp, y, GF.xp:GetHeight())
 	else
@@ -1089,8 +1459,11 @@ function GF.Layout()
 	foot:SetShown(showFoot)
 	local stripH = showStrip and TAB_H or 0
 	F:SetHeight(floor(stripH + NAV_H + y + (showFoot and PROG_H or 0) + 0.5))
+	placeBars(showFoot)
 	band:SetHeight(stripH + NAV_H)
-	band:SetTexCoord(Theme.BandCoords(width - 2, stripH + NAV_H, 30))
+	local x0, x1, y0, y1 = Theme.BandCoords(width - 2, stripH + NAV_H, 30)
+	if barsBottom() then y0, y1 = y1, y0 end
+	band:SetTexCoord(x0, x1, y0, y1)
 	if showStrip then GF.RenderTabs() end
 	GF.PaintProgress(false)
 end
@@ -1113,6 +1486,7 @@ function GF.PaintProgress(animate)
 	local w = F:GetWidth() - PAD * 2 - 44
 	foot.Line:SetWidth(max(1, w))
 	W.SetProgress(foot.Line, frac, w, animate)
+	GF.PaintStatus(frac, foot.Pct:GetText())
 	foot.psDone, foot.psTotal = done, total
 end
 
@@ -1137,24 +1511,24 @@ local function setEmpty(kind)
 	empty.Secondary:Hide()
 	local glyph, color = "emblem", "accent"
 	if kind == "noguides" and UI.Packs and UI.Packs.AnySwitchedOff() then
-		-- Installed but switched off on the Guide packs page.
+		-- Installed but switched off on the Community guides page.
 		empty.Title:SetText(L["No guides shown"])
-		empty.Text:SetText(L["The guide packs are switched off. Turn one on under Options, Guide packs (/sendafh packs)."])
-		W.SetButtonText(empty.Primary, L["Guide packs"])
+		empty.Text:SetText(L["The community addons are switched off. Turn one on under Options, Community guides (/sendafh packs)."])
+		W.SetButtonText(empty.Primary, L["Community guides"])
 		empty.Primary.psAction = function() UI.ShowOptions("guidepacks") end
 		empty.Primary:Show()
 	elseif kind == "noguides" then
 		empty.Title:SetText(L["No guides installed"])
-		empty.Text:SetText(L["Enable SendaFH Guides or a guide pack in the AddOns list on the character screen, then reload."])
+		empty.Text:SetText(L["Enable SendaFH Guides or a community addon in the AddOns list on the character screen, then reload."])
 	elseif kind == "noguide" then
-		local id = G and G.Suggest and G.Suggest()
+		local id = E and E.StartingGuide and E.StartingGuide() or (G and G.Suggest and G.Suggest())
 		local suggested = id and G.Get(id)
 		empty.Title:SetText(L["No guide open"])
 		if suggested then
 			empty.Text:SetText(L["Suggested for you"] .. ": |c" .. Theme.Hex("text") .. suggested.title .. "|r")
 			W.SetButtonText(empty.Primary, L["Start guide"])
 			empty.Primary.psAction = function()
-				if E and E.OpenTab then E.OpenTab(id) elseif E and E.SetGuide then E.SetGuide(id) end
+				if E and E.StartGuide then E.StartGuide() elseif E and E.OpenTab then E.OpenTab(id) elseif E and E.SetGuide then E.SetGuide(id) end
 			end
 			empty.Primary:Show()
 			W.SetButtonText(empty.Secondary, L["Browse guides"])
@@ -1191,7 +1565,22 @@ local function setEmpty(kind)
 	elseif kind == "complete" then
 		glyph, color = "check", "success"
 		local guide = E and E.GetGuide and E.GetGuide()
-		local nextGuide = guide and guide.next and G and G.Get and G.Get(guide.next)
+		-- Where the hand-off goes now: the remembered or only option offered (an
+		-- option with `when` only while it holds), nil with none.
+		local nextId = guide and (E.NextGuide and E.NextGuide(guide.id) or not E.NextGuide and guide.next)
+		local nextGuide = nextId and G and G.Get and G.Get(nextId)
+		-- Only offer a direct return when there is one unfinished leveling
+		-- route. With several routes open, the tab strip/picker lets the
+		-- player choose; do not guess which journey they meant to resume.
+		local levelingTab
+		if guide and (guide.category or "Leveling") ~= "Leveling" and E.GetTabs and E.SelectTab then
+			for i, t in ipairs(E.GetTabs()) do
+				if t.category == "Leveling" and not t.complete then
+					if levelingTab then levelingTab = nil; break end
+					levelingTab = i
+				end
+			end
+		end
 		local choiceFrom = guide and E.PendingRouteChoice and E.PendingRouteChoice()
 		local afterRun = not choiceFrom and pickupKey(guide)
 		empty.Title:SetText(L["Guide complete"])
@@ -1222,6 +1611,14 @@ local function setEmpty(kind)
 			W.SetButtonText(empty.Secondary, L["Browse guides"])
 			empty.Secondary.psAction = function() UI.ShowPicker() end
 			empty.Secondary:Show()
+		elseif levelingTab then
+			empty.Text:SetText(L["Your leveling guide is still open in its tab."])
+			W.SetButtonText(empty.Primary, L["Return to leveling"])
+			empty.Primary.psAction = function() E.SelectTab(levelingTab) end
+			empty.Primary:Show()
+			W.SetButtonText(empty.Secondary, L["Browse guides"])
+			empty.Secondary.psAction = function() UI.ShowPicker() end
+			empty.Secondary:Show()
 		else
 			empty.Text:SetText(L["Nice work. Pick your next guide to keep going."])
 			W.SetButtonText(empty.Primary, L["Choose a guide"])
@@ -1247,12 +1644,23 @@ function GF.PaintSkip(shown, enabled)
 	W.Color(b.Label, "textDim", a)
 end
 
+-- Skip sits left of the Nearby services button, or of the bug when that
+-- button is off (nav.nearbyButton).
+local function anchorSkip()
+	nav.Skip:ClearAllPoints()
+	nav.Skip:SetPoint("RIGHT", nav.Nearby:IsShown() and nav.Nearby or nav.Report, "LEFT", -2, 0)
+end
+
 local function navigatorFor(guide, index)
 	local E = Engine()
 	local count = guide and E.GetStepCount and E.GetStepCount() or 0
 	if guide then
-		nav.Steps.Count:SetText(string.format("%d / %d", index or count, count))
-		nav.Title:SetText(guide.title or guide.id)
+		-- While the catch-up shows the guides passed whole, the count and title
+		-- are its (GF.PlayCatchUp).
+		if GF.catchingUp ~= "guides" then
+			nav.Steps.Count:SetText(string.format("%d / %d", index or count, count))
+			nav.Title:SetText(guide.title or guide.id)
+		end
 		nav.psMeta = UI.GuideMeta(guide)
 	else
 		nav.Steps.Count:SetText("")
@@ -1263,6 +1671,9 @@ local function navigatorFor(guide, index)
 	W.SetIconState(nav.Next, false, guide ~= nil and index ~= nil)
 	GF.PaintSkip(guide ~= nil, guide ~= nil and index ~= nil)
 	nav.Report:SetShown(guide ~= nil)
+	nav.Nearby:ClearAllPoints()
+	nav.Nearby:SetPoint("RIGHT", guide and nav.Report or nav.Menu, "LEFT", 0, 0)
+	anchorSkip()
 	-- No guide: no steps to walk; the navigator names the addon instead.
 	nav.Steps:SetShown(guide ~= nil)
 	nav.Title:ClearAllPoints()
@@ -1271,6 +1682,7 @@ local function navigatorFor(guide, index)
 	else
 		nav.Title:SetPoint("LEFT", nav, "LEFT", PAD, 0)
 	end
+	if GF.catchingUp == "guides" then return end
 	local cw = max(floor(nav.Steps.Count:GetStringWidth() + 0.5), 40)
 	nav.Steps.Count:SetWidth(cw)
 	nav.Steps:SetWidth(24 + cw + 24)
@@ -1283,7 +1695,7 @@ local function fillUpcoming(E, index)
 	local i = index + 1
 	while n < want and i <= count do
 		local v = E.GetStepView(i)
-		if v and v.status ~= "na" then
+		if v and v.status ~= "na" and not v.along then
 			n = n + 1
 			local r = upRow(n)
 			r.psIndex = i
@@ -1312,7 +1724,8 @@ local function nextOf(E, index, groups, focus)
 	local count = E.GetStepCount and E.GetStepCount() or 0
 	for s = index + 1, count do
 		local v = E.GetStepView(s)
-		if v and v.status ~= "na" then
+		-- An along step never holds the route: "Then:" names the next step that does.
+		if v and v.status ~= "na" and not v.along then
 			local gs, f = UI.StepGroups(v)
 			local g = gs[f or 1] or gs[1]
 			if g then return UI.GroupName(v, g), g.kind end
@@ -1320,6 +1733,32 @@ local function nextOf(E, index, groups, focus)
 		end
 	end
 	return nil
+end
+
+-- The open goals of along steps behind the live step (Engine.GetAlong), up to
+-- ALONG_MAX rows, hidden in the compact window.
+local function fillAlong(E)
+	for i = 1, #alongRows do alongRows[i]:Hide() end
+	if compact() or not E.GetAlong then
+		along:Hide()
+		return
+	end
+	local n = 0
+	for _, s in ipairs(E.GetAlong()) do
+		for _, gv in ipairs(s.goals) do
+			if n < ALONG_MAX then
+				n = n + 1
+				local r = alongRow(n)
+				r.psStep, r.psGoal, r.psTitle = s.index, gv.index, s.title or UI.GoalLine(gv)
+				r.psPlace = gv.map and gv.x and gv.y and true or nil
+				r.Icon:SetTexture(Theme.VerbIcon(gv.t))
+				r.Text:SetText(UI.GoalLine(gv))
+				r:Show()
+			end
+		end
+	end
+	along.Label:SetText(L["Along the way"])
+	along:SetShown(n > 0)
 end
 
 -- "Then: Gazrog" and "Person 2 of 8".
@@ -1383,6 +1822,33 @@ local function shownGoals(v, group)
 	return out, header
 end
 
+-- Busy field circuits carry useful side tasks, but need not display them all
+-- at once. Keep the live goal, held item starters and the explicit arrow goal;
+-- fill the remaining slots with required work. Goal indices and Engine state
+-- are never changed. Small groups and completed steps retain their full view.
+local function fieldGoals(list, group, target)
+	if group.kind ~= "here" or group.done or #list <= BUSY_GOALS then return list, 0, #list, false end
+	local selected, count = {}, 0
+	local function take(g)
+		if count >= PRIMARY_GOALS or selected[g.index] or g.status == "done" or g.status == "skipped" then return end
+		selected[g.index], count = true, count + 1
+	end
+	for _, g in ipairs(list) do if g.index == view.current then take(g) end end
+	local targetIndex = target and target.stepIndex == view.index and target.goalIndex
+	for _, g in ipairs(list) do if g.index == targetIndex then take(g) end end
+	for _, g in ipairs(list) do if g.t == "accept" and g.starter and g.starter.held then take(g) end end
+	for _, g in ipairs(list) do if not g.optional then take(g) end end
+	if count == 0 then for _, g in ipairs(list) do take(g) end end
+	local primary, extra = {}, {}
+	for _, g in ipairs(list) do
+		local into = selected[g.index] and primary or extra
+		into[#into + 1] = g
+	end
+	local split, hidden = #primary, #extra
+	if goalsOpen then for _, g in ipairs(extra) do primary[#primary + 1] = g end end
+	return primary, hidden, split, true
+end
+
 -- Fill the card from `view`: the focus group's header and goals, the tip.
 -- sameFocus = repaint in place; goals that just turned done pop.
 local function fillCard(sameFocus)
@@ -1394,11 +1860,21 @@ local function fillCard(sameFocus)
 	paintPerson(g)
 	person:Show()
 	local t = targetOf()
+	local hidden, split, dense
+	list, hidden, split, dense = fieldGoals(list, g, t)
+	local more = card.More
+	more.psHidden, more.psSplit = hidden, split
+	more.psTargetIndex = t and t.stepIndex == view.index and t.goalIndex or nil
+	more:SetShown(hidden > 0)
+	more.Label:SetText(goalsOpen and L["Show fewer objectives"] or string.format(L["More objectives (%d)"], hidden))
+	more.Icon:SetTexture(Theme.Media(goalsOpen and "chevron-up" or "chevron-down"))
+	if dense and not sameFocus then tipOpen = false end
 	local n = 0
 	-- A group line ("Dungeon: Dire Maul") reads once, on the first open
 	-- goal that carries it, not under every goal of the same run.
 	local partySaid = {}
 	local missingSaid = {} -- quest -> a row already names who lacks it
+	local escortSaid = false -- a row already says the escort line
 	-- The current goal (the Engine's `current`: the first open blocking goal
 	-- of the focus, else its first open optional one) takes the accent; it
 	-- is the goal the arrow leads to. The header stands for its "Go to".
@@ -1408,8 +1884,10 @@ local function fillCard(sameFocus)
 		local pop = sameFocus and goal.status == "done" and r.psStatus and r.psStatus ~= "done" and r.psGoal and r.psGoal.index == goal.index
 		local isCurrent = view.current ~= nil and goal.index == view.current and goal.status == "active"
 		local party = UI.GroupLine(goal)
-		paintRow(r, goal, pop, sameFocus, isCurrent, party and partySaid[party], goal.quest and missingSaid[goal.quest])
+		local escort = UI.EscortLine(goal) ~= nil
+		paintRow(r, goal, pop, sameFocus, isCurrent, party and partySaid[party], goal.quest and missingSaid[goal.quest], dense, escort and escortSaid)
 		if party then partySaid[party] = true end
+		if escort then escortSaid = true end
 		if goal.quest and goal.oi and goal.status ~= "skipped" then missingSaid[goal.quest] = true end
 		r.Mark:SetShown(goal.status ~= "done" and goal.status ~= "skipped" and isTarget(goal, t) and not person.Mark:IsShown())
 		r:Show()
@@ -1419,9 +1897,17 @@ local function fillCard(sameFocus)
 		rows[i].psGoal = nil
 		rows[i].psStatus = nil
 	end
-	local note = (ns.Get("ui.showNotes") and not compact()) and view.note or nil
-	card.Tip.Text:SetText(note or "")
-	card.Tip:SetShown(note ~= nil and note ~= "")
+	local shown = ns.Get("ui.showNotes") and not compact()
+	local note = shown and view.note or nil
+	if note == "" then note = nil end
+	-- The step's picture (a file in its pack's addon folder, Guides.lua): one
+	-- the client cannot load leaves the tip as it was without one.
+	local pic = shown and view.image and view.image.texture and view.image or nil
+	if pic and not card.Tip.Image:SetTexture(pic.texture) then pic = nil end
+	if not pic then card.Tip.Image:SetTexture(nil) end
+	card.Tip.psImage = pic
+	card.Tip.Text:SetText(note or (pic and L["Picture of this spot"]) or "")
+	card.Tip:SetShown(note ~= nil or pic ~= nil)
 	W.SetIcon(card.Tip.Toggle, tipOpen and "chevron-up" or "chevron-down")
 	return groups, focus
 end
@@ -1429,6 +1915,7 @@ end
 local function showSteps(show)
 	card:SetShown(show)
 	after:SetShown(show and after:IsShown())
+	along:SetShown(show and along:IsShown())
 	upnext:SetShown(show and upnext:IsShown())
 	empty:SetShown(not show)
 end
@@ -1447,7 +1934,7 @@ function GF.Render()
 		GF.Layout()
 		return
 	end
-	local index = E.GetStepIndex and E.GetStepIndex()
+	local index = GF.catchUpIndex or (E.GetStepIndex and E.GetStepIndex())
 	navigatorFor(guide, index)
 	-- The undo goes once the step is no longer skipped (undone elsewhere).
 	local k = notices.stepSkip
@@ -1480,13 +1967,16 @@ function GF.Render()
 	state = "steps"
 	local _, f0 = UI.StepGroups(v)
 	local focusChanged = stepChanged or shownFocus ~= f0
+	if focusChanged then goalsOpen = false end
 	local groups, focus = fillCard(not focusChanged)
 	fillAfter(E, index, groups, focus)
+	GF.FillHere(E)
+	fillAlong(E)
 	fillUpcoming(E, index)
 	showSteps(true)
 	GF.Layout()
 	GF.PaintProgress(shownGuide == guide.id)
-	if focusChanged and F:IsVisible() then
+	if focusChanged and F:IsVisible() and not GF.catchingUp then
 		-- The next person (or step) slides up 6px into place as it fades in.
 		Anim.To(card, "alpha", 0, 1, Anim.BASE, "out")
 		Anim.To(card, "offset", -6, 0, Anim.BASE, "out")
@@ -1494,10 +1984,16 @@ function GF.Render()
 	shownIndex, shownGuide, shownFocus = index, guide.id, focus
 end
 
+-- The step the window shows (the catch-up's while it goes over the steps).
+function GF.ShownStep() return shownIndex end
+
 -- STEP_UPDATED: same step, new goal status/progress. When the focus moved
 -- to the next person this re-renders (with the slide); otherwise rows are
 -- refilled in place.
 function GF.Update()
+	-- A loot/quest event can change a later card without moving the live step
+	-- or completing a whole step. Refresh that progress while the list is open.
+	if UI.StepList and UI.StepList.On() then UI.StepList.sig = nil end
 	if not F or state ~= "steps" or not view then return GF.Render() end
 	local E = Engine()
 	local index = E.GetStepIndex and E.GetStepIndex()
@@ -1510,10 +2006,13 @@ function GF.Update()
 	local visible = #shownGoals(v, g)
 	local current = 0
 	for i = 1, #rows do if rows[i]:IsShown() then current = current + 1 end end
-	if visible ~= current then return GF.Render() end
+	-- A folded field card deliberately paints fewer rows than its step has.
+	if visible ~= current and not card.More:IsShown() then return GF.Render() end
 	view = v
 	fillCard(true)
 	fillAfter(E, index, groups, focus)
+	GF.FillHere(E)
+	fillAlong(E)
 	GF.Layout()
 	GF.PaintProgress(true)
 end
@@ -1521,6 +2020,10 @@ end
 function GF.UpdateTargets()
 	if not F or state ~= "steps" or not focusGroup then return end
 	local t = targetOf()
+	if card.More:IsShown() and not goalsOpen then
+		local index = t and t.stepIndex == view.index and t.goalIndex or nil
+		if card.More.psTargetIndex ~= index then GF.Render(); return end
+	end
 	person.Mark:SetShown(personMarked(t))
 	for i = 1, #rows do
 		local r = rows[i]
@@ -1589,7 +2092,13 @@ function GF.ApplyStyle()
 	local clear = transparent()
 	F.psBare = clear
 	Theme.Repaint(F)
-	band:SetShown(not clear)
+	local skin = Theme.SkinKey()
+	band:SetShown(not clear and skin == "sendafh")
+	nav.TitleBar:SetShown(not clear and skin == "hearth")
+	-- Blizzard's damage meter header bar under the tabs.
+	Theme.KitStrip(strip, not clear)
+	-- The quest tracker's header behind the focus (Forever, Blizzard).
+	Theme.KitHeader(person, not clear)
 	strip.Rule:SetShown(not clear)
 	nav.Rule:SetShown(not clear)
 	W.Painter(foot.Line.Track, paintTrack)
@@ -1615,10 +2124,30 @@ local function targetAlpha()
 	return a
 end
 
+-- With ui.instance "hide", the window waits out a dungeon or raid until the
+-- player opens it there. Like combat it never writes ui.shown, so leaving
+-- brings back what the player had.
+local function hiddenInside()
+	return inInstance and not openInside and ns.Get("ui.instance") == "hide"
+end
+
 function GF.ApplyVisibility()
+	ns.SetGuideAwayInside(hiddenInside() and ns.Get("ui.shown"))
 	if not F then return end
-	local show = ns.Get("ui.shown") and not (inCombat and ns.Get("ui.combat") == "hide")
+	local show = ns.Get("ui.shown") and not (inCombat and ns.Get("ui.combat") == "hide") and not hiddenInside()
 	F:SetShown(show and true or false)
+end
+
+-- The toggle (/sendafh, the key binding, the minimap button) inside, with
+-- ui.instance "hide" and the window on, now and on the way in: opens or
+-- closes it for this visit, ui.shown untouched. -> true when it did. A
+-- window that was off on the way in toggles ui.shown as anywhere else, so
+-- closing it there keeps it off after leaving.
+function GF.ToggleInside()
+	if not (inInstance and shownOnEntry and ns.Get("ui.instance") == "hide" and ns.Get("ui.shown")) then return false end
+	openInside = not openInside
+	GF.ApplyVisibility()
+	return true
 end
 
 function GF.ApplyAlpha(animate)
@@ -1695,7 +2224,12 @@ function GF.ApplyScale()
 end
 
 local APPLY = {
-	["ui.shown"] = function() GF.ApplyVisibility() end,
+	-- Shown inside (a guide picked, /sendafh show, the switch): open for the visit.
+	["ui.shown"] = function()
+		if inInstance and ns.Get("ui.shown") then openInside = true end
+		GF.ApplyVisibility()
+	end,
+	["ui.instance"] = function() GF.ApplyVisibility() end,
 	["ui.scale"] = function() GF.ApplyScale() end,
 	["ui.opacity"] = function() GF.ApplyAlpha(false) end,
 	["ui.bgOpacity"] = function() GF.ApplyStyle() end,
@@ -1705,16 +2239,223 @@ local APPLY = {
 	["ui.width"] = function() GF.ApplyWidth() end,
 	["ui.pos"] = function() GF.ApplyPosition() end,
 	-- Re-pin by the other corner where the window stands now, so it does not jump.
-	["ui.growUp"] = function() GF.SavePosition() end,
+	["ui.growUp"] = function() GF.SavePosition(); GF.Layout() end,
+	["ui.barsBottom"] = function() GF.Layout() end,
 	["ui.upcoming"] = function() GF.Render() end,
 	["ui.upcomingOpen"] = function() GF.Render() end,
 	["ui.showNotes"] = function() GF.Render() end,
 	["ui.notesOpen"] = function() tipOpen = ns.Get("ui.notesOpen") and true or false; GF.Render() end,
 	["ui.combat"] = function() GF.ApplyVisibility(); GF.ApplyAlpha(false) end,
 	["ui.font"] = function() GF.Layout() end,
+	["nav.nearbyButton"] = function()
+		nav.Nearby:SetShown(ns.Get("nav.nearbyButton") ~= false)
+		anchorSkip()
+		GF.Layout()
+	end,
 }
 
+---------------------------------------------------------------------------
+-- Skins (SendaFH.Theme, "Skins"): Halo and Blizzard take the handoff's
+-- sizes (DIRECTION_B_HALO.md §3) and their own parts: Halo's gold rule under
+-- the navigator, Blizzard's title bar, framed tabs and the game's status bar.
+---------------------------------------------------------------------------
+
+local skinShown
+
+-- Hearth's tab: framed, gold on the active one (DIRECTION_A_BLIZZARD.md §3);
+-- the game's looks: their kit's tab art.
+function GF.PaintTab(b)
+	local kit = Theme.KitTab(b, b.psActive, nil, true)
+	local bliz = Theme.SkinKey() == "hearth"
+	local f = rawget(b, "psFrameTex")
+	if bliz and not f then
+		f = b:CreateTexture(nil, "BACKGROUND", nil, -7)
+		f:SetTexture(Theme.Media("white"))
+		b.psFrameTex = f
+	end
+	if f then
+		f:SetShown(bliz)
+		f:ClearAllPoints()
+		f:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 0, 0)
+		f:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 0, 0)
+		f:SetHeight(b.psActive and 24 or 21)
+		local top = b.psActive and { 0.231, 0.176, 0.078 } or { 0.122, 0.094, 0.047 }
+		local bottom = b.psActive and { 0.09, 0.067, 0.039 } or { 0.051, 0.039, 0.02 }
+		if f.SetGradient and CreateColor then
+			f:SetGradient("VERTICAL", CreateColor(bottom[1], bottom[2], bottom[3], 1), CreateColor(top[1], top[2], top[3], 1))
+		else
+			f:SetVertexColor(top[1], top[2], top[3], 1)
+		end
+	end
+	if bliz or kit then
+		b.Selected:Hide()
+		b.Bar:Hide()
+		W.Color(b.Label, b.psActive and "title" or "tabRest")
+	end
+end
+
+-- The progress bar: the house and Halo's slim line with its percent right of
+-- it, or Blizzard's game status bar (Interface\TargetingFrame\UI-StatusBar),
+-- 14 high, the percent centred in it.
+local STATUS_BAR = "Interface\\TargetingFrame\\UI-StatusBar"
+local function footBar()
+	local b = rawget(foot, "Status")
+	if b then return b end
+	b = CreateFrame("StatusBar", nil, foot)
+	b:SetStatusBarTexture(STATUS_BAR)
+	b:SetMinMaxValues(0, 1)
+	b.Bg = b:CreateTexture(nil, "BACKGROUND")
+	b.Bg:SetTexture(Theme.Media("white"))
+	b.Bg:SetAllPoints(b)
+	b.Bg:SetVertexColor(0, 0, 0, 0.75)
+	Theme.Border(b, 0.42, 0.329, 0.125, 1)
+	b.Pct = b:CreateFontString(nil, "OVERLAY")
+	Theme.Font(b.Pct, "small")
+	b.Pct:SetPoint("CENTER", b, "CENTER", 0, 0)
+	b.Pct:SetTextColor(1, 1, 1, 1)
+	foot.Status = b
+	return b
+end
+
+-- Fill Blizzard's bar (GF.Layout sets the house line; this follows it).
+function GF.PaintStatus(frac, pctText)
+	local b = rawget(foot, "Status")
+	if not b or not b:IsShown() then return end
+	b:SetValue(frac or 0)
+	local t = b:GetStatusBarTexture()
+	if Theme.Kit() then
+		-- The game's looks colour their own fill (Theme.KitStatus).
+	elseif t and t.SetGradient and CreateColor then
+		t:SetGradient("VERTICAL", CreateColor(0.478, 0.345, 0, 1), CreateColor(0.91, 0.722, 0, 1))
+	elseif t then
+		t:SetVertexColor(0.91, 0.722, 0, 1)
+	end
+	b.Pct:SetText(pctText or "")
+end
+
+function GF.ApplySkin()
+	if not F then return end
+	readMetrics()
+	local skin = Theme.SkinKey()
+	skinShown = skin
+	F.psGuide = true
+	Theme.Repaint(F)
+	strip:SetHeight(TAB_H)
+	nav:SetHeight(NAV_H)
+	foot:SetHeight(PROG_H)
+	-- The navigator: ‹ › and the icon buttons at the skin's sizes.
+	local nb, ni = Theme.Metric("guideNavBtn", 24), Theme.Metric("guideNavIcon", 14)
+	for _, b in ipairs({ nav.Prev, nav.Next }) do
+		b:SetSize(nb, nb)
+		b.Icon:SetSize(ni, ni)
+		W.SetFramed(b, "red")
+	end
+	-- Room between ‹ › and "28 / 36": Halo's 2, Blizzard's framed squares 4.
+	local gap = Theme.Metric("guideNavGap", 0)
+	nav.Steps.Count:SetPoint("LEFT", nav.Prev, "RIGHT", gap, 0)
+	nav.Next:SetPoint("LEFT", nav.Steps.Count, "RIGHT", gap, 0)
+	local iw, ih, ig = Theme.Metric("guideIconBtnW", 24), Theme.Metric("guideIconBtnH", 24), Theme.Metric("guideIcon", 14)
+	-- The icon buttons right of Skip: the bug, the menu and, where it is built,
+	-- the Nearby services button.
+	for _, key in ipairs({ "Menu", "Report", "Nearby" }) do
+		local b = rawget(nav, key)
+		if b then
+			b:SetSize(iw, ih)
+			b.Icon:SetSize(ig, ig)
+			W.SetFramed(b, "icon")
+		end
+	end
+	nav.Skip:SetHeight(nb)
+	nav.Steps:SetHeight(nb)
+	nav.Steps:SetPoint("LEFT", nav, "LEFT", PAD - 6, 0)
+	-- Rules: Halo's gold one under the navigator; Hearth's title bar line; the
+	-- game's looks their separator.
+	W.Painter(nav.Rule, function(t)
+		local k = Theme.SkinKey()
+		if k == "halo" then
+			t:SetVertexColor(Theme.Color("accentLine"))
+		elseif k == "hearth" then
+			t:SetVertexColor(Theme.Color("titleLine"))
+		elseif Theme.Kit() then
+			t:SetVertexColor(Theme.Color("separator"))
+		else
+			t:SetVertexColor(Theme.Wash("divider"))
+		end
+		t:SetHeight(Theme.Pixel(nav))
+	end)
+	-- Hearth: the person's name over a gold separator.
+	person.Rule:SetShown(skin == "hearth")
+	-- The focus parts at the skin's paddings.
+	person.Icon:SetPoint("TOPLEFT", person, "TOPLEFT", PAD - 1, -11)
+	person.Name:SetPoint("TOPLEFT", person, "TOPLEFT", TEXT_X, -10)
+	card.Tip.Text:SetPoint("TOPLEFT", card.Tip, "TOPLEFT", TEXT_X, -6)
+	card.Tip.Toggle:SetPoint("TOPLEFT", card.Tip, "TOPLEFT", PAD - 2, -3)
+	for _, part in ipairs({ after, upnext.Toggle, GF.xp }) do
+		part.Rule:SetPoint("TOPLEFT", part, "TOPLEFT", PAD, 0)
+		part.Rule:SetPoint("TOPRIGHT", part, "TOPRIGHT", -PAD, 0)
+	end
+	after.Text:SetPoint("LEFT", after, "LEFT", PAD, 0)
+	after.Count:SetPoint("RIGHT", after, "RIGHT", -PAD, 0)
+	upnext.Toggle:SetHeight(UP_TOGGLE)
+	upnext.Toggle.Label:SetPoint("LEFT", upnext.Toggle, "LEFT", PAD, 0)
+	upnext.Toggle.Icon:SetPoint("RIGHT", upnext.Toggle, "RIGHT", -PAD, 0)
+	GF.xp.Icon:SetPoint("LEFT", GF.xp, "LEFT", PAD, -1)
+	banner.Icon:SetPoint("TOPLEFT", banner, "TOPLEFT", PAD, -10)
+	banner.Text:SetPoint("TOPLEFT", banner, "TOPLEFT", PAD + 21, -9)
+	for _, r in ipairs(rows) do
+		r.Icon:SetPoint("CENTER", r, "TOPLEFT", PAD + ICON / 2, -12)
+		r.Text:SetPoint("TOPLEFT", r, "TOPLEFT", TEXT_X, -4)
+		r.Check:SetSize(CHECK, CHECK)
+		r.Check:SetPoint("TOPRIGHT", r, "TOPRIGHT", -PAD + 3, -3)
+		Theme.Repaint(r.Check)
+	end
+	-- The progress bar: the game's status bar in Hearth and the game's looks.
+	local bliz = Theme.GameSkin()
+	foot.Line:SetHeight(3)
+	foot.Line:SetPoint("LEFT", foot, "LEFT", PAD, 0)
+	foot.Pct:SetPoint("RIGHT", foot, "RIGHT", -PAD, 0)
+	foot.Line:SetShown(not bliz)
+	foot.Pct:SetShown(not bliz)
+	if bliz then
+		local b = footBar()
+		b:ClearAllPoints()
+		local inset = Theme.Kit() and 10 or 0
+		b:SetPoint("LEFT", foot, "LEFT", PAD + inset, 0)
+		b:SetPoint("RIGHT", foot, "RIGHT", -PAD - inset, 0)
+		b:SetHeight(Theme.Kit() and 12 or 14)
+		b:Show()
+		if Theme.KitStatus(b) then
+			b.psKitDrawn = true
+		elseif b.psKitDrawn then
+			-- Back from a game look: Hearth's bar as footBar made it.
+			b:SetStatusBarTexture(STATUS_BAR)
+			b:GetStatusBarTexture():SetTexCoord(0, 1, 0, 1)
+			b.Bg:SetTexture(Theme.Media("white"))
+			b.Bg:SetTexCoord(0, 1, 0, 1)
+			b.Bg:SetVertexColor(0, 0, 0, 0.75)
+			Theme.Border(b, 0.42, 0.329, 0.125, 1)
+			b.psKitDrawn = nil
+		end
+	elseif rawget(foot, "Status") then
+		foot.Status:Hide()
+	end
+	-- The tabs, painted again in the skin.
+	for _, b in ipairs(tabButtons) do
+		b:SetHeight(TAB_H)
+		GF.PaintTab(b)
+	end
+end
+
+-- A skin chosen while the window shows: its sizes, then a fresh layout.
+Theme.OnChanged(function()
+	if F and skinShown and skinShown ~= Theme.SkinKey() then
+		GF.ApplySkin()
+		GF.ApplyStyle()
+	end
+end)
+
 local function applyAll()
+	GF.ApplySkin()
 	F:SetScale(ns.Get("ui.scale") or 1)
 	GF.ApplyPosition()
 	GF.ApplyLock()
@@ -1800,6 +2541,59 @@ local function openMenu(button)
 	})
 end
 
+-- Nearby services (Nav/Nearby.lua): the nearest vendor, repair, inn, flight
+-- master or trainer, as the arrow's target. Looked up after combat only.
+local openNearby
+
+-- The weapon master's page of the menu: the weapons to learn, each to the
+-- nearest master who teaches it; a weapon already known, or not yet at this
+-- level, says so and is off. Back returns to the services.
+local function openWeapons(button, entry)
+	local Nearby = ns.Nav.nearby
+	local fight = InCombatLockdown and InCombatLockdown()
+	local items = {
+		{ text = L["Back"], icon = "chevron-left", onClick = function() openNearby(button) end },
+		{ separator = true },
+	}
+	for _, w in ipairs(entry.weapons) do
+		local text, off = w.label, fight
+		if w.known then
+			text, off = string.format(L["%s (known)"], w.label), true
+		elseif w.level then
+			text, off = string.format(L["%s (from level %d)"], w.label, w.level), true
+		end
+		local line = w.line
+		items[#items + 1] = { text = text, disabled = off, onClick = function() Nearby.Go("weapon", line) end }
+	end
+	W.ShowMenu(button, items)
+end
+
+function openNearby(button)
+	if W.MenuShown(button) then return W.HideMenu() end
+	local Nearby = ns.Nav and ns.Nav.nearby
+	if not (Nearby and Nearby.MenuItems) then return end
+	local fight = InCombatLockdown and InCombatLockdown()
+	local items = {}
+	if Nearby.Trip and Nearby.Trip() then
+		items[1] = { text = L["Back to the guide"], icon = "chevron-left", onClick = function() Nearby.EndTrip() end }
+		items[2] = { separator = true }
+	end
+	for _, e in ipairs(Nearby.MenuItems()) do
+		if e.separator then
+			items[#items + 1] = e
+		elseif e.weapons then
+			-- A page of its own: which weapon to learn.
+			items[#items + 1] = { text = e.label .. "  \226\128\186", icon = e.icon, disabled = fight,
+				onClick = function() openWeapons(button, e) end }
+		else
+			local key, line = e.key, e.line
+			items[#items + 1] = { text = e.label, icon = e.icon, disabled = fight,
+				onClick = function() Nearby.Go(key, line) end }
+		end
+	end
+	W.ShowMenu(button, items)
+end
+
 ---------------------------------------------------------------------------
 -- Build
 ---------------------------------------------------------------------------
@@ -1817,8 +2611,199 @@ local function draggable(frame)
 	return hoverable(frame)
 end
 
+GF.HERE_H, GF.HERE_TINT, GF.HERE_CLEAR = 28, 0.22, 0.18
+GF.HERE_DIST = { round = 5 }
+function GF.PaintHerePanel(t)
+	if transparent() then
+		local r, g, b = Theme.Accent()
+		t:SetVertexColor(r, g, b, GF.HERE_CLEAR)
+	else
+		t:SetVertexColor(Theme.AccentGround(GF.HERE_TINT))
+	end
+end
+
+function GF.LayoutHere(width)
+	local here = GF.here
+	local hb = here.Body
+	local top = 3 + 6
+	here.Label:ClearAllPoints()
+	here.Label:SetPoint("TOPLEFT", hb, "TOPLEFT", PAD, -top)
+	local y = top + floor(here.Label:GetStringHeight() + 0.5) + ROW_PAD
+	for _, r in ipairs(here.Rows) do
+		if r:IsShown() then
+			local closeW = r.Close:GetWidth()
+			local right = PAD - 4 + closeW + 4 + floor(r.Dist:GetStringWidth() + 1) + 8
+			r.Icon:ClearAllPoints()
+			r.Icon:SetPoint("CENTER", r, "TOPLEFT", PAD + ICON / 2, -16)
+			r.Close:ClearAllPoints()
+			r.Close:SetPoint("CENTER", r, "TOPRIGHT", -(PAD - 4 + closeW / 2), -16)
+			r.Dist:ClearAllPoints()
+			r.Dist:SetPoint("RIGHT", r.Close, "LEFT", -4, 0)
+			r.Text:ClearAllPoints()
+			r.Text:SetPoint("TOPLEFT", r, "TOPLEFT", TEXT_X, -8)
+			local tw = max(40, width - TEXT_X - right)
+			r.Text:SetWidth(tw)
+			r.Sub:ClearAllPoints()
+			r.Sub:SetPoint("TOPLEFT", r.Text, "BOTTOMLEFT", 0, -2)
+			r.Sub:SetWidth(tw)
+			local h = 8 + max(16, floor(r.Text:GetStringHeight() + 0.5)) + 4
+			if r.Sub:IsShown() then h = h + 2 + floor(r.Sub:GetStringHeight() + 0.5) end
+			r:ClearAllPoints()
+			r:SetPoint("TOPLEFT", hb, "TOPLEFT", 0, -y)
+			r:SetSize(width, h)
+			y = y + h
+		end
+	end
+	local h = max(GF.HERE_H, y + 3 + 3)
+	hb:SetSize(width, h)
+	here:SetHeight(h)
+	return h
+end
+
+function GF.FillHere(E)
+	local list = E and E.GetWhileHereList and E.GetWhileHereList() or {}
+	local tight = compact()
+	local here = GF.here
+	local body = here.Body
+	if not (list and list[1]) then
+		local was = here.psKey
+		here.psKey = nil
+		for _, r in ipairs(here.Rows) do r.psView = nil end
+		if was and here:IsShown() and F:IsVisible() and not GF.catchingUp then
+			Anim.To(body, "offsetX", 0, -6, Anim.FAST, "out")
+			Anim.To(body, "alpha", body:GetAlpha(), 0, Anim.FAST, "out", function()
+				if not here.psKey then
+					here:Hide()
+					GF.Layout()
+				end
+			end)
+		elseif not Anim.IsRunning(body, "alpha") then
+			here:Hide()
+		end
+		return
+	end
+	local keys = {}
+	for i, v in ipairs(list) do
+		local r = GF.HereRow(i)
+		r.psView = v
+		keys[i] = v.step .. ":" .. v.index
+		r.Icon:SetTexture(Theme.VerbIcon(v.here == "turnin" and "turnin" or v.t))
+		r.Text:SetText(v.here == "turnin" and (v.hereText or "") or UI.GoalLine(v))
+		r.Sub:SetText(string.format(L["Step %d"], UI.StepNo(v.step)))
+		r.Sub:SetShown(not tight)
+		r.Dist:SetText(v.yards and ns.FormatDistance(v.yards, GF.HERE_DIST) or "")
+		r:Show()
+	end
+	for i = #list + 1, #here.Rows do
+		here.Rows[i].psView = nil
+		here.Rows[i]:Hide()
+	end
+	-- The panel slides in when it comes; rows coming and going inside it do not.
+	local fresh = here.psKey == nil
+	local wasShown = here:IsShown()
+	here.psKey = table.concat(keys, " ")
+	here:Show()
+	if fresh and F:IsVisible() and not GF.catchingUp then
+		Anim.To(body, "alpha", wasShown and body:GetAlpha() or 0, 1, Anim.BASE, "out")
+		Anim.To(body, "offsetX", -8, 0, Anim.BASE, "out")
+	elseif not Anim.IsRunning(body, "alpha") then
+		body:SetAlpha(1)
+		Anim.Anchor(body, "TOPLEFT", here, "TOPLEFT", 0, 0)
+	end
+end
+
+function GF.HereChanged()
+	if not F or state ~= "steps" or not view then return end
+	GF.FillHere(Engine())
+	GF.Layout()
+end
+
+function GF.HereMoved(yards, i)
+	local here = GF.here
+	local r = here and here.Rows[i or 1]
+	if not (F and r and r.psView and type(yards) == "number") then return end
+	r.Dist:SetText(ns.FormatDistance(yards, GF.HERE_DIST))
+	-- A wider distance can wrap the text onto another line: lay the window out.
+	if here:IsShown() then
+		local was = here:GetHeight()
+		if GF.LayoutHere(F:GetWidth()) ~= was then GF.Layout() end
+	end
+end
+
+function GF.HereRow(i)
+	local here = GF.here
+	local r = here.Rows[i]
+	if r then return r end
+	r = CreateFrame("Button", nil, here.Body)
+	r.psAt = i
+	r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+	W.Hover(r)
+	r.Icon = r:CreateTexture(nil, "ARTWORK")
+	r.Icon:SetSize(ICON, ICON)
+	W.Color(r.Icon, "accent")
+	r.Close = W.IconButton(r, "close", 18, L["Not now (right-click)"], function()
+		local E = Engine()
+		if E then E.DismissWhileHere(r.psAt) end
+	end)
+	r.Dist = T(r, "small", "textMuted")
+	r.Dist:SetJustifyH("RIGHT")
+	r.Text = T(r, "goal", "text")
+	r.Text:SetWordWrap(true)
+	r.Text:SetJustifyV("TOP")
+	r.Sub = T(r, "small", "textMuted")
+	r:SetScript("OnClick", function(self, button)
+		local E = Engine()
+		if not E then return end
+		if button == "RightButton" then E.DismissWhileHere(self.psAt) else E.AimWhileHere(self.psAt) end
+	end)
+	r:SetScript("OnEnter", function(self)
+		local v = self.psView
+		if not v then return end
+		W.Tooltip(self, tooltipAnchor(), L["While you're here:"] .. " " .. (v.hereText or ""), {
+			string.format(L["Step %d does this later; done now, that step is shorter or skipped when you get there."], UI.StepNo(v.step)),
+			{ L["Click to point the arrow here"], Theme.Accent() },
+			{ L["Right-click: not now, around here (twice: for the rest of this zone)."], Theme.Color("textDim") },
+		})
+		GF.HoverIn()
+	end)
+	r:SetScript("OnLeave", function(self) W.HideTooltip(self) end)
+	here.Rows[i] = r
+	return r
+end
+
+function GF.BuildHere()
+	-- While you're here (fillHere): its own section under the step's goals,
+	-- a panel in the player's accent, dulled (GF.PaintHerePanel: painted
+	-- again when the accent or the window style changes), with the accent edge
+	-- and a small "While you're here" label, then one row per suggestion
+	-- (GF.HereRow). `Body` carries what moves.
+	local here = CreateFrame("Frame", nil, body)
+	GF.here = here
+	here.Rows = {}
+	here:SetHeight(GF.HERE_H)
+	local hb = CreateFrame("Frame", nil, here)
+	hb:SetSize(300, GF.HERE_H)
+	Anim.Anchor(hb, "TOPLEFT", here, "TOPLEFT", 0, 0)
+	here.Body = hb
+	here.Panel = hb:CreateTexture(nil, "BACKGROUND", nil, -6)
+	here.Panel:SetTexture(Theme.Media("white"))
+	W.Painter(here.Panel, GF.PaintHerePanel)
+	here.Panel:SetPoint("TOPLEFT", hb, "TOPLEFT", PAD - 6, -3)
+	here.Panel:SetPoint("BOTTOMRIGHT", hb, "BOTTOMRIGHT", -(PAD - 6), 3)
+	here.Edge = hb:CreateTexture(nil, "ARTWORK")
+	here.Edge:SetTexture(Theme.Media("white"))
+	W.Color(here.Edge, "accent", 0.9)
+	here.Edge:SetPoint("TOPLEFT", here.Panel, "TOPLEFT", 0, 0)
+	here.Edge:SetPoint("BOTTOMLEFT", here.Panel, "BOTTOMLEFT", 0, 0)
+	here.Edge:SetWidth(2)
+	here.Label = T(hb, "small", "accent")
+	here.Label:SetText(L["While you're here"])
+	here:Hide()
+end
+
 local function build()
-	F = CreateFrame("Frame", "SendaFHGuideFrame", UIParent)
+	readMetrics()
+	F = CreateFrame("Frame", "SendaFHGuideFrame", ns.UIParent)
 	F:SetFrameStrata("MEDIUM")
 	F:SetClampedToScreen(true)
 	F:SetMovable(true)
@@ -1858,6 +2843,20 @@ local function build()
 	nav.Rule = W.Divider(nav)
 	nav.Rule:SetPoint("BOTTOMLEFT", nav, "BOTTOMLEFT", 0, 0)
 	nav.Rule:SetPoint("BOTTOMRIGHT", nav, "BOTTOMRIGHT", 0, 0)
+	-- Blizzard's title bar: #2C200C to #150F06, 4 in from the frame.
+	nav.TitleBar = nav:CreateTexture(nil, "BACKGROUND", nil, -4)
+	nav.TitleBar:SetTexture(Theme.Media("white"))
+	nav.TitleBar:SetPoint("TOPLEFT", nav, "TOPLEFT", 4, 0)
+	nav.TitleBar:SetPoint("BOTTOMRIGHT", nav, "BOTTOMRIGHT", -4, 1)
+	W.Painter(nav.TitleBar, function(t)
+		local top, bottom = { Theme.Color("sky") }, { Theme.Color("skyBottom") }
+		if t.SetGradient and CreateColor then
+			t:SetGradient("VERTICAL", CreateColor(bottom[1], bottom[2], bottom[3], 1), CreateColor(top[1], top[2], top[3], 1))
+		else
+			t:SetVertexColor(top[1], top[2], top[3], 1)
+		end
+	end)
+	nav.TitleBar:Hide()
 	nav.Steps = CreateFrame("Frame", nil, nav)
 	nav.Steps:SetSize(100, 24)
 	nav.Steps:SetPoint("LEFT", nav, "LEFT", PAD - 6, 0)
@@ -1885,6 +2884,12 @@ local function build()
 	nav.Report.psTipLines = { L["Write what went wrong, copy the report and paste it on the SendaFH Discord."] }
 	nav.Report:SetPoint("RIGHT", nav.Menu, "LEFT", 0, 0)
 	nav.Report:Hide()
+	-- Nearby services: left of the bug, right of Skip.
+	nav.Nearby = W.IconButton(nav, "icon-goto", 24, L["Nearby services"], openNearby)
+	nav.Nearby.psTipLines = { L["Points the arrow at the nearest vendor, repair, inn, flight master or trainer."] }
+	nav.Nearby:SetPoint("RIGHT", nav.Report, "LEFT", 0, 0)
+	nav.Nearby:SetShown(ns.Get("nav.nearbyButton") ~= false)
+	GF.nearbyButton = nav.Nearby
 	-- Skip: the 11px skip glyph and a Small label, a ghost button left of the
 	-- bug.
 	local skip = CreateFrame("Button", nil, nav)
@@ -1897,7 +2902,6 @@ local function build()
 	skip.Label:SetPoint("LEFT", skip.Icon, "RIGHT", 5, 0)
 	skip.Label:SetText(L["Skip"])
 	skip:SetWidth(floor(7 + 11 + 5 + skip.Label:GetStringWidth() + 8 + 0.5))
-	skip:SetPoint("RIGHT", nav.Report, "LEFT", -2, 0)
 	skip:SetScript("OnClick", function() GF.SkipStep() end)
 	skip:SetScript("OnEnter", function(self)
 		if self:IsEnabled() then
@@ -1913,11 +2917,15 @@ local function build()
 	end)
 	skip:Hide()
 	nav.Skip = skip
+	anchorSkip()
 	nav.Title = T(nav, "small", "textDim")
 	-- The step's own title and the guide's facts, on the step number.
-	local countHit = CreateFrame("Frame", nil, nav.Steps)
+	local countHit = CreateFrame("Button", nil, nav.Steps)
 	countHit:SetAllPoints(nav.Steps.Count)
 	countHit:EnableMouse(true)
+ countHit:RegisterForClicks("LeftButtonUp")
+ countHit:SetScript("OnClick", function() if UI.StepList then UI.StepList.Toggle() end end)
+ GF.countButton = countHit
 	countHit:SetScript("OnEnter", function(self)
 		local lines = {}
 		if view and view.title and view.title ~= "" then lines[#lines + 1] = view.title end
@@ -1926,11 +2934,11 @@ local function build()
 		GF.HoverIn()
 	end)
 	countHit:SetScript("OnLeave", function(self) W.HideTooltip(self) end)
-	for _, b in ipairs({ nav.Menu, nav.Report, nav.Next, nav.Prev, nav.Skip }) do hoverable(b) end
+	for _, b in ipairs({ nav.Menu, nav.Report, nav.Nearby, nav.Next, nav.Prev, nav.Skip }) do hoverable(b) end
 	-- Transparent chrome: the step number fades with its chevrons (nav.Steps
 	-- holds all three) and the title with them; a lone "3 / 8" over the world
 	-- would read as a stray number. Progress stays readable in the foot.
-	for _, c in ipairs({ nav.Menu, nav.Report, nav.Skip, nav.Steps, nav.Title }) do chrome[#chrome + 1] = c end
+	for _, c in ipairs({ nav.Menu, nav.Report, nav.Nearby, nav.Skip, nav.Steps, nav.Title }) do chrome[#chrome + 1] = c end
 
 	-- Body
 	body = CreateFrame("Frame", nil, F)
@@ -1962,13 +2970,40 @@ local function build()
 	person.Icon = person:CreateTexture(nil, "ARTWORK")
 	person.Icon:SetSize(ICON + 1, ICON + 1)
 	person.Icon:SetPoint("TOPLEFT", person, "TOPLEFT", PAD - 1, -11)
-	person.Name = T(person, "name", "npc")
+	person.Name = T(person, "name", "personName")
 	person.Name:SetPoint("TOPLEFT", person, "TOPLEFT", TEXT_X, -10)
 	person.Where = T(person, "small", "textDim")
 	person.Where:SetPoint("TOPLEFT", person.Name, "BOTTOMLEFT", 0, -3)
+	-- Blizzard: a gold separator under the person, above the goals.
+	person.Rule = person:CreateTexture(nil, "ARTWORK")
+	person.Rule:SetTexture(Theme.Media("white"))
+	person.Rule:SetHeight(1)
+	person.Rule:SetPoint("BOTTOMLEFT", person, "BOTTOMLEFT", PAD, 0)
+	person.Rule:SetPoint("BOTTOMRIGHT", person, "BOTTOMRIGHT", -PAD, 0)
+	W.Color(person.Rule, "separator")
+	person.Rule:Hide()
 	person:SetScript("OnClick", function(self) pointAt(self.psPlace, self.psLabel) end)
 	person:SetScript("OnEnter", personEnter)
 	person:SetScript("OnLeave", function(self) W.HideTooltip(self) end)
+
+	-- Before the extra rows, so folding remains reachable when expanded.
+	local more = CreateFrame("Button", nil, card)
+	more:SetHeight(30)
+	W.Hover(more, 0.6)
+	more.Icon = W.Tex(more, "ARTWORK", "chevron-down", "accent")
+	more.Icon:SetSize(12, 12)
+	more.Icon:SetPoint("LEFT", more, "LEFT", PAD, 0)
+	more.Label = T(more, "label", "accent")
+	more.Label:SetPoint("LEFT", more, "LEFT", TEXT_X, 0)
+	more.Label:SetWordWrap(false)
+	more:SetScript("OnClick", function() goalsOpen = not goalsOpen; GF.Render() end)
+	more:SetScript("OnEnter", function(self)
+		W.Tooltip(self, tooltipAnchor(), L["More objectives"], { L["All objectives keep updating while folded. Expand to review them."] })
+		GF.HoverIn()
+	end)
+	more:SetScript("OnLeave", function(self) W.HideTooltip(self) end)
+	more:Hide()
+	card.More = more
 
 	-- The author's tip, one line until opened.
 	local tip = CreateFrame("Button", nil, card)
@@ -1978,6 +3013,9 @@ local function build()
 	tip.Text:SetSpacing(3)
 	tip.Text:SetPoint("TOPLEFT", tip, "TOPLEFT", TEXT_X, -6)
 	tip.Toggle = W.IconButton(tip, "chevron-down", 18, nil, nil, 10)
+	-- The step's picture, shown while the tip is open (layoutCard).
+	tip.Image = tip:CreateTexture(nil, "ARTWORK")
+	tip.Image:Hide()
 	tip.Toggle:EnableMouse(false)
 	tip.Toggle:SetPoint("TOPLEFT", tip, "TOPLEFT", PAD - 2, -3)
 	tip:SetScript("OnClick", function()
@@ -1999,6 +3037,17 @@ local function build()
 	after.Count = T(after, "small", "textMuted")
 	after.Count:SetJustifyH("RIGHT")
 	after.Count:SetPoint("RIGHT", after, "RIGHT", -PAD, 0)
+
+	-- Along the way: goals of along steps the route has passed. Shown only
+	-- while one is open (fillAlong).
+	GF.BuildHere()
+	along = CreateFrame("Frame", nil, body)
+	along.Rule = W.Divider(along)
+	along.Rule:SetPoint("TOPLEFT", along, "TOPLEFT", PAD, 0)
+	along.Rule:SetPoint("TOPRIGHT", along, "TOPRIGHT", -PAD, 0)
+	along.Label = T(along, "small", "textMuted")
+	along.Label:SetPoint("LEFT", along, "TOPLEFT", PAD, -UP_TOGGLE / 2)
+	along:Hide()
 
 	upnext = CreateFrame("Frame", nil, body)
 	local toggle = CreateFrame("Button", nil, upnext)
@@ -2069,7 +3118,7 @@ local function build()
 	banner.Later:SetHeight(18)
 	banner.Later.Label = T(banner.Later, "label", "textDim")
 	banner.Later.Label:SetPoint("LEFT", banner.Later, "LEFT", 0, 0)
-	banner.Later:SetScript("OnClick", function() GF.DismissBanner() end)
+	banner.Later:SetScript("OnClick", function() GF.LaterBanner() end)
 	banner.Later:SetScript("OnEnter", function(self) W.Color(self.Label, "text"); GF.HoverIn() end)
 	banner.Later:SetScript("OnLeave", function(self) W.Color(self.Label, "textDim") end)
 	-- A 12px glyph in a 24px target, centred where the old 18px one sat.
@@ -2134,7 +3183,7 @@ local function build()
 
 	GF.parts = {
 		strip = strip, nav = nav, body = body, card = card, person = person, tip = tip, after = after,
-		upnext = upnext, empty = empty, band = band, banner = banner, foot = foot, line = foot.Line,
+		along = along, upnext = upnext, empty = empty, band = band, banner = banner, foot = foot, line = foot.Line,
 	}
 	GF.chrome = chrome
 
@@ -2180,10 +3229,16 @@ end)
 ns.On("GUIDE_CHANGED", whenReady(GF.Render))
 ns.On("STEP_CHANGED", whenReady(GF.Render))
 ns.On("STEP_UPDATED", whenReady(GF.Update))
+ns.On("QUEST_TIMER", whenReady(GF.Update))
 ns.On("PARTY_PROGRESS", whenReady(GF.Update))
 ns.On("GUIDES_REGISTERED", whenReady(GF.Render))
 ns.On("PACKS_CHANGED", whenReady(GF.Render))
 ns.On("GUIDE_COMPLETED", whenReady(GF.Render))
+ns.On("GUIDE_PROGRESS_RESET", function(id)
+	if notices.endSeen == id then notices.endSeen = nil end
+	if notices.continued and notices.continued.to == id then notices.continued = nil end
+	if F and F:IsShown() and ns.IsLoggedIn() then GF.Render() end
+end)
 ns.On("WAYPOINT_CHANGED", whenReady(GF.UpdateTargets))
 
 -- XP pace from the QoL tracker. Hidden when the tracker is off, at max level,
@@ -2219,8 +3274,13 @@ ns.On("QOL_XP_UPDATED", whenReady(function(stats) GF.UpdateXP(stats) end))
 ns.OnLogin(function() GF.UpdateXP() end)
 
 ns.On("TABS_CHANGED", whenReady(function()
-	strip.psHasTabs = tabsOf(Engine()) ~= nil
-	GF.Layout()
+	local has = tabsOf(Engine()) ~= nil
+	if has ~= strip.psHasTabs then
+		strip.psHasTabs = has
+		GF.Layout()
+	elseif stripShown() then
+		GF.RenderTabs()
+	end
 end))
 
 -- STEP_SKIPPED(fromStep, toStep, skips): the guide moved past quests the
@@ -2246,6 +3306,86 @@ ns.On("STEP_SKIPPED", function(_, to, skips)
 	end)
 end)
 
+-- The catch-up (GUIDE_PLACED): once a guide just opened is placed, the
+-- window goes over the steps before the one it resumes at, each shown in
+-- full (the card, the journey, what follows) one after another faster and
+-- faster, then the step placed. Guides passed whole go by first, by title.
+-- It plays when a guide is opened (by the player, the login's pick, a guide
+-- chained to), from step 1; a guide a login or /reload brings back is placed
+-- without it (the Engine fires GUIDE_PLACED for opened guides only). Not
+-- with reduced motion, the window hidden, or a single step to go over. A
+-- guide placed before the world is entered waits for it. Only the window
+-- moves: the Engine's step, the arrow and the automation stay on the step
+-- placed.
+local CATCH_GUIDE = 0.35 -- seconds per guide passed whole (at most 1.2 in all)
+GF.catchUpState = { entered = false }
+
+local function catchUpDone()
+	GF.catchingUp, GF.catchUpIndex = nil, nil
+	ns.Fire("CATCH_UP", false)
+	GF.Render()
+end
+
+function GF.PlayCatchUp(guideId, step, chain)
+	local cs = GF.catchUpState
+	if not cs.entered then
+		cs.queued = { guideId, step, chain }
+		return
+	end
+	local passed = chain and #chain or 0
+	if not (F and F:IsShown() and ns.IsLoggedIn()) or Anim.Reduced() then return end
+	-- A single step passed is no catch-up (the player's own first step).
+	if not step or (step <= 2 and passed == 0) then return end
+	local Count = nav.Steps.Count
+	-- CATCH_UP(true|false): the arrow shows an hourglass meanwhile (Nav/Arrow.lua).
+	ns.Fire("CATCH_UP", true)
+	local function roll()
+		GF.catchingUp = "steps"
+		local shown
+		Count.psOnValue = function(_, v)
+			local i = max(1, min(step - 1, floor(v)))
+			if i ~= shown then
+				shown = i
+				GF.catchUpIndex = i
+				GF.Render()
+			end
+		end
+		-- Slow at first, then faster: about 0.06 s a step, 2.5 s at most.
+		local dur = min(2.5, 0.5 + 0.06 * (step - 1))
+		Anim.To(Count, "value", 1, step - 0.001, dur, "in", catchUpDone)
+	end
+	if passed == 0 then return roll() end
+	-- The guides passed whole, each shown done.
+	GF.catchingUp = "guides"
+	local titles = {}
+	for i, id in ipairs(chain) do
+		local g = ns.Guides.Get(id)
+		titles[i] = { g and (g.title or g.id) or id, g and #g.steps or 0 }
+	end
+	Count.psOnValue = function(o, v)
+		local t = titles[min(passed, floor(v) + 1)]
+		nav.Title:SetText(t[1])
+		o:SetText(string.format("%d / %d", t[2], t[2]))
+	end
+	Anim.To(Count, "value", 0, passed - 0.001, min(1.2, CATCH_GUIDE * passed), "linear", function()
+		if step > 1 then return roll() end
+		catchUpDone()
+	end)
+end
+
+ns.RegisterEvent("PLAYER_ENTERING_WORLD", function()
+	local cs = GF.catchUpState
+	if cs.entered then return end
+	cs.entered = true
+	local q = cs.queued
+	cs.queued = nil
+	if q and F then GF.PlayCatchUp(q[1], q[2], q[3]) end
+end)
+
+ns.On("GUIDE_PLACED", function(guideId, step, chain)
+	if F then GF.PlayCatchUp(guideId, step, chain) end
+end)
+
 -- GUIDE_OUTLEVELED(guideId, suggestedId): the player has outgrown the guide
 -- in the active tab; offer the suggested one until dismissed or taken.
 ns.On("GUIDE_OUTLEVELED", function(guideId, suggestedId)
@@ -2255,6 +3395,27 @@ ns.On("GUIDE_OUTLEVELED", function(guideId, suggestedId)
 	if not target then return end
 	notices.outlevel = { guideId = guideId, to = suggestedId, title = target.title or suggestedId }
 	if ns.IsLoggedIn() then GF.Layout() end
+end)
+
+-- GUIDE_CONTINUED(fromId, toId): with "Continue automatically" a finished
+-- leveling guide handed off by itself. Said in the banner for
+-- SKIPPED_SECONDS, in chat while the window is hidden.
+ns.On("GUIDE_CONTINUED", function(fromId, toId)
+	local G = ns.Guides
+	local from, to = G and G.Get and G.Get(fromId), G and G.Get and G.Get(toId)
+	if not (from and to) then return end
+	local n = { to = toId, fromTitle = from.title or fromId, toTitle = to.title or toId }
+	if not (F and F:IsShown()) then
+		ns.Print(string.format(L["%s complete \226\128\148 continuing with %s"], n.fromTitle, n.toTitle))
+	end
+	if not F then return end
+	notices.continued = n
+	if ns.IsLoggedIn() then GF.Layout() end
+	C_Timer.After(SKIPPED_SECONDS, function()
+		if notices.continued ~= n then return end
+		notices.continued = nil
+		if F:IsShown() and ns.IsLoggedIn() then GF.Layout() end
+	end)
 end)
 
 -- TRAIN_DUE(level, trainer): new class skills are waiting. A later level's
@@ -2271,6 +3432,24 @@ ns.On("CLASS_TRAINED", function()
 	if not F or not notices.train then return end
 	notices.train = nil
 	if ns.IsLoggedIn() then GF.Layout() end
+end)
+
+-- A trip to a nearby service began or ended: its banner shows or goes.
+-- Space changes even when the removed quest is unrelated to the route and
+-- the Engine's goal signature stays the same. Batch the many log events the
+-- client emits together; a hidden window reads fresh state when reopened.
+local logLayoutQueued = false
+ns.RegisterEvent("QUEST_LOG_UPDATE", function()
+	if logLayoutQueued or not F or not F:IsShown() or not ns.IsLoggedIn() then return end
+	logLayoutQueued = true
+	C_Timer.After(.1, function()
+		logLayoutQueued = false
+		if F and F:IsShown() and ns.IsLoggedIn() then GF.Layout() end
+	end)
+end)
+
+ns.On("NEARBY_TRIP", function()
+	if F and ns.IsLoggedIn() then GF.Layout() end
 end)
 
 ns.On("SETTING_CHANGED", function(path)
@@ -2295,3 +3474,40 @@ ns.RegisterEvent("PLAYER_REGEN_ENABLED", function()
 	GF.ApplyVisibility()
 	GF.ApplyAlpha(true)
 end)
+
+-- Dungeons, raids, battlegrounds and arenas. Scenarios stay visible.
+local function instanceNow()
+	local C = ns.Compat
+	if not (C and C.IsInInstance) then return false end
+	local ok, inside, kind = pcall(C.IsInInstance)
+	return (ok and inside and (kind == "party" or kind == "raid" or kind == "pvp" or kind == "arena")) and true or false
+end
+
+-- Every way in or out passes a loading screen, a /reload included. Going in
+-- or out ends a visit, so the next one starts hidden again.
+local function checkInstance()
+	local now = instanceNow()
+	if now ~= inInstance then
+		openInside = false
+		shownOnEntry = ns.Get("ui.shown") and true or false
+	end
+	inInstance = now
+	GF.ApplyVisibility()
+end
+ns.RegisterEvent("PLAYER_ENTERING_WORLD", checkInstance)
+ns.RegisterEvent("ZONE_CHANGED_NEW_AREA", checkInstance)
+
+ns.On("WHILE_HERE_CHANGED", whenReady(GF.HereChanged))
+ns.On("WHILE_HERE_MOVED", whenReady(GF.HereMoved))
+
+function GF.LookAt(i)
+ local E = Engine()
+ if not (E and E.GetStepIndex and E.Next and E.Prev and type(i) == "number") then return end
+ for _ = 1, E.GetStepCount() do
+  local at = E.GetStepIndex()
+  if not at or at == i then return end
+  if at < i then E.Next() else E.Prev() end
+  local now = E.GetStepIndex()
+  if now == at or (at < i and now > i) or (at > i and now < i) then return end
+ end
+end

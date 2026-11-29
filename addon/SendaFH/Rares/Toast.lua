@@ -1,9 +1,11 @@
 -- The rare alert (SendaFHRareToast): a small card in SendaFH's world, the
 -- night band carrying the rare's glyph, name and one line of facts (level and
--- kind, distance, "in sight" or "known spawn 120 yd", zone), then two
+-- kind, distance, "in sight" or "known spawn 120 yd", zone), then the
 -- actions: "Set waypoint" (Nav to the vignette's live position, else where it
 -- was seen, else its nearest known spawn) and "Show rare" or
--- "Show treasure" (the Rares section at it: its drop, places and history). It slides in
+-- "Show treasure" (the Rares section at it: its drop, places and history).
+-- Rares also offer a player-clicked exact target and skull action, outside
+-- combat, in a separate row. The GUID is checked before marking. It slides in
 -- from above, drains a hairline while it waits, holds while the cursor is on
 -- it, and closes itself after rares.toastSeconds. Drag to move (saved in
 -- rares.toastPoint). One alert at a time: a newer one replaces it.
@@ -21,12 +23,95 @@ local floor, max, format, concat = math.floor, math.max, string.format, table.co
 local T = {}
 Rares.Toast = T
 
-local WIDTH, BAND_H, ROW_H = 368, 64, 48
+-- WIDTH at least; wider, up to MAX_W, when a longer name, facts line or
+-- pair of buttons needs it (a translation, a long zone name).
+local WIDTH, MAX_W, BAND_H, ROW_H = 368, 520, 64, 48
 local PAD = 16
 local DOT = "  \194\183  "
 local DEFAULT = { "TOP", 0, -132 }
 
-local f, current
+local f, current, targetButton
+local ACTION_H = 36
+local function inCombat() return ns.Compat.InCombat() end
+local function canTarget(a)
+	return a and a.kind == "rare" and type(a.id) == "number" and type(a.name) == "string"
+		and a.name ~= "" and not a.name:find("%c")
+end
+
+-- Only the secure click selects a target. After it, verify the actual GUID
+-- before marking: /targetexact can fail and leave an unrelated old target.
+local function markTarget(self, button, down)
+	if down or button ~= "LeftButton" or inCombat() then return end
+	local a = self.psAlert
+	if not a or a ~= current then return end
+	local guid = ns.Compat.Readable(UnitGUID and UnitGUID("target"))
+	local kind, id = Rares.Detect.GuidId(guid)
+	if not guid or (a.guid and guid ~= a.guid) or id ~= a.id or (kind ~= "Creature" and kind ~= "Vehicle")
+		or ns.Compat.Readable(UnitIsDead and UnitIsDead("target"))
+		or ns.Compat.Readable(UnitPlayerControlled and UnitPlayerControlled("target")) then
+		f.ActionStatus:SetText(L["Rare not found nearby"])
+		return
+	end
+	if GetRaidTargetIndex and ns.Compat.Readable(GetRaidTargetIndex("target")) == 8 then
+		f.ActionStatus:SetText(L["Skull marked"])
+		return
+	end
+	local ok = SetRaidTarget and pcall(SetRaidTarget, "target", 8)
+	local marked = ok and (not GetRaidTargetIndex or ns.Compat.Readable(GetRaidTargetIndex("target")) == 8)
+	f.ActionStatus:SetText(marked and L["Skull marked"] or L["Cannot mark in this group"])
+end
+
+-- A secure child/anchor would protect the whole moving toast in combat.
+-- Keep the action independent, at the same screen coordinates, and let the
+-- client's visibility driver hide it during lockdown. The card stays usable.
+local function positionTarget()
+	if not targetButton or inCombat() or not current or not canTarget(current) or not f:IsShown() then return end
+	local scale = f:GetEffectiveScale() / UIParent:GetEffectiveScale()
+	targetButton:SetAlpha(f:GetAlpha())
+	local x, y = f:GetLeft(), f:GetBottom()
+	if not x or not y then return end
+	x, y = (x + PAD) * scale, (y + ROW_H + 4) * scale
+	if targetButton.psX ~= x or targetButton.psY ~= y then
+		targetButton:ClearAllPoints()
+		targetButton:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", x, y)
+		targetButton:SetScale(scale)
+		targetButton.psX, targetButton.psY = x, y
+	end
+end
+
+local function syncTarget()
+	if inCombat() then
+		if f and canTarget(current) then f.ActionStatus:SetText(L["Target after combat"]) end
+		return
+	end
+	local active = f and f:IsShown() and canTarget(current)
+	if active and not targetButton then
+		targetButton = W.Button(UIParent, L["Target + skull"], nil, { name = "SendaFHRareTarget", template = "SecureActionButtonTemplate", primary = true, width = 240, height = 28, icon = "qol-target" })
+		targetButton.Icon:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcon_8")
+		targetButton:SetFrameStrata("HIGH")
+		targetButton:RegisterForClicks("LeftButtonUp", "LeftButtonDown")
+		targetButton:SetAttribute("useOnKeyDown", false)
+		targetButton:SetScript("PostClick", markTarget)
+		f.Target = targetButton
+	end
+	if not targetButton then return end
+	if UnregisterStateDriver then UnregisterStateDriver(targetButton, "visibility") end
+	if not active then
+		targetButton:Hide()
+		targetButton:SetAttribute("type1", nil)
+		targetButton:SetAttribute("macrotext1", nil)
+		targetButton.psAlert = nil
+		return
+	end
+	targetButton.psAlert = current
+	targetButton:SetAttribute("type1", "macro")
+	targetButton:SetAttribute("macrotext1", "/targetexact " .. current.name)
+	targetButton:SetFrameLevel(f:GetFrameLevel() + 5)
+	positionTarget()
+	if RegisterStateDriver then RegisterStateDriver(targetButton, "visibility", "[combat] hide; show") end
+	targetButton:Show()
+	f.ActionStatus:SetText("")
+end
 
 local function place()
 	local p = Rares.Get("toastPoint")
@@ -73,13 +158,15 @@ function T.Facts(a)
 end
 
 local function build()
-	f = CreateFrame("Frame", "SendaFHRareToast", UIParent)
+	f = CreateFrame("Frame", "SendaFHRareToast", ns.UIParent)
 	f:SetSize(WIDTH, BAND_H + ROW_H)
 	f:SetFrameStrata("HIGH")
 	f:SetClampedToScreen(true)
 	f:SetMovable(true)
 	f:EnableMouse(true)
 	f:RegisterForDrag("LeftButton")
+	-- A toast: the game's looks give it the guide window's light frame.
+	f.psLight = true
 	Theme.Skin(f, "window")
 
 	f.Band = Theme.Band(f, "BACKGROUND", -5)
@@ -120,6 +207,10 @@ local function build()
 	f.Waypoint:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", PAD, 10)
 	f.Open = W.Button(f, L["Show rare"], showRare, { height = 28, icon = "search" })
 	f.Open:SetPoint("LEFT", f.Waypoint, "RIGHT", 8, 0)
+	f.ActionStatus = W.Text(f, "small", "textDim")
+	f.ActionStatus:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", PAD + 250, ROW_H + 4)
+	f.ActionStatus:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -PAD, ROW_H + 4)
+	f.ActionStatus:SetHeight(28)
 
 	f.Timer = W.ProgressLine(f, 2)
 	f.Timer:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 1, 1)
@@ -130,14 +221,17 @@ local function build()
 		self:StopMovingOrSizing()
 		local point, _, _, x, y = self:GetPoint(1)
 		if point then ns.Set("rares.toastPoint", { point, floor(x + 0.5), floor(y + 0.5) }) end
+		positionTarget()
 	end)
 	f:SetScript("OnUpdate", function(self, elapsed)
-		if self:IsMouseOver() then return end
+		positionTarget()
+		if self:IsMouseOver() or (targetButton and targetButton:IsShown() and targetButton:IsMouseOver()) then return end
 		self.psLeft = (self.psLeft or 0) - elapsed
 		local total = self.psTotal or 1
-		W.SetProgress(self.Timer, max(0, self.psLeft) / total, WIDTH - 2)
+		W.SetProgress(self.Timer, max(0, self.psLeft) / total, self:GetWidth() - 2)
 		if self.psLeft <= 0 then T.Hide() end
 	end)
+	f:SetScript("OnHide", function() syncTarget() end)
 	f:Hide()
 	T.frame = f
 end
@@ -146,6 +240,10 @@ function T.Show(a)
 	if type(a) ~= "table" then return end
 	if not f then build() end
 	current = a
+	local targetable = canTarget(a)
+	f:SetHeight(BAND_H + ROW_H + (targetable and ACTION_H or 0))
+	f.ActionStatus:SetText("")
+	f.ActionStatus:SetShown(targetable and true or false)
 	f.Glyph:SetTexture(Theme.Media(a.kind == "treasure" and "icon-treasure" or "qol-target"))
 	W.Color(f.Glyph, Rares.ColorName(a.kind))
 	W.Color(f.Ring, Rares.ColorName(a.kind))
@@ -161,9 +259,19 @@ function T.Show(a)
 		f.Open:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", PAD, 10)
 	end
 	f.Open:SetShown(a.id ~= nil)
+	-- As wide as the name, the facts and the buttons need; the band keeps
+	-- its proportions (cropped, never stretched).
+	local textX = PAD + 36 + 12
+	local need = max(targetable and 460 or WIDTH,
+		textX + math.ceil(W.TextWidth(f.Name)) + 40,
+		textX + math.ceil(W.TextWidth(f.Facts)) + PAD,
+		PAD + (f.Waypoint:IsShown() and f.Waypoint:GetWidth() + 8 or 0) + (f.Open:IsShown() and f.Open:GetWidth() or 0) + PAD)
+	local width = math.min(MAX_W, need)
+	f:SetWidth(width)
+	f.Band:SetTexCoord(Theme.BandCoords(width - 2, BAND_H))
 	local secs = tonumber(Rares.Get("toastSeconds")) or 20
 	f.psTotal, f.psLeft = secs, secs
-	W.SetProgress(f.Timer, 1, WIDTH - 2)
+	W.SetProgress(f.Timer, 1, width - 2)
 	local wasShown = f:IsShown()
 	place()
 	f:Show()
@@ -173,13 +281,19 @@ function T.Show(a)
 		Anim.To(f, "alpha", 0, 1, Anim.SLOW, "out")
 		Anim.To(f, "offset", p[5] + 18, p[5], Anim.SLOW * 1.5, "out")
 	end
+	syncTarget()
 end
 
 function T.Hide()
 	current = nil
 	if f then f:Hide() end
+	syncTarget()
 end
 
 function T.Current() return current end
 
 ns.On("RARE_SPOTTED", function(a) T.Show(a) end)
+local events = CreateFrame("Frame")
+events:RegisterEvent("PLAYER_REGEN_DISABLED")
+events:RegisterEvent("PLAYER_REGEN_ENABLED")
+events:SetScript("OnEvent", function() syncTarget() end)

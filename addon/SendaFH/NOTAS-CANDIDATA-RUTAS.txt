@@ -1,0 +1,9 @@
+SendaFH · candidata local sobre 0.6.0-beta.8 · 21/10/2026
+
+Páramos de Poniente: completa los ingredientes pendientes antes de
+entregar juntas las dos misiones de Salma. Se conserva el cobro previo
+de la cosecha lista, el circuito, los objetivos y sus requisitos.
+Cinco instrucciones revisadas en cada variante española (esES/esMX).
+Incluye la corrección anterior de diálogos de misión.
+
+Candidata de trabajo: no cambia la versión ni se ha publicado.

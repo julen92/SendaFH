@@ -1,0 +1,4 @@
+SendaFH 0.6.0-beta.9
+22 de octubre de 2026. Revisión de rutas 1-60, accesos, clases, profesiones y traducciones.
+Consulta CHANGELOG.txt y LEEME.txt. Los informes de Source conservan su fecha y estado histórico.
+Las rutas siguen en beta y necesitan comprobaciones graduales dentro de WoW. No borres WTF ni SavedVariables.

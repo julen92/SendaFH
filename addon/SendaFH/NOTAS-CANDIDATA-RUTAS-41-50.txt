@@ -1,0 +1,10 @@
+SendaFH · candidata local de rutas 41-50 · 22/10/2026
+
+Base conservada: 0.6.0-beta.8, con accesos y revisiones anteriores.
+Doce guías completas y 372 pasos revisados.
+Ornamentos con los ogros, escamas occidentales de Un'Goro y
+espíritus amistosos de Darrowshire mediante conversación.
+54 textos de esES/esMX, 128 simulaciones, seis cargas de partidas.
+Las simulaciones no equivalen a probar todos los pasos en el servidor.
+Versión sin cambiar. No instalado ni enviado a CurseForge.
+Detalles y límites: Source/docs/REVISION-RUTAS-41-50-2026-10-22.md

@@ -29,38 +29,37 @@ local COVERED = {
 	acceptPartyFriends = "EllesmereUIFriends", -- auto-accept invites from friends
 }
 
--- Installed and enabled (loaded, or loadable when it loads after SendaFH).
--- C_AddOns.IsAddOnLoaded / DoesAddOnExist / GetAddOnInfo (AddOnsDocumentation.lua).
-local function present(name)
-	local A = C_AddOns
-	if not A then return false end
-	if A.IsAddOnLoaded and A.IsAddOnLoaded(name) then return true end
-	if not (A.DoesAddOnExist and A.GetAddOnInfo) or not A.DoesAddOnExist(name) then return false end
-	return select(4, A.GetAddOnInfo(name)) and true or false
-end
-
 -- The EllesmereUI module doing `key`'s job, when it is there; nil otherwise.
 function QoL.CoveredBy(key)
 	local name = COVERED[key]
-	return name and present(name) and name or nil
+	return name and ns.Compat.AddOnPresent(name) and name or nil
 end
 
 local defaults = {
 	itemButton = true,       -- quest item button
 	targetButton = true,     -- target macro button
+	rareButton = true,       -- target button for a rare the addon spotted
 	hearthButton = true,     -- Hearthstone button while a hearth goal is active
+	markTarget = false,      -- raid icon on what the target button and step key target
+	markMob = "8",           -- its icon on mobs (1-8, "cycle"): skull
+	markNpc = "1",           -- and on NPCs: star
 	buttonScale = 1,
+	buttonTextSide = "right", -- which side of the button its name sits on
 	xpTracker = true,
+	xpTargetMark = true,     -- the guide's level target on the game's XP bar
 	sellJunk = true,
+	restock = true,
 	autoRepair = true,
 	repairGuild = false,     -- guild bank first when the rank allows
 	buyGoals = false,        -- buy what the step's buy goals still need
 	trainAll = false,        -- learn every spell a class trainer offers now
+	trainAllButton = true,   -- explicit manual action; never starts a purchase by itself
 	rewardHighlight = true,
 	rewardAutoPick = false,
 	rewardEquip = false,     -- wear what a turn-in gives when it is an upgrade
 	flightAutoOpen = true,
 	flightHighlight = true,
+	autoBind = false,        -- bind the Hearthstone at the step's innkeeper
 	deathHelper = true,
 	instantQuestText = true,
 	skipGossip = true,
@@ -132,7 +131,7 @@ function QoL.WhileOn(keys, event, fn)
 	return w
 end
 
--- Whether `event` is registered for a watch right now (tests, /pole status).
+-- Whether `event` is registered for a watch right now (tests, /senda status).
 function QoL.Watching(event)
 	for i = 1, #watches do
 		if watches[i].event == event and watches[i].live then return true end
@@ -240,6 +239,56 @@ function QoL.OnStep(fn)
 end
 
 ---------------------------------------------------------------------------
+-- Gossip and Blizzard's dialogs, for the helpers that answer them
+---------------------------------------------------------------------------
+
+-- The open gossip offers a quest to pick up or one to hand in: the quest
+-- automation goes first, so a helper leaves such a gossip alone.
+function QoL.HasQuestBusiness()
+	local G = C_GossipInfo
+	if not G then return false end
+	if (G.GetNumAvailableQuests and G.GetNumAvailableQuests() or 0) > 0 then return true end
+	if G.GetActiveQuests then
+		local active = G.GetActiveQuests() or {}
+		for i = 1, #active do
+			if active[i].isComplete then return true end
+		end
+	end
+	return false
+end
+
+-- Picks a gossip option by its ID, else its order index; false when the
+-- client offers neither.
+function QoL.SelectGossip(opt)
+	local G = C_GossipInfo
+	if opt.gossipOptionID and G and G.SelectOption then
+		G.SelectOption(opt.gossipOptionID)
+	elseif G and G.SelectOptionByIndex then
+		G.SelectOptionByIndex(opt.orderIndex)
+	else
+		return false
+	end
+	return true
+end
+
+-- Answering through the API leaves Blizzard's dialog up, so it is closed on
+-- the next frame, after Blizzard's own handler has shown it; `mark` is a
+-- field its OnHide reads to know it was answered. Under Forever's Gamepad
+-- interface style (ns.GamepadUI, Core/Init.lua) dialogs belong to the
+-- gamepad focus system and are left for the player to dismiss.
+function QoL.ClosePopup(which, mark)
+	local function close()
+		if ns.GamepadUI() or not StaticPopup_Hide then return end
+		if mark and StaticPopup_FindVisible then
+			local dialog = StaticPopup_FindVisible(which)
+			if dialog then dialog[mark] = 1 end
+		end
+		StaticPopup_Hide(which)
+	end
+	if C_Timer and C_Timer.After then C_Timer.After(0, close) else close() end
+end
+
+---------------------------------------------------------------------------
 -- Client calls Compat does not cover. Secret values read as unknown.
 ---------------------------------------------------------------------------
 
@@ -253,7 +302,7 @@ Client.QUALITY_POOR = 0
 Client.CLASS_QUEST = 12 -- Enum.ItemClass.Questitem
 
 function Client.NumBags()
-	return NUM_BAG_SLOTS or 4
+	return NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4
 end
 
 function Client.NumSlots(bag)
@@ -295,6 +344,9 @@ end
 
 -- true / false, or nil when range does not apply (no target, no range).
 function Client.ItemInRange(itemID)
+	-- Range tint is optional. Some item/target queries are forbidden in combat;
+	-- leave the tint unknown without changing the secure item's action.
+	if InCombatLockdown and InCombatLockdown() then return nil end
 	if not (C_Item and C_Item.IsItemInRange and UnitExists and UnitExists("target")) then return nil end
 	return readable(C_Item.IsItemInRange(itemID, "target"))
 end
@@ -312,6 +364,32 @@ end
 function Client.ItemClass(itemID)
 	if C_Item and C_Item.GetItemInfoInstant then return (select(6, C_Item.GetItemInfoInstant(itemID))) end
 	return nil
+end
+
+Client.CLASS_PROJECTILE, Client.RANGED_SLOT = 6, 18
+-- classID, subclassID (C_Item.GetItemInfoInstant: cached or not).
+function Client.ItemKind(itemID)
+	if not (C_Item and C_Item.GetItemInfoInstant) then return nil end
+	local _, _, _, _, _, classID, subclassID = C_Item.GetItemInfoInstant(itemID)
+	return classID, subclassID
+end
+
+-- The level an item can be used from, nil while uncached.
+function Client.ItemMinLevel(itemID)
+	if not (itemID and C_Item and C_Item.GetItemInfo) then return nil end
+	return (select(5, C_Item.GetItemInfo(itemID)))
+end
+
+-- A spell's name in the client's language, nil when unknown.
+function Client.SpellName(spellID)
+	if C_Spell and C_Spell.GetSpellName then return C_Spell.GetSpellName(spellID) end
+	if GetSpellInfo then return (GetSpellInfo(spellID)) end
+	return nil
+end
+
+-- Item ID of what the character wears in an inventory slot.
+function Client.WornID(slot)
+	return GetInventoryItemID and GetInventoryItemID("player", slot) or nil
 end
 
 -- Vendor sell price per item in copper, nil while uncached.

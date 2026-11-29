@@ -1,16 +1,18 @@
 -- World map zone info:
---   * on a continent map, every zone's level range drawn at the zone (name
---     and range, coloured by difficulty for the player's level), and the
+--   * on a continent map, zone ranges drawn where they fit (names added
+--     when there is room, coloured by difficulty for the player's level), and the
 --     range of the zone under the cursor in the info bar;
 --   * on a zone map, that zone's range in the info bar;
 --   * player and cursor coordinates (map percent) in the info bar.
 -- Level ranges come from ZoneLevels.lua (`node tools/sendafh.js maps build`,
 -- heuristic in tools/lib/maps/zonelevels.js).
 --
--- A Blizzard_MapCanvas data provider (no pins) tells us about map, size and
--- zoom changes; labels live on the canvas, counter-scaled so they keep their
--- size when zooming. The info bar ticks ten times a second while the map is
--- open and repaints only when a shown number changed.
+-- The world map's view (Core/MapCanvas.lua) tells us about map, size and
+-- zoom changes, reading the map and writing nothing into it; labels are
+-- SendaFH's own frames on the canvas, counter-scaled so they keep their
+-- size when zooming. The info bar, SendaFH's frame on the map, ticks ten
+-- times a second while the map is open and repaints only when a shown
+-- number changed.
 
 local ADDON, ns = ...
 local Maps = ns.Maps
@@ -39,6 +41,16 @@ function Maps.GetZoneLevels(uiMapID)
 	local v = uiMapID and levels[uiMapID]
 	if not v then return nil end
 	return v[1], v[2]
+end
+
+-- Every zone with a level range: for uiMapID, min, max in Maps.EachZoneLevels() do ... end
+function Maps.EachZoneLevels()
+	local id
+	return function()
+		local v
+		id, v = next(levels, id)
+		if id ~= nil then return id, v[1], v[2] end
+	end
 end
 
 -- Palette name for a zone's range seen from `level`: red well under it,
@@ -72,15 +84,16 @@ end
 -- Zone labels on the continent canvas
 ---------------------------------------------------------------------------
 
-local provider, owner
+local view, owner
 local labels, used = {}, 0
+local hoveredZone
 
 local function label(i)
 	local f = labels[i]
 	if f then return f end
 	local W = ns.Widgets
 	local T = ns.Theme
-	f = CreateFrame("Frame", nil, owner:GetCanvas())
+	f = ns.CreateFrameUnder("Frame", nil, view.canvas)
 	f:SetSize(120, 30)
 	f.Name = W.Text(f, "small", "textDim")
 	f.Name:SetPoint("BOTTOM", f, "CENTER", 0, 0)
@@ -101,23 +114,56 @@ local function hideLabels(from)
 end
 
 local function placeLabels()
-	if not owner then return end
-	local canvas = owner:GetCanvas()
-	local scale = owner.GetCanvasScale and owner:GetCanvasScale() or 1
-	if not scale or scale <= 0 then scale = 1 end
-	local inv = 1 / scale
-	local w, h = canvas:GetWidth(), canvas:GetHeight()
+	if not view then return end
+	local canvas = view.canvas
+	local inv = 1 / view.scale
+	-- Collision bounds use the same fixed-size units as the counter-scaled
+	-- text. Reserve ranges first, then names: a long translation must never
+	-- cover the neighbouring zone's level. Keep anchors in their own zones.
+	local w, h = view.width / inv, view.height / inv
+	local order, occupied = {}, {}
 	for i = 1, used do
 		local f = labels[i]
 		f:SetScale(inv)
 		f:ClearAllPoints()
-		f:SetPoint("CENTER", canvas, "TOPLEFT", f.nx * w / inv, -f.ny * h / inv)
+		f:SetPoint("CENTER", canvas, "TOPLEFT", f.nx * w, -f.ny * h)
+		f.Name:Hide()
+		order[i] = f
+	end
+	table.sort(order, function(a, b)
+		if (a.zone == hoveredZone) ~= (b.zone == hoveredZone) then return a.zone == hoveredZone end
+		return a.zone < b.zone
+	end)
+	local function bounds(f, full)
+		local rw = f.Range:GetStringWidth()
+		local width = math.max(rw, full and f.Name:GetStringWidth() or 0)
+		local x, y = f.nx * w, f.ny * h
+		return { x - width / 2 - 3, x + width / 2 + 3,
+			y - (full and f.Name:GetStringHeight() or -1) - 2, y + 1 + f.Range:GetStringHeight() + 2 }
+	end
+	local function fits(rect, except)
+		if w < 1 or h < 1 or rect[1] < 0 or rect[2] > w or rect[3] < 0 or rect[4] > h then return false end
+		for f, other in pairs(occupied) do
+			if f ~= except and rect[1] < other[2] and other[1] < rect[2]
+				and rect[3] < other[4] and other[3] < rect[4] then return false end
+		end
+		return true
+	end
+	for _, f in ipairs(order) do
+		local rect = bounds(f, false)
+		if fits(rect) then occupied[f] = rect; f:Show() else f:Hide() end
+	end
+	for _, f in ipairs(order) do
+		if occupied[f] then
+			local rect = bounds(f, true)
+			if fits(rect, f) then occupied[f] = rect; f.Name:Show() end
+		end
 	end
 end
 
 local function layoutLabels()
 	used = 0
-	local mapID = owner and owner:GetMapID()
+	local mapID = view and view.mapID
 	local info = mapInfo(mapID)
 	if not (info and info.mapType == CONTINENT and ns.Get("maps.zoneLevels") and C_Map.GetMapRectOnMap) then
 		hideLabels(1)
@@ -132,6 +178,7 @@ local function layoutLabels()
 		if child and child.parentMapID == mapID and maxX > minX then
 			used = used + 1
 			local f = label(used)
+			f.zone = zone
 			f.nx = minX + (maxX - minX) * (v[3] or 50) / 100
 			f.ny = minY + (maxY - minY) * (v[4] or 50) / 100
 			f.Name:SetText(child.name)
@@ -183,7 +230,7 @@ local function zoneFor(mapID, info, cx, cy)
 end
 
 local function update(force)
-	local mapID = owner:GetMapID()
+	local mapID = view.mapID
 	local coords, zones = ns.Get("maps.coords"), ns.Get("maps.zoneLevels")
 	local cx, cy
 	if owner.GetNormalizedCursorPosition and (not owner.IsCanvasMouseFocus or owner:IsCanvasMouseFocus()) then
@@ -206,6 +253,10 @@ local function update(force)
 		return
 	end
 	shownZone, shownPX, shownPY, shownCX, shownCY = zone, tpx, tpy, tcx, tcy
+	if hoveredZone ~= zone then
+		hoveredZone = zone
+		if used > 0 then placeLabels() end
+	end
 
 	local lo, hi = Maps.GetZoneLevels(zone)
 	if lo then
@@ -226,14 +277,14 @@ local function update(force)
 end
 
 local function barWanted()
-	return ns.Get("maps.coords") or ns.Get("maps.zoneLevels")
+	return not ns.Hidden() and (ns.Get("maps.coords") or ns.Get("maps.zoneLevels"))
 end
 
 local function buildBar()
 	local W = ns.Widgets
 	if bar or not W then return end
 	local host = owner.ScrollContainer or owner
-	bar = CreateFrame("Frame", "SendaFHMapInfo", owner)
+	bar = ns.CreateFrameUnder("Frame", "SendaFHMapInfo", owner)
 	bar:SetHeight(22)
 	bar:SetPoint("BOTTOMLEFT", host, "BOTTOMLEFT", 0, 0)
 	bar:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT", 0, 0)
@@ -267,43 +318,36 @@ local function refreshBar()
 end
 
 ---------------------------------------------------------------------------
--- The data provider
+-- The view
 ---------------------------------------------------------------------------
 
-local function install()
-	if provider then return true end
-	local map = WorldMapFrame
-	if not (map and map.AddDataProvider and map.GetCanvas and map.GetMapID
-		and MapCanvasDataProviderMixin and CreateFromMixins) then
-		return false
-	end
-	provider = CreateFromMixins(MapCanvasDataProviderMixin)
-	function provider:RemoveAllData()
-		hideLabels(1)
-		used = 0
-	end
-	function provider:RefreshAllData()
+local function onView(_, what)
+	if what == "show" or what == "map" then
 		layoutLabels()
 		refreshBar()
-	end
-	function provider:OnMapChanged()
-		self:RefreshAllData()
-	end
-	function provider:OnCanvasScaleChanged()
+	elseif what == "size" or what == "scale" then
 		placeLabels()
 	end
-	function provider:OnCanvasSizeChanged()
-		placeLabels()
-	end
-	owner = map
+end
+
+local function install()
+	if view then return true end
+	local M = ns.MapCanvas
+	view = WorldMapFrame and M and M.Watch(WorldMapFrame, onView) or nil
+	if not view then return false end
+	owner = WorldMapFrame
 	buildBar()
-	map:AddDataProvider(provider)
 	return true
 end
 
 function Maps.RefreshWorldMap()
-	if provider and owner and owner:IsShown() then provider:RefreshAllData() end
+	if view and view.shown then
+		layoutLabels()
+		refreshBar()
+	end
 end
+
+if ns.Theme and ns.Theme.OnChanged then ns.Theme.OnChanged(Maps.RefreshWorldMap) end
 
 ns.On("SETTING_CHANGED", function(path)
 	if path == "maps.zoneLevels" or path == "maps.coords" or path == "maps" or path == "" then Maps.RefreshWorldMap() end
@@ -318,3 +362,5 @@ ns.OnLogin(function()
 	end
 	ns.RegisterEvent("ADDON_LOADED", onLoaded)
 end)
+
+ns.On("SENDAFH_HIDDEN", function() Maps.RefreshWorldMap() end)

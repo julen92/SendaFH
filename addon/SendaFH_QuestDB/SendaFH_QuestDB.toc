@@ -1,8 +1,26 @@
 ## Interface: 16001
-## Title: SendaFH | Datos de misiones
-## Notes: Misiones, NPC, objetos y marcas del mapa. Datos de la nueva versión de Polestar.
-## Author: Polestar
-## Version: 0.5.0-beta.1
+## Title: SendaFH Quest Database
+## Notes: Quest, NPC, object and item data for SendaFH's quest markers and tooltips. Loaded on demand.
+## Title-deDE: SendaFH Quest-Datenbank
+## Notes-deDE: Quest-, NPC-, Objekt- und Gegenstandsdaten für SendaFHs Questmarkierungen und Tooltips. Wird bei Bedarf geladen.
+## Title-esES: SendaFH: base de datos de misiones
+## Notes-esES: Datos de misiones, PNJ y objetos para los marcadores de misión y las descripciones emergentes de SendaFH. Se carga bajo demanda.
+## Title-esMX: SendaFH: base de datos de misiones
+## Notes-esMX: Datos de misiones, PNJ y objetos para los marcadores de misión y las descripciones emergentes de SendaFH. Se carga bajo demanda.
+## Title-frFR: SendaFH : base de données des quêtes
+## Notes-frFR: Données des quêtes, PNJ et objets pour les marqueurs de quête et les infobulles de SendaFH. Chargé à la demande.
+## Title-koKR: SendaFH 퀘스트 데이터베이스
+## Notes-koKR: SendaFH 퀘스트 표시와 툴팁에 쓰는 퀘스트, NPC, 물체, 아이템 데이터. 필요할 때 불러옵니다.
+## Title-ptBR: SendaFH: banco de dados de missões
+## Notes-ptBR: Dados de missões, PNJs, objetos e itens para os marcadores de missão e as dicas do SendaFH. Carregado sob demanda.
+## Title-ruRU: SendaFH: база заданий
+## Notes-ruRU: Данные заданий, NPC, объектов и предметов для меток заданий и подсказок SendaFH. Загружается по требованию.
+## Title-zhCN: SendaFH 任务数据库
+## Notes-zhCN: SendaFH 任务标记和鼠标提示所用的任务、NPC、物体和物品数据。按需加载。
+## Title-zhTW: SendaFH 任務資料庫
+## Notes-zhTW: SendaFH 任務標記與滑鼠提示所用的任務、NPC、物件與物品資料。按需載入。
+## Author: SendaFH
+## Version: 0.6.6
 ## Category: Quests
 ## LoadOnDemand: 1
 ## Dependencies: SendaFH

@@ -8,8 +8,21 @@
 	<Binding name="SENDAFH_PREV" category="ADDONS">
 		SendaFH.Bindings.Prev()
 	</Binding>
+	<Binding name="SENDAFH_FOCUS" category="ADDONS">
+		SendaFH.Bindings.Focus()
+	</Binding>
+	<Binding name="SENDAFH_MENU" category="ADDONS">
+		SendaFH.Bindings.Menu()
+	</Binding>
+	<Binding name="SENDAFH_OPTIONS" category="ADDONS">
+		SendaFH.Bindings.Options()
+	</Binding>
+	<Binding name="SENDAFH_REPORT" category="ADDONS">
+		SendaFH.Bindings.Report()
+	</Binding>
 	<Binding name="CLICK SendaFHQuestItemButton:LeftButton" category="ADDONS"/>
 	<Binding name="CLICK SendaFHTargetButton:LeftButton" category="ADDONS"/>
+	<Binding name="CLICK SendaFHRareButton:LeftButton" category="ADDONS"/>
 	<Binding name="CLICK SendaFHHearthButton:LeftButton" category="ADDONS"/>
 	<Binding name="CLICK SendaFHStepButton:LeftButton" category="ADDONS"/>
 	<Binding name="CLICK SendaFHTravelButton:LeftButton" category="ADDONS"/>

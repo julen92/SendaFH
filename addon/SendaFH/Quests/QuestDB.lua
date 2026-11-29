@@ -23,8 +23,9 @@ ns.RegisterDefaults("qol", {
 	availableQuests = false, -- markers on quest givers with quests you can take now
 	lowLevelQuests = false, -- include grey (trivial) quests among available ones
 	questLevelWindow = 5, -- available quests up to this many levels above yours (10: any)
+	questItemWarnings = true,
 	questTooltips = true, -- quest lines on unit, item and object tooltips
-	nameplateIcons = false, -- quest icon on nameplates of objective mobs
+	nameplateIcons = true, -- current guide mobs and progress on visible nameplates
 	questLevels = true, -- "[12]" before quest titles the client lists without a level (gossip, greeting, details)
 	guideHighlight = true, -- the active guide step's quests stand out on the maps
 	guideDim = false, -- ... and every other quest marker dims while a guide runs
@@ -74,12 +75,34 @@ Q.F = {
 	SKILL = QUEST_SKILL, HOLIDAY = QUEST_HOLIDAY, PRE_ALL = QUEST_PRE_ALL, RACE_HIGH = QUEST_RACE_HIGH,
 	ITEMS = QUEST_ITEMS,
 }
-Q.KIND = { "kill", "item", "object", "event" }
+Q.KIND = { "kill", "item", "object", "event", "talk" }
 
 function Q.QuestRecord(id) return data.quests[id] end
 function Q.NpcRecord(id) return data.npcs[id] end
 function Q.ObjectRecord(id) return data.objects[id] end
 function Q.ItemRecord(id) return data.items[id] end
+
+-- The librarian offers each return while its book is in the player's bags.
+-- These items do not start quests when clicked. Keep this small index usable
+-- by the guide even when the optional map database has not been loaded.
+Q.LibraryBooks = {
+	[78124]=209843, [78127]=209844, [78142]=209845, [78143]=209846,
+	[78145]=209847, [78146]=209848, [78147]=209849, [78148]=209850,
+	[78149]=209851, [79091]=203754, [79092]=203755, [79093]=208860,
+	[79094]=207972, [79095]=208185, [79097]=208800, [79535]=213165,
+	[79947]=215683, [79948]=215815, [79949]=215816, [79950]=215817,
+	[79951]=215820, [79952]=215822, [81947]=220345, [81949]=220346,
+	[81952]=220348, [81953]=220349, [81954]=220350, [81955]=220352, [81956]=220353,
+}
+
+function Q.MissingLibraryBook(id)
+	local item = Q.LibraryBooks[id]
+	return item ~= nil and ns.Compat.GetKnownItemCount(item) == 0
+end
+
+function Q.LibrarianForFaction(ref, faction)
+	return not ((ref == 211033 and faction == 2) or (ref == 211022 and faction == 1))
+end
 
 -- Whether quest questID hands over item itemID when it is taken (Bethor's
 -- Scroll for Thule Ravenclaw; never a reward). Allocation-free.
@@ -93,6 +116,36 @@ function Q.HandsOver(questID, itemID)
 		end
 	end
 	return false
+end
+
+-- A required tool without its own quest-log counter (not a collected objective).
+function Q.UsesOnly(questID, itemID)
+ if not Q.HandsOver(questID, itemID) then return false end
+ local obj = data.quests[questID][QUEST_OBJ]
+ if obj then
+  for i = 1, #obj, 3 do
+   if obj[i] == 2 and obj[i + 1] == itemID then return false end
+  end
+ end
+ return true
+end
+
+-- Reviewed interaction requirements, keyed by quest AND object. The packed
+-- quest item list cannot identify which key opens which lock. Empty means
+-- this interaction supplies the tool rather than requiring it; nil is unknown.
+-- Read-only return values. Do not infer an objective mapping from list order.
+-- Provenance and regression cases: the navfix.5 companion development report.
+local INTERACTION_ITEMS = {
+	[498] = { -- The Rescue: Drull / Tog'thar's individual locks.
+		[1721] = { [3467] = 1 }, -- Dull Iron Key
+		[1722] = { [3499] = 1 }, -- Burnished Gold Key
+	},
+	[6142] = { [177784] = {} }, -- Clam Bait: collect the clam, then open it.
+}
+
+function Q.InteractionItems(questID, objectID)
+	local objects = INTERACTION_ITEMS[questID]
+	return objects and objects[objectID] or nil
 end
 
 -- A ref is an NPC id (> 0) or an object id (< 0), as in start/finish lists.
@@ -186,7 +239,7 @@ local FACTIONS = { "Alliance", "Horde" }
 --   start = { npc = {}, object = {}, item = {} }, finish = { npc = {}, object = {} },
 --   pre = { ids } (any one completed unlocks it), preAll = { ids } (every one
 --   needed; breadcrumbs are in neither), excl = { ids }, zone, skill, holiday,
---   objectives = { { kind = "kill"|"item"|"object"|"event", id, count, map, x, y, f }, ... } }
+--   objectives = { { kind = "kill"|"item"|"object"|"event"|"talk", id, count, map, x, y, f }, ... } }
 function Q.GetQuest(id)
 	local r = data.quests[id]
 	if not r then return nil end
@@ -356,11 +409,25 @@ end
 -- opts.skillRank(line) returns the profession rank or nil when unknowable.
 -- Returns ok, reason.
 function Q.CheckAvailable(id, ctx, isDone, isOn, opts)
+	if ns.Lookup and ns.Lookup.IsRetiredSetQuest and ns.Lookup.IsRetiredSetQuest(id) then return false, "eligibility" end
 	local r = data.quests[id]
 	if not r then return false, "unknown" end
 	if not Q.IsEligible(r, ctx) then return false, "eligibility" end
 	if isDone(id) then return false, "done" end
 	if isOn(id) then return false, "active" end
+	if type(r[QUEST_START]) == "number" and not Q.LibrarianForFaction(r[QUEST_START], ctx.faction) then return false, "eligibility" end
+	if Q.MissingLibraryBook(id) then return false, "item" end
+	-- The first reward is offered after ten distinct returns. Use confirmed
+	-- returns for map predictions; the optional guide step and NPC dialogue
+	-- remain available even when the client knows additional book quests.
+	if id == 78150 then
+		local count = 0
+		for bookQuest in pairs(Q.LibraryBooks) do
+			if isDone(bookQuest) then count = count + 1 end
+			if count >= 10 then break end
+		end
+		if count < 10 then return false, "prerequisite" end
+	end
 	local minLevel = r[QUEST_MIN]
 	if minLevel and ctx.level < minLevel then return false, "level" end
 	local level = r[QUEST_LEVEL]
@@ -408,6 +475,7 @@ function Q.EachAvailabilityRef(id, fn)
 	local r = data.quests[id]
 	fn(id)
 	if not r then return false end
+	if id == 78150 then for bookQuest in pairs(Q.LibraryBooks) do fn(bookQuest) end end
 	for k = 1, #REF_KEYS do
 		local list = r[REF_KEYS[k]]
 		if list then
@@ -482,7 +550,7 @@ end
 ---------------------------------------------------------------------------
 
 -- Features that need the database; with all of them off it never loads.
-local NEEDS = { "mapObjectives", "minimapObjectives", "availableQuests", "turnInMarkers", "questTooltips", "nameplateIcons" }
+local NEEDS = { "questItemWarnings", "mapObjectives", "minimapObjectives", "availableQuests", "turnInMarkers", "questTooltips", "nameplateIcons", "itemButton" }
 
 function Q.IsWanted()
 	if not ns.Get("qol.questDB") then return false end

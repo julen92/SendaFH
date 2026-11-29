@@ -1,0 +1,19 @@
+SendaFH · candidata local de rutas 21-30 · 21/10/2026
+
+Base conservada: 0.6.0-beta.8, con accesos y mejoras previas de 1-20.
+Ocho guías y 323 pasos revisados; ajuste relacionado en Costa Oscura.
+Kerlonian: aceptar y recoger el cuerno del cofre al comenzar la escolta.
+El cuerno dura 25 minutos; rescate y entrega siguen al estado del juego.
+Whelgar: recogida opcional durante la primera caza de raptores, con
+todos los controles obligatorios de la visita posterior conservados.
+Ayuntamiento: usar la petición sellada y esperar el crédito nativo.
+26 ajustes de texto en esES y esMX.
+
+La nota de la llave de Dalaran se traduce al mostrarla, conservando
+sus datos de acceso entre los clientes inglés, esES y esMX.
+
+Siete regresiones de rutas y dos de notas de acceso correctas,
+además de 95 simulaciones de las rutas revisadas.
+Las simulaciones no equivalen a probar todos los pasos en el servidor.
+Versión sin cambiar. No instalado ni enviado a CurseForge.
+Detalles y límites: Source/docs/REVISION-RUTAS-21-30-2026-10-21.md

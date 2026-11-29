@@ -36,7 +36,7 @@ local LAYER_TURNIN = "quests.turnin"
 local LAYER_AVAILABLE = "quests.available"
 Q.LAYERS = { objectives = LAYER_OBJECTIVES, turnin = LAYER_TURNIN, available = LAYER_AVAILABLE }
 
-local KIND_KILL, KIND_ITEM, KIND_OBJECT, KIND_EVENT = 1, 2, 3, 4
+local KIND_KILL, KIND_ITEM, KIND_OBJECT, KIND_EVENT, KIND_TALK = 1, 2, 3, 4, 5
 
 -- Marker look: Theme glyph and colour per kind, on a dark disc (Pins
 -- `backdrop`) so it reads over any map art; size on the world map, mini on
@@ -137,7 +137,7 @@ Q.stats = stats
 -- else the database's English.
 local function entityName(kind, id)
 	local N = ns.Names
-	if kind == KIND_KILL then
+	if kind == KIND_KILL or kind == KIND_TALK then
 		local r = Q.NpcRecord(id)
 		return r and ((N and N.Npc(id)) or r[1])
 	elseif kind == KIND_ITEM then
@@ -171,12 +171,7 @@ local find, sort = string.find, table.sort
 -- "Linen Cloth: 2/6", on some clients "3/10 Kobold Vermin slain". A line's
 -- label is its text without them, the name an objective is matched on; a
 -- line of counts alone (" slain: 0/8", ": 0/1") has no name yet.
-local function lineLabel(text)
-	local s = text:gsub("^%s*%d+%s*/%s*%d+%s+", ""):gsub("%s*:%s*%d+%s*/%s*%d+%s*$", "")
-	s = s:gsub("^%s+", ""):gsub("%s+$", "")
-	if s == "slain" then return "" end
-	return (s:gsub("%s+slain$", ""))
-end
+local lineLabel = ns.Compat.ObjectiveLabel
 
 -- Same-name objectives, one group per name, longest name first (database
 -- order between equal lengths).
@@ -416,7 +411,7 @@ local function rebuildIndex()
 	for _, e in pairs(entries) do
 		for i = 1, #e.objs do
 			local o = e.objs[i]
-			if o.kind == KIND_KILL then
+			if o.kind == KIND_KILL or o.kind == KIND_TALK then
 				push(index.npc, o.id, o)
 			elseif o.kind == KIND_OBJECT then
 				push(index.object, o.id, o)
@@ -442,6 +437,7 @@ end
 
 -- Objectives (in the log) an NPC / item / object is for; nil when none.
 function Q.ObjectivesForNpc(id) return id and index.npc[id] or nil end
+function Q.ObjectivesForQuest(id) return entries[id] and entries[id].objs or nil end
 function Q.ObjectivesForItem(id) return id and index.item[id] or nil end
 function Q.ObjectivesForObject(id) return id and index.object[id] or nil end
 function Q.ObjectivesForObjectName(name) return name and index.objectName[name] or nil end
@@ -554,6 +550,7 @@ local function onSpawn(c, _, map, f, x, y, r, ci)
 end
 
 local function spawnPins(layer, kind, style, entity, ref, byKey)
+	if not Q.LibrarianForFaction(entity, ctx.faction) then return end
 	local c = spawnCtx
 	c.layer, c.kind, c.style, c.ref, c.byKey = layer, kind, style, ref, byKey
 	c.prefix = layer .. ":" .. entity .. ":"
@@ -653,6 +650,8 @@ local function objectivePins(e, byKey)
 		if not o.done then
 			if o.kind == KIND_KILL then
 				spawnPins(LAYER_OBJECTIVES, "objective", "kill", o.id, o, byKey)
+			elseif o.kind == KIND_TALK then
+				spawnPins(LAYER_OBJECTIVES, "objective", "interact", o.id, o, byKey)
 			elseif o.kind == KIND_OBJECT then
 				spawnPins(LAYER_OBJECTIVES, "objective", "interact", -o.id, o, byKey)
 			elseif o.kind == KIND_ITEM then
@@ -701,6 +700,16 @@ end
 ---------------------------------------------------------------------------
 -- Available quests
 ---------------------------------------------------------------------------
+
+-- Tooltip/nameplate indexes stay current even with map layers off. Build
+-- the marker geometry only when a visible layer or a caller needs it.
+local markersDirty = false
+local function ensureMarkers()
+	if markersDirty then
+		markersDirty = false
+		rebuildObjectiveMarkers()
+	end
+end
 
 -- True while quest q's turn-in still bridges the client's lag; drops the
 -- mark once the client lists the quest (`listed`) or the window has passed.
@@ -753,12 +762,13 @@ end
 -- rechecks only the quests it can affect.
 local dependents = {} -- questID -> { candidate, ... }
 local skillCandidates = {} -- candidates that need a profession skill
+local bookCandidates, dirtyBooks = {}, false
 local fullAvailable = true -- the next scan rechecks every candidate
 local lastCompleted = {} -- the completed set at the last scan (swapped with `completed`)
 local lastOn = {} -- quests in the log at the last scan
 
 local function buildCandidates()
-	candidates, dependents, skillCandidates = {}, {}, {}
+	candidates, dependents, skillCandidates, bookCandidates = {}, {}, {}, {}
 	for q, r in pairs(Q._data.quests) do
 		if Q.IsEligible(r, ctx) and hasGiver(r) then candidates[#candidates + 1] = q end
 	end
@@ -774,6 +784,7 @@ local function buildCandidates()
 			if list[#list] ~= q then list[#list + 1] = q end
 		end)
 		if needsSkill then skillCandidates[#skillCandidates + 1] = q end
+		if Q.LibraryBooks[q] then bookCandidates[#bookCandidates + 1] = q end
 	end
 	fullAvailable = true
 end
@@ -935,8 +946,10 @@ local function publish(layer)
 	local Pins = ns.Pins
 	if not (Pins and Pins.SetLayer) then return end
 	local world, minimap = layerOpts(layer)
-	local pins = flatten(layer)
-	if not running or (not world and not minimap) or #pins == 0 then
+	local shown = running and (world or minimap)
+	if shown and layer ~= LAYER_AVAILABLE then ensureMarkers() end
+	local pins = shown and flatten(layer)
+	if not pins or #pins == 0 then
 		if published[layer] then
 			Pins.ClearLayer(layer)
 			published[layer] = nil
@@ -951,6 +964,7 @@ end
 
 -- Pins on one map for a layer ("objectives" | "turnin" | "available"), or all.
 function Q.GetMarkers(map, which)
+	ensureMarkers()
 	local out = {}
 	for name, layer in pairs(Q.LAYERS) do
 		if not which or which == name then
@@ -978,7 +992,7 @@ local function flush()
 	if logChanged then
 		stats.changes = stats.changes + 1
 		rebuildIndex()
-		rebuildObjectiveMarkers()
+		markersDirty = true
 		publish(LAYER_OBJECTIVES)
 		publish(LAYER_TURNIN)
 		ns.Fire("QUESTDB_UPDATED")
@@ -1000,10 +1014,18 @@ local function flush()
 				availChanged = true
 			end
 		end
-		if availChanged then
-			rebuildAvailableMarkers()
-			publish(LAYER_AVAILABLE)
+	end
+	if dirtyBooks then
+		dirtyBooks = false
+		if candidates and ns.Get("qol.availableQuests") then
+			for _, q in ipairs(bookCandidates) do
+				if recheck(q) then availChanged = true end
+			end
 		end
+	end
+	if availChanged then
+		rebuildAvailableMarkers()
+		publish(LAYER_AVAILABLE)
 	end
 	if dirtyPublish then
 		dirtyPublish = false
@@ -1021,7 +1043,8 @@ local function schedule()
 	C_Timer.After(THROTTLE, flush)
 end
 
-local function onLogEvent(event, arg)
+local function onLogEvent(event, arg, questID)
+	if event == "QUEST_ACCEPTED" then arg = questID or arg end -- Era: index, ID
 	if event == "UNIT_QUEST_LOG_CHANGED" and arg ~= "player" then return end
 	if event == "QUEST_ACCEPTED" and type(arg) == "number" then
 		hidden[arg] = true
@@ -1052,6 +1075,12 @@ local function onSkill()
 	schedule()
 end
 
+local function onBags()
+	if not candidates or not ns.Get("qol.availableQuests") then return end
+	dirtyBooks = true
+	schedule()
+end
+
 local LOG_EVENTS = { "QUEST_LOG_UPDATE", "UNIT_QUEST_LOG_CHANGED", "QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_TURNED_IN", "QUEST_WATCH_UPDATE" }
 
 function Q.Start()
@@ -1063,6 +1092,7 @@ function Q.Start()
 	for i = 1, #LOG_EVENTS do ns.RegisterEvent(LOG_EVENTS[i], onLogEvent) end
 	ns.RegisterEvent("PLAYER_LEVEL_UP", onLevel)
 	ns.RegisterEvent("SKILL_LINES_CHANGED", onSkill)
+	ns.RegisterEvent("BAG_UPDATE_DELAYED", onBags)
 	dirtyLog, dirtyAvailable = true, true
 	schedule()
 	ns.Fire("QUESTDB_STARTED")
@@ -1075,6 +1105,8 @@ function Q.Stop()
 	for i = 1, #LOG_EVENTS do ns.UnregisterEvent(LOG_EVENTS[i], onLogEvent) end
 	ns.UnregisterEvent("PLAYER_LEVEL_UP", onLevel)
 	ns.UnregisterEvent("SKILL_LINES_CHANGED", onSkill)
+	ns.UnregisterEvent("BAG_UPDATE_DELAYED", onBags)
+	dirtyBooks = false
 	for q in pairs(entries) do entries[q] = nil end
 	for q in pairs(available) do available[q] = nil end
 	availableCount = 0
@@ -1082,6 +1114,7 @@ function Q.Stop()
 	for q in pairs(hidden) do hidden[q] = nil end
 	for q in pairs(turnedIn) do turnedIn[q] = nil end
 	rebuildIndex()
+	markersDirty = false
 	for layer in pairs(markers) do
 		clearMarkers(layer)
 		local pool = pools[layer]
@@ -1095,7 +1128,7 @@ function Q.IsRunning() return running end
 
 -- Run a pending update now (tests, /sendafh commands).
 function Q.Flush()
-	if pending or dirtyLog or dirtyAvailable or dirtyPublish then flush() end
+	if pending or dirtyLog or dirtyAvailable or dirtyBooks or dirtyPublish then flush() end
 end
 
 ---------------------------------------------------------------------------
@@ -1134,8 +1167,8 @@ end
 
 -- Settings that need the database (Q.IsWanted), filter available quests,
 -- or only change how layers are published.
-local WANT = { ["qol.questDB"] = true, ["qol.mapObjectives"] = true, ["qol.minimapObjectives"] = true, ["qol.availableQuests"] = true,
-	["qol.turnInMarkers"] = true, ["qol.questTooltips"] = true, ["qol.nameplateIcons"] = true }
+local WANT = { ["qol.questItemWarnings"] = true, ["qol.questDB"] = true, ["qol.mapObjectives"] = true, ["qol.minimapObjectives"] = true, ["qol.availableQuests"] = true,
+	["qol.turnInMarkers"] = true, ["qol.questTooltips"] = true, ["qol.nameplateIcons"] = true, ["qol.itemButton"] = true }
 local FILTER = { ["qol.availableQuests"] = true, ["qol.lowLevelQuests"] = true, ["qol.questLevelWindow"] = true }
 local LOOK = { ["qol.mapObjectives"] = true, ["qol.minimapObjectives"] = true, ["qol.availableQuests"] = true,
 	["qol.turnInMarkers"] = true, ["qol.objectiveAreas"] = true, ["qol.guideHighlight"] = true, ["qol.guideDim"] = true }
@@ -1171,7 +1204,7 @@ ns.On("NAMES_LOADED", function()
 	end
 	if not running then return end
 	rebuildIndex()
-	rebuildObjectiveMarkers()
+	markersDirty = true
 	publish(LAYER_OBJECTIVES)
 	dirtyLog = true
 	schedule()

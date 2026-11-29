@@ -13,15 +13,22 @@
 -- outlines and shadows in shade, the hover wash that says "movable" in the
 -- ink "mover" wash. No colour literals.
 --
--- Two styles (nav.arrowStyle):
+-- Styles (nav.arrowStyle; "skin", the default, takes the skin's: 3D in the
+-- house style, the Halo dart in Halo, the Hearth dart in Hearth and the
+-- game's looks):
 --   "3d"   a pre-rendered arrow lying on the ground in front of you: one
 --          sprite-sheet frame per heading (tools/media/nav/arrow3d.js), the
 --          body tinted with SetVertexColor and an untinted specular sheet
 --          added on top; the heading picks the frame
 --   "flat" a faceted dart rotated with SetRotation
+--   "halo", "hearth"  the skins' darts (DIRECTION_B_HALO.md §3,
+--          DIRECTION_A_BLIZZARD.md §5; tools/media/skins.js): a 54-unit dart
+--          with a dark 2-unit edge, rotated; Halo's in the accent, Hearth's
+--          gold gradient baked in; both turn to the arrival colour within
+--          40 m. Arrival: a 48-unit ring (stroke 3), then a check (stroke 5).
 --
--- Work happens only while shown: OnUpdate samples the world at 20 Hz and
--- damps the heading every frame, allocating nothing. Hidden states (no
+-- While shown, sample the route at 20 Hz in motion and 10 Hz at rest.
+-- Damp the heading every frame. Hidden states (no
 -- target, taxi, instance) are re-checked by Nav's once-a-second ticker.
 
 local ADDON, ns = ...
@@ -32,7 +39,7 @@ local exp, sin, abs, floor, min, max, pi = math.exp, math.sin, math.abs, math.fl
 local wrap = Nav.WrapAngle
 local MEDIA = Nav.MEDIA
 
-local SAMPLE_INTERVAL = 0.05 -- seconds between world samples
+local SAMPLE_INTERVAL, STILL_INTERVAL = 0.05, 0.1 -- seconds between full navigation samples
 local DAMPING = 12           -- rotation stiffness (1/s); higher = snappier
 local CLOSE_RANGE = 250      -- yards over which the colour shifts toward success
 local DIAL = 64
@@ -43,7 +50,15 @@ local TWO_PI = 2 * pi
 local STEP = TWO_PI / FRAMES
 local SPRITE = DIAL * 1.5
 
-ns.RegisterDefaults("nav", { arrowStyle = "3d" })
+ns.RegisterDefaults("nav", { arrowStyle = "skin" })
+
+-- The style a skin's arrow takes ("skin" in nav.arrowStyle).
+local SKIN_ARROW = { sendafh = "3d", halo = "halo", hearth = "hearth", forever = "hearth", blizzard = "hearth", classic = "hearth" }
+local DART = 54          -- the skins' dart, in the 64-unit dial
+local DART_NEAR = 43.7   -- 40 m, in yards: the skins' darts turn to the arrival colour
+local SKIN_RING = 48     -- the skins' arrival ring
+-- The darts' dark edge: Halo #17130E (near #0B1A0C), Hearth #2A1A00.
+local EDGE = { halo = { 0.09, 0.075, 0.055 }, haloNear = { 0.043, 0.102, 0.047 }, hearth = { 0.165, 0.102, 0 } }
 
 -- Sheet frame for a heading (radians, counter-clockwise, 0 = straight ahead):
 -- frame i shows the arrow turned i * 360 / FRAMES degrees.
@@ -65,7 +80,7 @@ frame:SetSize(WIDTH, DIAL + TEXT_H)
 frame:SetFrameStrata("MEDIUM")
 frame:SetClampedToScreen(true)
 frame:SetMovable(true)
-frame:EnableMouse(true) -- always movable: drag the arrow anywhere
+frame:EnableMouse(true) -- always movable: drag the arrow anywhere (Shift-drag with ui.lockHud on)
 frame:RegisterForDrag("LeftButton")
 frame:Hide()
 
@@ -131,6 +146,29 @@ ring:SetTexture(MEDIA .. "arrived")
 ring:SetSize(DIAL, DIAL)
 ring:SetPoint("CENTER")
 
+-- The skins' darts and arrival (Media/UI: dart, dart-edge, dart-gold,
+-- skin-ring, skin-check, circle).
+local UI_DIR = "Interface\\AddOns\\" .. ADDON .. "\\Media\\UI\\"
+local dart = dial:CreateTexture(nil, "ARTWORK")
+dart:SetTexture(UI_DIR .. "dart")
+dart:SetSize(DART, DART)
+dart:SetPoint("CENTER")
+local dartEdge = dial:CreateTexture(nil, "ARTWORK", nil, 1)
+dartEdge:SetTexture(UI_DIR .. "dart-edge")
+dartEdge:SetAllPoints(dart)
+local skinDisc = dial:CreateTexture(nil, "BACKGROUND")
+skinDisc:SetTexture(UI_DIR .. "circle")
+skinDisc:SetSize(SKIN_RING - 2, SKIN_RING - 2)
+skinDisc:SetPoint("CENTER")
+local skinRing = dial:CreateTexture(nil, "ARTWORK")
+skinRing:SetTexture(UI_DIR .. "skin-ring")
+skinRing:SetSize(SKIN_RING * 60 / 48, SKIN_RING * 60 / 48) -- the ring is 48 of the texture's 60 units
+skinRing:SetPoint("CENTER")
+local skinCheck = dial:CreateTexture(nil, "ARTWORK", nil, 1)
+skinCheck:SetTexture(UI_DIR .. "skin-check")
+skinCheck:SetAllPoints(skinRing)
+for _, t in ipairs({ dart, dartEdge, skinDisc, skinRing, skinCheck }) do t:Hide() end
+
 -- A travel instruction (hearth, teleport, fly, take a boat or a lift) has no
 -- direction to point at: the dial shows what to do instead, the leg's glyph in the accent.
 local UI_MEDIA = "Interface\\AddOns\\" .. ADDON .. "\\Media\\UI\\"
@@ -140,6 +178,37 @@ local legIcon = dial:CreateTexture(nil, "ARTWORK")
 legIcon:SetSize(DIAL * 0.6, DIAL * 0.6)
 legIcon:SetPoint("CENTER")
 legIcon:Hide()
+
+-- The catch-up's hourglass (Arrow.SetBusy; Media/UI hourglass and
+-- hourglass-sand, tools/media/ui.js): while the guide window goes over the
+-- steps, it stands in the dial's place and turns over and over, the glass
+-- in text and its sand in the arrow's colour, with the text under the dial
+-- hidden.
+local HOURGLASS_HOLD, HOURGLASS_TURN = 0.45, 0.4 -- seconds upright, then turning over
+local glass = CreateFrame("Frame", nil, frame)
+glass:SetSize(DIAL, DIAL)
+glass:SetPoint("CENTER", dial, "CENTER")
+glass:Hide()
+local glassBody = glass:CreateTexture(nil, "ARTWORK", nil, 1)
+glassBody:SetTexture(UI_MEDIA .. "hourglass")
+glassBody:SetSize(DIAL * 0.8, DIAL * 0.8)
+glassBody:SetPoint("CENTER")
+local glassSand = glass:CreateTexture(nil, "ARTWORK")
+glassSand:SetTexture(UI_MEDIA .. "hourglass-sand")
+glassSand:SetAllPoints(glassBody)
+local glassTime = 0
+glass:SetScript("OnUpdate", function(_, elapsed)
+	glassTime = glassTime + elapsed
+	local c = glassTime % (HOURGLASS_HOLD + HOURGLASS_TURN)
+	local a = 0
+	if c > HOURGLASS_HOLD then
+		local p = (c - HOURGLASS_HOLD) / HOURGLASS_TURN
+		p = p < 0.5 and 4 * p * p * p or 1 - (2 - 2 * p) ^ 3 / 2
+		a = pi * p
+	end
+	glassBody:SetRotation(a)
+	glassSand:SetRotation(a)
+end)
 
 local distText = frame:CreateFontString(nil, "OVERLAY")
 distText:SetPoint("TOP", dial, "BOTTOM", 0, -2)
@@ -159,6 +228,8 @@ etaText:SetJustifyH("CENTER")
 local Arrow = {
 	frame = frame, dial = dial, mover = mover, body = body, facet = facet, glow = glow, sheet = sheet, sheetSpec = sheetSpec,
 	ring = ring, halo = halo, legIcon = legIcon, distText = distText, labelText = labelText, etaText = etaText,
+	dart = dart, dartEdge = dartEdge, skinRing = skinRing, skinCheck = skinCheck, skinDisc = skinDisc,
+	glass = glass, glassBody = glassBody, glassSand = glassSand,
 }
 Nav.arrow = Arrow
 
@@ -176,8 +247,20 @@ local lastDist, closeSpeed = nil, 0
 local pulse = 0
 local showEta = true
 local routeSeen = -1  -- Travel.version the label shows; -1 = the target's own label
+local loneSeen = -1   -- Travel.version a lone walk's warning was last asked for
+local WARN_SECONDS = 8 -- a walk's "Hostile town" warning stays under its step this long
+local warning, warnUntil -- the warning being said (Travel.TakeWarning) and until when (GetTime)
 local style = "3d"    -- nav.arrowStyle
 local shownFrame = -1 -- sheet frame on screen (-1 = none yet)
+
+-- The route's label line: the current leg's instruction, and under it the
+-- walk's "Hostile town" warning while it is being said.
+local function routeLabel(T)
+	local text = T.CurrentLabel() or ""
+	if not warning then return text end
+	return text ~= "" and (text .. "\n" .. warning) or warning
+end
+
 local tintR, tintG, tintB = Nav.RGB("arrow")
 
 -- The ETA / secondary line: text at 80%, a step behind the distance.
@@ -186,8 +269,13 @@ local function etaColor()
 	etaText:SetTextColor(r, g, b, 0.8)
 end
 
+local function skinStyle() return style == "halo" or style == "hearth" end
+
 local function setRotation(a)
-	if style == "3d" then
+	if skinStyle() then
+		dart:SetRotation(a)
+		dartEdge:SetRotation(a)
+	elseif style == "3d" then
 		local f = Nav.ArrowFrame(a)
 		if f ~= shownFrame then
 			shownFrame = f
@@ -206,11 +294,25 @@ end
 local function showArrow(on)
 	local flat = on and style == "flat"
 	local solid = on and style == "3d"
+	local own = on and skinStyle()
 	body:SetShown(flat)
 	facet:SetShown(flat)
 	glow:SetShown(flat)
 	sheet:SetShown(solid)
 	sheetSpec:SetShown(solid)
+	dart:SetShown(own)
+	dartEdge:SetShown(own)
+end
+
+-- The skins' arrival: the ring, the disc under it (Halo's veil), and the
+-- check once the arrival has shown (Arrow's OnUpdate: SKIN_CHECK_AFTER).
+local SKIN_CHECK_AFTER = 0.6
+local function showSkinArrival(on)
+	local own = on and skinStyle()
+	skinRing:SetShown(own)
+	skinDisc:SetShown(own and style == "halo")
+	skinCheck:SetShown(false)
+	return own
 end
 
 local function setMode(m)
@@ -220,8 +322,9 @@ local function setMode(m)
 	dial:SetShown(travel or done or act)
 	grabArea(travel or done or act)
 	showArrow(travel)
-	ring:SetShown(done)
-	halo:SetShown(done or act)
+	local skinDone = showSkinArrival(done)
+	ring:SetShown(done and not skinDone)
+	halo:SetShown((done and not skinDone) or act)
 	legIcon:SetShown(act)
 	lastYards, lastEta = nil, nil
 	lastDist, closeSpeed = nil, 0
@@ -231,6 +334,9 @@ local function setMode(m)
 		local r, g, b = Nav.RGB("arrowNear")
 		ring:SetVertexColor(r, g, b, 1)
 		halo:SetVertexColor(r, g, b, 0.5)
+		skinRing:SetVertexColor(r, g, b, 1)
+		skinCheck:SetVertexColor(r, g, b, 1)
+		skinDisc:SetVertexColor(0.031, 0.024, 0.016, 0.45)
 		distText:SetTextColor(Nav.RGB("arrowNearText"))
 		-- An area objective is never done by standing somewhere: look around,
 		-- then move on (a click on the arrow, or the next spot comes up by itself).
@@ -268,19 +374,37 @@ local function setMode(m)
 		distText:SetTextColor(Nav.RGB("text"))
 		etaColor()
 		local T = Nav.travel
-		if T and T.Active() then labelText:SetText(T.CurrentLabel() or "") end
+		if T and T.Active() then labelText:SetText(routeLabel(T)) end
 	end
 end
+
+local nearShown -- the skins' darts: whether the arrival colour is on
 
 local function tint(r, g, b)
 	tintR, tintG, tintB = r, g, b
 	body:SetVertexColor(r, g, b, 1)
 	glow:SetVertexColor(r, g, b, 0.45)
 	sheet:SetVertexColor(r, g, b, 1)
+	if skinStyle() then
+		-- Hearth's far dart is its baked gold, unless the player picked
+		-- their own arrow colour; up close (and Halo's always) it is tinted.
+		local own = type(ns.Get("nav.arrowColor")) == "table"
+		local gold = style == "hearth" and not nearShown and not own
+		dart:SetTexture(UI_DIR .. (gold and "dart-gold" or "dart"))
+		if gold then dart:SetVertexColor(1, 1, 1, 1) else dart:SetVertexColor(r, g, b, 1) end
+		local e = EDGE[style == "halo" and (nearShown and "haloNear" or "halo") or "hearth"]
+		dartEdge:SetVertexColor(e[1], e[2], e[3], 1)
+	end
 end
 
 -- The far colour away, the near colour up close; smoothstep over CLOSE_RANGE.
 local function applyColor(dist, radius)
+	if skinStyle() then
+		-- The skins' darts: the far colour, then the arrival colour within 40 m.
+		nearShown = dist <= DART_NEAR
+		tint(Nav.RGB(nearShown and "arrowNear" or "arrow"))
+		return
+	end
 	local t = 1 - (dist - radius) / CLOSE_RANGE
 	if t < 0 then t = 0 elseif t > 1 then t = 1 end
 	t = t * t * (3 - 2 * t)
@@ -301,7 +425,7 @@ end
 
 -- Shortest Path Forever's own arrow guides while the target is handed to it (Nav/Handoff.lua).
 local function shouldShow()
-	return ns.Get("nav.arrow") and Nav.GetTarget() ~= nil and not Nav.UsingTomTomArrow() and not Nav.HandedOff()
+	return not ns.ArrowHidden() and ns.Get("nav.arrow") and Nav.GetTarget() ~= nil and not Nav.TomTomArrowGuides() and not Nav.HandedOff()
 end
 
 local function showSeconds(secs)
@@ -314,18 +438,38 @@ local function showSeconds(secs)
 end
 
 -- The label line follows the route: the current leg's instruction while a
--- route is active, the target's label otherwise.
+-- route is active, the target's label otherwise. A walk entering the other
+-- faction's towns says so once, as it starts (Travel.TakeWarning), for
+-- WARN_SECONDS: under the step, or under the target's label when the walk
+-- is the whole route.
 local function syncLabel(T, routed)
+	local leg = not routed and T ~= nil and T.CurrentLeg and T.CurrentLeg()
+	local lone = leg and leg.kind == "walk" or false
+	if warning and (not (routed or lone) or GetTime() >= warnUntil) then
+		warning = nil
+		routeSeen = -2
+	end
 	if routed then
 		if T.version ~= routeSeen then
 			routeSeen = T.version
-			labelText:SetText(T.CurrentLabel() or "")
+			local w = T.TakeWarning and T.TakeWarning()
+			if w then warning, warnUntil = w, GetTime() + WARN_SECONDS end
+			labelText:SetText(routeLabel(T))
 			if mode == "instruction" then mode = nil end
 		end
-	elseif routeSeen ~= -1 then
+		return
+	end
+	if lone and T.version ~= loneSeen then
+		loneSeen = T.version
+		local w = T.TakeWarning and T.TakeWarning()
+		if w then warning, warnUntil, routeSeen = w, GetTime() + WARN_SECONDS, -2 end
+	end
+	if routeSeen ~= -1 then
 		routeSeen = -1
 		local target = Nav.GetTarget()
-		labelText:SetText(target and target.label or "")
+		local text = target and target.label or ""
+		if warning then text = text ~= "" and (text .. "\n" .. warning) or warning end
+		labelText:SetText(text)
 	end
 end
 
@@ -403,9 +547,32 @@ local function sample(elapsed)
 	return true
 end
 
+-- Check movement at most once per normal tick. Elevators change height even
+-- when the player's running speed is zero. Unavailable positions use the fast path.
+local probe = 0
+local oldX, oldY, oldZ, oldMap, oldFacing, oldTarget, oldRoute
+local function stationary()
+	local C = ns.Compat
+	if not C or not C.GetPlayerUnitPosition or not C.GetPlayerFacing then return false end
+	local x, y, z, map = C.GetPlayerUnitPosition()
+	if not (x and y and z and map) then return false end
+	local facing, target = C.GetPlayerFacing(), Nav.GetTarget()
+	local route = Nav.travel and Nav.travel.version
+	local same = facing ~= nil and x == oldX and y == oldY and z == oldZ and map == oldMap
+		and facing == oldFacing and target == oldTarget and route == oldRoute
+	oldX, oldY, oldZ, oldMap, oldFacing, oldTarget, oldRoute = x, y, z, map, facing, target, route
+	return same
+end
+
 frame:SetScript("OnUpdate", function(_, elapsed)
-	accum = accum + elapsed
-	if accum >= SAMPLE_INTERVAL then
+	accum, probe = accum + elapsed, probe + elapsed
+	local due = false
+	if probe >= SAMPLE_INTERVAL then
+		probe = probe % SAMPLE_INTERVAL
+		local idle = stationary()
+		due = not idle or accum + 1e-7 >= STILL_INTERVAL
+	end
+	if due then
 		local step = accum
 		accum = 0
 		if not sample(step) then return end
@@ -416,6 +583,9 @@ frame:SetScript("OnUpdate", function(_, elapsed)
 			curAngle = wrap(curAngle + diff * (1 - exp(-elapsed * DAMPING)))
 			setRotation(curAngle)
 		end
+	elseif (mode == "arrived" or mode == "search") and skinStyle() then
+		pulse = pulse + elapsed
+		if pulse >= SKIN_CHECK_AFTER and not skinCheck:IsShown() then skinCheck:Show() end
 	elseif mode == "arrived" or mode == "search" then
 		pulse = pulse + elapsed
 		local s = 1 + 0.06 * sin(pulse * 4)
@@ -425,7 +595,7 @@ frame:SetScript("OnUpdate", function(_, elapsed)
 end)
 
 frame:SetScript("OnShow", function()
-	accum, hasAngle = 0, false
+	accum, probe, oldX, hasAngle = 0, 0, nil, false
 end)
 
 ---------------------------------------------------------------------------
@@ -446,21 +616,26 @@ function Nav.ResetArrowPosition()
 	ns.Set("nav.arrowPos", nil)
 end
 
+local moving = false
 frame:SetScript("OnDragStart", function(self)
+	if ns.DragLocked() then return end
+	moving = true
 	self:StartMoving()
 end)
 
 frame:SetScript("OnDragStop", function(self)
+	if not moving then return end
+	moving = false
 	self:StopMovingOrSizing()
 	local point, _, relPoint, x, y = self:GetPoint(1)
 	if point then ns.Set("nav.arrowPos", { point = point, relPoint = relPoint, x = x, y = y }) end
 end)
 
 frame:SetScript("OnEnter", function(self)
-	mover:Show()
+	mover:SetShown(not ns.DragLocked())
 	GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
 	GameTooltip:SetText(L["SendaFH arrow"])
-	GameTooltip:AddLine(L["Drag to move."], Nav.RGB("text"))
+	GameTooltip:AddLine(ns.Get("ui.lockHud") and L["Shift-drag to move."] or L["Drag to move."], Nav.RGB("text"))
 	local target = Nav.GetTarget()
 	if target and target.spots then GameTooltip:AddLine(L["Click for the next spot."], Nav.RGB("text")) end
 	GameTooltip:Show()
@@ -490,16 +665,35 @@ function Arrow:OnSettings()
 	lastYards = nil -- nav.distanceUnit: redraw the distance on the next sample
 	showEta = ns.Get("nav.arrowEta") and true or false
 	if not showEta and mode == "travel" then etaText:Hide() end
-	applyStyle(ns.Get("nav.arrowStyle") == "flat" and "flat" or "3d")
+	applyStyle(Arrow.StyleFor(ns.Get("nav.arrowStyle")))
 	applyPosition()
 	self:Refresh()
 end
 
+-- The style a setting stands for: "skin" takes the skin's.
+function Arrow.StyleFor(v)
+	if v == "skin" or v == nil then
+		local Theme = ns.Theme
+		return SKIN_ARROW[Theme and Theme.SkinKey and Theme.SkinKey() or "sendafh"] or "3d"
+	end
+	if v == "flat" or v == "halo" or v == "hearth" then return v end
+	return "3d"
+end
+
 function Arrow:OnTheme()
-	Nav.SetHudFont(distText, "number", 16)
-	Nav.SetHudFont(labelText, "body", 12)
-	Nav.SetHudFont(etaText, "small", 12)
-	labelText:SetTextColor(Nav.RGB("text"))
+	applyStyle(Arrow.StyleFor(ns.Get("nav.arrowStyle")))
+	if skinStyle() then
+		-- The handoff's arrow text: distance Display 20, name 12, line 11.
+		Nav.SetHudFont(distText, "number", 20)
+		Nav.SetHudFont(labelText, "body", 12)
+		Nav.SetHudFont(etaText, "small", 11)
+		labelText:SetTextColor(Nav.RGB("npc"))
+	else
+		Nav.SetHudFont(distText, "number", 16)
+		Nav.SetHudFont(labelText, "body", 12)
+		Nav.SetHudFont(etaText, "small", 12)
+		labelText:SetTextColor(Nav.RGB("text"))
+	end
 	etaColor()
 	mover:SetColorTexture(Nav.Wash("mover"))
 	local m = mode
@@ -509,12 +703,13 @@ end
 
 function Arrow:OnTarget(target)
 	labelText:SetText(target and target.label or "")
-	mode, hasAngle, routeSeen = nil, false, -1
+	mode, hasAngle, routeSeen, loneSeen, warning = nil, false, -1, -1, nil
 	self:Refresh()
 end
 
 -- Show/hide from outside OnUpdate (target change, events, ticker).
 function Arrow:Refresh()
+	oldX = nil
 	if frame:IsShown() then
 		sample(0)
 	elseif shouldShow() then
@@ -525,6 +720,30 @@ function Arrow:Refresh()
 		end
 	end
 end
+
+-- The catch-up (the guide window's CATCH_UP): the hourglass in the dial's
+-- place, or the arrow back.
+function Arrow.SetBusy(on)
+	on = on and true or false
+	if on == glass:IsShown() then return end
+	if on then
+		glassTime = 0
+		glassBody:SetVertexColor(Nav.RGB("text"))
+		glassSand:SetVertexColor(Nav.RGB("arrow"))
+	end
+	glass:SetShown(on)
+	local a = on and 0 or 1
+	dial:SetAlpha(a)
+	distText:SetAlpha(a)
+	labelText:SetAlpha(a)
+	etaText:SetAlpha(a)
+end
+
+function Arrow.IsBusy()
+	return glass:IsShown()
+end
+
+ns.On("CATCH_UP", function(on) Arrow.SetBusy(on) end)
 
 function Arrow.GetMode()
 	return frame:IsShown() and mode or nil

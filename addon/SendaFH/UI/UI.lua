@@ -19,10 +19,12 @@ local format, type = string.format, type
 ns.RegisterDefaults("ui", {
 	shown = true,
 	locked = false,
+	lockHud = false, -- the arrow, the action buttons and the timers move only on a Shift-drag (ns.DragLocked)
 	growUp = false, -- pin the guide window by its bottom edge, so it grows upward
+	barsBottom = false, -- with growUp: tabs and navigator at the bottom, by the pinned edge
 	compact = false,
 	style = "standard", -- "standard" | "transparent"
-	scale = 1,
+	scale = 0.85,
 	opacity = 1,
 	bgOpacity = 0.94, -- the ground of every SendaFH window
 	width = 380,
@@ -31,8 +33,10 @@ ns.RegisterDefaults("ui", {
 	showNotes = true,
 	notesOpen = true, -- a step's tip starts in full; off, it starts on one line (players asked for it open)
 	combat = "show", -- "show" | "fade" | "hide"; steady by default, a fade on every pull distracts
+	instance = "hide", -- "show" | "hide": in dungeons and raids, until the player opens it there
 	reduceMotion = false,
-	font = "inter", -- "game" (the client's own font, the default) | "inter" (EllesmereUI's while matchFont is on)
+	skin = "sendafh", -- "sendafh" (the house style, the default) | "halo" | "hearth" | "forever" | "blizzard" | "classic" (SendaFH.Theme, "Skins")
+	font = "skin", -- "skin" (the skin's: the game's own font, Fira Sans in Halo) | "game" | "inter" | "fira" (EllesmereUI's while matchFont is on)
 	scheme = "hispano", -- "dusk" | "night" | "graphite" | "ellesmere" (SendaFH.Theme.SCHEMES)
 	accent = false, -- false: the scheme's (or EllesmereUI's) accent; { r, g, b }: your own
 	bgColor = false, -- false: the scheme's ground; { r, g, b }: your own
@@ -40,7 +44,7 @@ ns.RegisterDefaults("ui", {
 	matchAccent = false, -- with EllesmereUI: follow its accent
 	classAccent = false, -- the accent follows the player's class colour
 	matchFont = false, -- with EllesmereUI: follow its font (off: the game font stays the default)
-	menuScale = 1, -- options and picker windows
+	menuScale = 0.85, -- welcome, options and picker windows
 	-- Every window's frame (Theme.WindowBorder, the "windowBorder" token):
 	border = true, -- the window border
 	borderColor = false, -- false: the scheme's hairline (or the accent); { r, g, b }: your own
@@ -139,13 +143,13 @@ function UI.Category(guide)
 end
 
 -- Where a guide happens, as the player should read it: a leveling guide's
--- zone; for other categories (professions, reputation, ...) the guide's
--- zone is only a meaningful place when the guide belongs to one faction
--- (its capital); a both-faction guide's zone is an authoring detail and
--- reads as nothing here.
+-- zone (the client's name of its map, else the guide's English); for other
+-- categories (professions, reputation, ...) the guide's zone is only a
+-- meaningful place when the guide belongs to one faction (its capital); a
+-- both-faction guide's zone is an authoring detail and reads as nothing here.
 function UI.GuidePlace(guide)
 	if not guide then return nil end
-	local z = guide.zoneName
+	local z = type(guide.zone) == "number" and mapName(guide.zone) or guide.zoneName
 	if type(z) ~= "string" or z == "" then return nil end
 	if UI.Category(guide) == "Leveling" or guide.faction then return z end
 	return nil
@@ -221,7 +225,8 @@ end
 
 -- Secondary line. An unavailable quest says why ("Needs level 14"); a farm
 -- spot names its mobs; a chosen candidate (trainer, vendor, inn, farm spot)
--- adds its zone; then the Engine's detail and the goal's own note.
+-- adds its zone; then the Engine's detail, the quest a kept grey accept
+-- opens and the goal's own note.
 function UI.GoalDetail(goal)
 	if goal.unavailable then
 		local why = goal.unavailableText
@@ -239,6 +244,7 @@ function UI.GoalDetail(goal)
 		local zone = UI.MapName(goal.map)
 		if zone and not (d and d:find(zone, 1, true)) then parts[#parts + 1] = zone end
 	end
+	if goal.keptGreyText then parts[#parts + 1] = goal.keptGreyText end
 	if goal.note then parts[#parts + 1] = goal.note end
 	if #parts == 0 then return nil end
 	return table.concat(parts, "  \194\183  ")
@@ -267,7 +273,7 @@ local function rewardItem(it)
 	local C = ns.Compat
 	local q = (C and C.GetItemQuality and C.GetItemQuality(it.item)) or it.quality
 	local hex = q and C and C.ItemQualityHex and C.ItemQualityHex(q) or Theme.Hex("item")
-	return "|c" .. hex .. (it.itemName or ("#" .. it.item)) .. "|r"
+	return "|c" .. hex .. (ns.Names.Item(it.item) or it.itemName or ("#" .. it.item)) .. "|r"
 end
 
 local function itemList(list, joiner)
@@ -343,11 +349,20 @@ function UI.GroupLine(goal)
 	if p.kind == "elite" then
 		text = ELITE_LINE[p.rank] or ELITE_LINE[1]
 	elseif (p.kind == "dungeon" or p.kind == "raid") and type(p.name) == "string" then
-		text = format(p.kind == "raid" and L["Raid: %s"] or L["Dungeon: %s"], p.name)
+		text = format(p.kind == "raid" and L["Raid: %s"] or L["Dungeon: %s"], (type(p.map) == "number" and ns.Names.Instance(p.map)) or p.name)
 	elseif p.kind == "group" then
 		text = type(p.size) == "number" and format(L["Group of %d advised"], p.size) or L["Group advised"]
 	end
 	return text and ("|c" .. Theme.Hex("dungeon") .. text .. "|r") or nil
+end
+
+-- An escort quest (the goal's compiled `escort`): its NPC walks off with
+-- whoever took it last and is gone until it respawns, so a player who finds
+-- the spot empty knows to wait. In the dungeon colour, as the group line.
+-- Nil once the goal is done or skipped.
+function UI.EscortLine(goal)
+	if goal.escort ~= true or goal.status == "done" or goal.status == "skipped" then return nil end
+	return "|c" .. Theme.Hex("dungeon") .. L["Escort: if the NPC is not there, wait for it to respawn"] .. "|r"
 end
 
 -- How to get the item a quest starts from, on the quest's one line (the
@@ -383,35 +398,44 @@ function UI.ReadingGoal(view, goal)
 	return setmetatable({
 		t = a.t, text = a.text, verb = a.verb, subject = a.subject, subjectKind = a.subjectKind,
 		quest = a.quest, note = a.note or false, optional = a.optional, progress = false, source = false, party = a.party,
+		escort = a.escort or false,
+		keptGreyText = a.keptGreyText,
 	}, { __index = goal })
 end
 
 -- The one line under a goal in the reading flow, only when it changes what
 -- the player does: why a quest is unavailable, that the goal needs a group,
--- how to get the item a quest starts from, whom an item is got from, that an
--- area objective's mobs are all over its area, which mobs a farm spot is,
--- where a chosen trainer/vendor is, the open objectives of a quest to
+-- that it is an escort, how to get the item a quest starts from, which later
+-- quest a grey accept "Skip grey quests" keeps opens, whom an item is got
+-- from, that an area objective's mobs are all over its area, which mobs a
+-- farm spot is, where a chosen trainer/vendor is, the open objectives of a quest to
 -- complete that has several, the goal's own note, and an open turn-in's
 -- rewards. The rest of the detail ("for Kobold Camp Cleanup")
 -- lives in the tooltip.
 -- `shownMap`: a zone the window already names above (the person's), not repeated.
 -- `noParty`: the group line already shows on a goal above (said once per card).
 -- `noMissing`: so do the party members who lack this goal's quest.
-function UI.GoalSubline(goal, shownMap, noParty, noMissing)
+function UI.GoalSubline(goal, shownMap, noParty, noMissing, concise, noEscort)
 	if goal.unavailable then return UI.GoalDetail(goal) end
 	local parts = {}
 	local party = not noParty and UI.GroupLine(goal)
 	if party then parts[#parts + 1] = party end
+	local escort = not noEscort and UI.EscortLine(goal)
+	if escort then parts[#parts + 1] = escort end
 	local starter = UI.StarterLine(goal)
 	if starter then parts[#parts + 1] = starter end
+	-- A hearth goal while the Hearthstone waits: the time left (#576).
+	if goal.hearthText then parts[#parts + 1] = goal.hearthText end
+	-- A grey accept "Skip grey quests" keeps, and the quest it opens.
+	if goal.keptGreyText and goal.status ~= "skipped" then parts[#parts + 1] = goal.keptGreyText end
 	local source = UI.SourceLine(goal)
-	if source then parts[#parts + 1] = source end
-	local area = UI.AreaLine(goal)
+	if source and not concise then parts[#parts + 1] = source end
+	local area = not concise and UI.AreaLine(goal)
 	if area then parts[#parts + 1] = area end
-	local farm = farmSpot(goal)
+	local farm = not concise and farmSpot(goal)
 	if farm then parts[#parts + 1] = farm end
 	local chosen = farm or (type(goal.alternatives) == "number" and goal.alternatives > 0)
-	if chosen and goal.map and goal.map ~= shownMap then
+	if not concise and chosen and goal.map and goal.map ~= shownMap then
 		local zone = UI.MapName(goal.map)
 		if zone then parts[#parts + 1] = zone end
 	end
@@ -454,6 +478,8 @@ function UI.GoalLine(goal)
 	elseif goal.optional and not plain and goal.t ~= "note" then
 		text = text .. "  |c" .. Theme.Hex("warning") .. L["optional"] .. "|r"
 	end
+	local timer = ns.Timed and ns.Timed.Badge(goal)
+	if timer then text = text .. "  " .. timer end
 	return text
 end
 
@@ -480,7 +506,7 @@ end
 local function barKind(goal)
 	local p = goal.progress
 	if type(p) ~= "table" or type(p.max) ~= "number" or p.max <= 0 then return nil end
-	if p.kind == "skill" or p.kind == "rep" then return p.kind end
+	if p.kind == "skill" or p.kind == "rep" or p.kind == "wait" then return p.kind end
 	if goal.subjectKind == "achievement" then return "count" end
 	return nil
 end
@@ -491,7 +517,7 @@ function UI.GoalProgress(goal)
 	local p = goal.progress
 	if type(p) == "table" and type(p.max) == "number" and p.max > 1 then
 		local kind = barKind(goal)
-		if kind == "skill" or kind == "rep" then return nil end
+		if kind == "skill" or kind == "rep" or kind == "wait" then return nil end
 		return format("%d/%d", p.cur or 0, p.max)
 	end
 	return nil
@@ -508,6 +534,10 @@ function UI.GoalBar(goal)
 	local frac = (p.cur or 0) / p.max
 	if frac < 0 then frac = 0 elseif frac > 1 then frac = 1 end
 	if kind == "count" then return frac, nil end
+	if kind == "wait" then
+		local left = math.max(0, p.cur or 0)
+		return frac, format(L["%d:%02d left"], math.floor(left / 60), left % 60)
+	end
 	local name = p.label
 	if name and kind == "skill" and goal.text and goal.text:find(name, 1, true) then name = nil end
 	local numbers = format("%d/%d", p.cur or 0, p.max)
@@ -537,8 +567,35 @@ end
 -- Routing
 ---------------------------------------------------------------------------
 
-ns.On("TOGGLE_FRAME", function() ns.Set("ui.shown", not ns.Get("ui.shown")) end)
-ns.On("SHOW_FRAME", function() ns.Set("ui.shown", true) end)
+ns.On("TOGGLE_FRAME", function()
+	if ns.Hidden() then ns.SetHidden(false); return end
+	local GF = UI.GuideFrame
+	if GF and GF.ToggleInside and GF.ToggleInside() then return end
+	ns.Set("ui.shown", not ns.Get("ui.shown"))
+end)
+ns.On("SHOW_FRAME", function() ns.SetHidden(false); ns.Set("ui.shown", true) end)
 ns.On("HIDE_FRAME", function() ns.Set("ui.shown", false) end)
-ns.On("SHOW_PICKER", function() if UI.ShowPicker then UI.ShowPicker() end end)
-ns.On("SHOW_OPTIONS", function(section) if UI.ShowOptions then UI.ShowOptions(section) end end)
+ns.On("SHOW_PICKER", function() ns.SetHidden(false); if UI.ShowPicker then UI.ShowPicker() end end)
+ns.On("SHOW_OPTIONS", function(section) ns.SetHidden(false); if UI.ShowOptions then UI.ShowOptions(section) end end)
+-- The guide menu and the options from a key binding or a gamepad chord: open, or close when open.
+ns.On("TOGGLE_PICKER", function()
+	ns.SetHidden(false)
+	local P = UI.Picker
+	if P and P.frame and P.frame:IsShown() then P.frame:Hide() elseif UI.ShowPicker then UI.ShowPicker() end
+end)
+ns.On("TOGGLE_OPTIONS", function()
+	ns.SetHidden(false)
+	local O = UI.Options
+	if O and O.frame and O.frame:IsShown() then O.frame:Hide() elseif UI.ShowOptions then UI.ShowOptions() end
+end)
+
+-- Display numbering falls back to source indexes for third-party engines.
+function UI.StepNo(i) return ns.Engine and ns.Engine.StepNumber and ns.Engine.StepNumber(i) or i end
+
+-- The browser follows the same race/class filtering as step navigation.
+function UI.StepHidden(i)
+ local E = ns.Engine
+ if not (E and E.StepNumber and type(i) == "number") then return false end
+ local _, hidden = E.StepNumber(i)
+ return hidden == true
+end

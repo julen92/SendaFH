@@ -18,7 +18,7 @@ local floor, max, min, ipairs, pairs, type = math.floor, math.max, math.min, ipa
 
 local SH = W.SHELL
 local GAP = 24 -- between the two grid columns
-local TILE_H, TILE_GAP = 60, 12
+local TILE_GAP = 12 -- between lines of button tiles
 
 local O = {}
 UI.Options = O
@@ -100,6 +100,7 @@ local function add(spec, builtin)
 	if spec.subtitle then p.subtitle = spec.subtitle end
 	if spec.custom then p.custom = spec.custom end
 	if spec.dot then p.dot = spec.dot end
+	if spec.empty then p.empty = spec.empty end
 	local s = sectionOf(tabOf(p, spec.tab), spec.section)
 	for _, c in ipairs(spec.controls or {}) do
 		c.page, c.tab, c.section = p, spec.tab, spec.section
@@ -124,7 +125,8 @@ end
 -- setting: follow the guide (Guide), make SendaFH look their way
 -- (Appearance), choose what the maps show (Map), quest (Questing), find
 -- things (Discovery: Lookup, the dungeon journal, rares), small
--- conveniences (Quality of Life); the author's Recorder and About close the
+-- conveniences (Quality of Life), other addons SendaFH works with
+-- (Integrations); the author's Recorder and About close the
 -- list. Modules still register their own controls; the pages they fill are
 -- declared here with their tabs and sections in order, and the modules
 -- register into them by name (docs/ARCHITECTURE.md, "Options registry").
@@ -148,6 +150,9 @@ end
 O.ResetPositions = resetPositions
 
 local function borderOff() return not ns.Get("ui.border") end
+-- Settings of the house style alone: every other skin brings its own grounds,
+-- no starlit band and no drop shadow (Theme.lua, "Skins").
+local function houseOnly() return Theme.SkinKey() ~= "sendafh" end
 local function px(v) return string.format(L["%d px"], floor(v + 0.5)) end
 -- Guidance options with no effect while Shortest Path Forever guides (Nav/Handoff.lua).
 local function H(c)
@@ -167,9 +172,11 @@ local function declare(page, key, icon, order, subtitle, tabs)
 end
 
 local BUILTIN = {
+
 	-- Following the guide: the window, the arrow and routes, automation.
 	{ page = GUIDE, key = "guide", icon = "window", order = 10, tab = L["Window"], section = L["What it shows"],
 		subtitle = L["The guide window, the arrow and its routes, and what SendaFH does for you."], controls = {
+		{ kind = "toggle", key = "minimap.shown", label = L["Minimap button"], help = L["Show SendaFH in minimap button collectors too."] },
 		{ kind = "toggle", key = "ui.shown", label = L["Show the window"], help = L["Also /sendafh, or the key binding."] },
 		{ kind = "toggle", key = "ui.compact", label = L["Compact mode"], help = L["Only the header and the current step's goals."] },
 		{ kind = "toggle", key = "ui.showNotes", label = L["Step tips"], help = L["The author's tip under the goals, one line until clicked."] },
@@ -178,13 +185,58 @@ local BUILTIN = {
 		{ kind = "slider", key = "ui.upcoming", label = L["Upcoming steps"], min = 0, max = 6, step = 1, format = "%d", help = L["How many steps the Up next list holds; 0 turns it off."] },
 		{ kind = "toggle", key = "ui.upcomingOpen", label = L["Expand Up next"], help = L["Start with the upcoming steps listed instead of collapsed."] },
 	} },
+	-- Core/Engine.lua, Dynamic Questing (Own.hereBuild): quick objectives of later steps close by, in the guide
+	-- window's "While you're here" panel. The setting keys keep their behavior.whileHere* names.
+	{ page = GUIDE, tab = L["Window"], section = L["Dynamic Questing"], controls = {
+		{ kind = "toggle", key = "behavior.whileHere", label = L["Dynamic Questing"],
+			help = L["Suggests objectives from later steps when you are near them, from your quest log and what is around you. They show under the step in a \"While you're here\" panel: click one to point the arrow there; right-click to dismiss it around here (dismissed twice, it stays away for the zone)."],
+			search = "while you're here, nearby objective, grab it now, on the way, later step, opportunistic, detour" },
+		{ kind = "slider", key = "behavior.whileHereRadius", label = L["How close"], min = 60, max = 400, step = 10,
+			format = function(v) return ns.FormatDistance(v) end,
+			help = L["How near its spawn area must be for a suggestion to show. It goes again a little further out."],
+			child = true, disabled = function() return not ns.Get("behavior.whileHere") end },
+		{ kind = "toggle", key = "behavior.whileHereTurnins", label = L["Include nearby quest visits"],
+			help = L["Suggest available pickups and ready hand-ins at nearby NPCs, within the detour budget. Existing quest automation settings still apply."],
+			child = true, disabled = function() return not ns.Get("behavior.whileHere") end },
+		{ kind = "slider", key = "behavior.whileHereTurninSeconds", label = L["Hand-ins: how far out of your way"], min = 0, max = 60, step = 5,
+			format = function(v) return L["%d s"]:format(v) end,
+			help = L["The seconds of extra walking a hand-in may cost, to its NPC and back on your way. One in the town you are in always shows; 0 keeps to those."],
+			search = "hand in, turn in, detour, out of the way, seconds, nearby hand-ins",
+			child = true, disabled = function() return not (ns.Get("behavior.whileHere") and ns.Get("behavior.whileHereTurnins")) end },
+		{ kind = "toggle", key = "behavior.whileHereFlights", label = L["Flight paths you pass"],
+			help = L["Also a friendly flight master near you whose flight path you haven't learned yet. Learning it ticks the guide's later step for it too."],
+			search = "flight path, flight master, taxi, learn, discover, getfp",
+			child = true, disabled = function() return not ns.Get("behavior.whileHere") end },
+		{ kind = "toggle", key = "behavior.whileHereSound", label = L["Sound for a new suggestion"],
+			help = L["A soft chime for each new suggestion (once when several come together), at the game's sound effects volume."],
+			search = "chime, sound, audio, ding, alert",
+			child = true, disabled = function() return not ns.Get("behavior.whileHere") end },
+	} },
+
 	{ page = GUIDE, tab = L["Window"], section = L["Combat"], controls = {
 		{ kind = "dropdown", key = "ui.combat", label = L["In combat"], help = L["What the window does while you fight."],
 			choices = { { value = "show", label = L["Keep visible"] }, { value = "fade", label = L["Fade out"] }, { value = "hide", label = L["Hide"] } } },
 	} },
+	{ page = GUIDE, tab = L["Window"], section = L["Dungeons"], controls = {
+		{ kind = "dropdown", key = "ui.instance", label = L["In dungeons"], help = L["What the window does in dungeons and raids. /sendafh or the key binding opens it there until you leave."],
+			choices = { { value = "show", label = L["Keep visible"] }, { value = "hide", label = L["Hide"] } } },
+	} },
+	{ page = GUIDE, tab = L["Window"], section = L["Show and hide"], controls = {
+		{ kind = "toggle", label = L["Keep the arrow when hidden"],
+			help = L["Hiding SendaFH leaves the arrow, its travel button and its arrival sound. This character only."],
+			get = ns.HideKeepsArrow, set = ns.SetHideKeepsArrow,
+			search = "ocultar, flecha, hide, arrow, minimap" },
+		{ kind = "button", label = L["Hide SendaFH"],
+			help = L["Hide SendaFH's windows and marks. Use /senda or the minimap button to show them again. Secure buttons wait until combat ends."],
+			onClick = function() ns.SetHidden(true) end },
+	} },
 	{ page = GUIDE, tab = L["Window"], section = L["Position"], controls = {
 		{ kind = "toggle", key = "ui.locked", label = L["Lock window"], help = L["Prevents moving and resizing."] },
+		{ kind = "toggle", key = "ui.lockHud", label = L["Lock arrow and buttons"],
+			help = L["Stops stray drags on the arrow, the action buttons and the flight and instance timers. Shift-drag still moves them."] },
 		{ kind = "toggle", key = "ui.growUp", label = L["Grow upward"], help = L["Keep the bottom edge in place, so longer steps extend the window up."] },
+		{ kind = "toggle", key = "ui.barsBottom", label = L["Bar at the bottom"], help = L["With Grow upward, put the tabs and the step bar at the bottom edge, next to where the window is pinned."],
+			disabled = function() return not ns.Get("ui.growUp") end },
 		{ kind = "button", icon = "reset", label = L["Reset position"], help = L["Put the guide window back in its corner."], onClick = function() ns.Set("ui.pos", nil) end },
 	} },
 	{ page = GUIDE, tab = L["Arrow & routes"], section = L["Arrow"], controls = {
@@ -200,9 +252,16 @@ local BUILTIN = {
 	{ page = GUIDE, tab = L["Arrow & routes"], section = L["Routes"], controls = {
 		H({ kind = "toggle", key = "nav.travel", label = L["Plan travel routes"], help = L["Flights, boats and your hearthstone when they are faster. Off: the arrow points straight at the goal."] }),
 		H({ kind = "toggle", key = "nav.navRouting", label = L["Walk real paths"], help = L["The arrow follows paths on the ground around cliffs, water and walls, on SendaFH's walking maps, with Shortest Path Forever's router by Cillian Berragan. Off: it points straight at each stop."] }),
-		H({ kind = "toggle", key = "nav.routeLines", label = L["Route lines"], help = L["The way to the goal on the world map and the minimap: dots where you walk, lines where you fly, sail or ride, the legs after this one fainter. Drawn as Shortest Path Forever by Cillian Berragan draws them."] }),
+		H({ kind = "toggle", key = "nav.routeLines", label = L["Route lines"], help = L["The way to the goal on the world map and the minimap: a line or dots where you walk, lines where you fly, sail or ride, the legs after this one fainter. Drawn as Shortest Path Forever by Cillian Berragan draws them."],
+			gear = { tip = L["Line style"], onClick = function() if UI.ShowLineStyle then UI.ShowLineStyle() end end } }),
 		H({ kind = "toggle", key = "nav.teleports", label = L["Class teleports"], help = L["Routes may start with a Teleport spell you know (a mage's city teleports, a druid's Moonglade) when it is faster. A city teleport needs a Rune of Teleportation in your bags."],
 			disabled = function() return not ns.Get("nav.travel") end }),
+		H({ kind = "dropdown", key = "nav.lineStyle", label = L["Line style"],
+			help = L["How the route lines are drawn: one solid line, SendaFH's dots, or sparkles that drift along the way to the goal (dots while Reduce motion is on)."],
+			search = "route style, solid line, path line, dots, sparkles, breadcrumbs",
+			choices = ns.RouteLines and ns.RouteLines.STYLE_CHOICES or {},
+			needs = function() return ns.RouteLines end,
+			child = true, disabled = function() return not ns.Get("nav.routeLines") end }),
 		{ kind = "toggle", key = "nav.shareTransit", label = L["Share boat times"], help = L["Riding a boat, zeppelin, tram or lift times it; your guild and group get those times and you get theirs, so the arrow can say when the next one leaves."] },
 	} },
 	{ page = GUIDE, tab = L["Arrow & routes"], section = L["Other waypoints"], controls = {
@@ -212,9 +271,16 @@ local BUILTIN = {
 			disabled = function() return not ns.Get("nav.tomtom") end }),
 	} },
 	{ page = GUIDE, tab = L["Automation"], section = L["Quests"], controls = {
-		{ kind = "toggle", key = "behavior.autoAccept", label = L["Accept guide quests"], help = L["Only quests in the next steps of your open guides. Hold Shift to skip."] },
+		{ kind = "toggle", key = "behavior.autoAccept", label = L["Accept guide quests"], help = L["Only quests in the active step of your open guides. Hold Shift to skip."] },
 		{ kind = "toggle", key = "behavior.autoTurnin", label = L["Turn in guide quests"], help = L["Never picks between rewards. Hold Shift to skip."] },
+		{ kind = "toggle", key = "behavior.closeSkipped", label = L["Close offers the guide skips"], help = L["After SendaFH accepts or turns in a quest, closes the quest window the NPC opens next when the guide skips its quests. Hold Shift to keep it open."] },
 		{ kind = "toggle", key = "behavior.warnClosing", label = L["Warn about missable quests"], help = L["Before you take a quest that closes another for good, says which in chat and leaves the accept to you."] },
+  { kind = "toggle", key = "behavior.deathskips", label = L["Use death shortcuts"],
+   help = L["Follow graveyard shortcuts by dying and resurrecting. Off by default; unavailable in Hardcore or when the client cannot confirm the mode."],
+   disabled = function() return ns.Compat.IsHardcore() ~= false end },
+        { kind = "dropdown", key = "behavior.groupQuests", label = L["Group quests"],
+            help = L["Choose what to do with unanswered group quests. Individual choices are saved for this character."],
+            choices = { {value="ask",label=L["Ask me each time"]}, {value="do",label=L["Do with a group"]}, {value="skip",label=L["Continue solo"]} } },
 		{ kind = "toggle", key = "behavior.skipGrey", label = L["Skip grey quests"], help = L["Leaves out grey quests and their turn-ins, unless a later quest needs them first."] },
 	} },
 	{ page = GUIDE, tab = L["Automation"], section = L["Guides"], controls = {
@@ -244,27 +310,25 @@ local BUILTIN = {
 			end },
 		{ kind = "toggle", key = "ui.classAccent", label = L["Class colour"],
 			help = L["The accent follows your class: warlock purple, shaman blue, druid orange. Picking your own accent turns this off."] },
-		{ kind = "toggle", key = "ui.matchAccent", label = L["Match EllesmereUI accent"],
-			help = L["Follow EllesmereUI's accent, live. Picking your own accent turns this off."],
-			needs = function() return Theme.IsEllesmere() end },
 	} },
 	{ page = LOOK, tab = L["Colour & type"], section = L["Background"], controls = {
-		{ kind = "dropdown", key = "ui.scheme", label = L["Colour scheme"],
+		{ kind = "dropdown", key = "ui.scheme", label = L["Colour scheme"], disabled = houseOnly,
 			help = L["How deep the night runs. Dusk is the default, Night the darkest, Graphite a neutral grey; EllesmereUI takes its panel colour and accent."],
 			choices = function() return Theme.SchemeChoices() end },
-		{ kind = "color", key = "ui.bgColor", label = L["Background colour"],
+		{ kind = "color", key = "ui.bgColor", label = L["Background colour"], disabled = houseOnly,
 			help = L["The ground of every SendaFH window. Right-click to go back to the scheme's. Text always stays legible: a colour too light for it is darkened."],
 			shown = function() return Theme.Color("bg") end,
 			source = function() return O.SchemeLabel() end },
-		{ kind = "slider", key = "ui.brightness", label = L["Brightness"], min = -1, max = 1, step = 0.05, format = O.Signed,
+		{ kind = "slider", key = "ui.brightness", label = L["Brightness"], disabled = houseOnly, min = -1, max = 1, step = 0.05, format = O.Signed,
 			help = L["Lifts or lowers every background together. Right-click to reset."] },
 		{ kind = "slider", key = "ui.bgOpacity", label = L["Background opacity"], min = 0, max = 1, step = 0.05, format = percent,
 			help = L["The background opacity of every SendaFH window: how much of the world shows through. Right-click to reset."] },
 	} },
 	{ page = LOOK, tab = L["Colour & type"], section = L["Type & motion"], controls = {
-		{ kind = "dropdown", key = "ui.font", label = L["Font"], help = L["The game's own font (the default), Inter, or EllesmereUI's."],
+		{ kind = "dropdown", key = "ui.font", label = L["Font"], help = L["The skin's font (the default: the game's own, Fira Sans in Halo), the game's, Inter, Fira Sans, or EllesmereUI's."],
 			choices = function()
-				local list = { { value = "game", label = L["Game font"] }, { value = "inter", label = "Inter" } }
+				local list = { { value = "skin", label = L["The skin's font"] }, { value = "game", label = L["Game font"] },
+					{ value = "inter", label = "Inter" }, { value = "fira", label = "Fira Sans" } }
 				if Theme.IsEllesmere() then list[#list + 1] = { value = "ellesmere", label = "EllesmereUI" } end
 				return list
 			end,
@@ -277,12 +341,17 @@ local BUILTIN = {
 				ns.Set("ui.font", v)
 				if Theme.IsEllesmere() then ns.Set("ui.matchFont", false) end
 			end },
-		{ kind = "toggle", key = "ui.matchFont", label = L["Match EllesmereUI font"],
-			help = L["Follow EllesmereUI's font, live. Choosing another font turns this off."],
-			needs = function() return Theme.IsEllesmere() end },
 		{ kind = "toggle", key = "ui.reduceMotion", label = L["Reduce motion"], help = L["No sliding or popping; fades stay short."] },
 	} },
 	{ page = LOOK, tab = L["Windows"], section = L["Frame"], controls = {
+		{ kind = "dropdown", key = "ui.skin", label = L["Skin"], literalText = true,
+			help = L["Atlas is Senda's field-journal look. Original, Halo, Hearth, WoW Forever, Blizzard and Classic remain available. Your personal colours and compact mode are kept."],
+			choices = function()
+				local list = {}
+				for i, c in ipairs(Theme.SkinChoices()) do list[i] = { value = c.value, label = c.text } end
+				return list
+			end },
+		{ kind="button", icon="window", label=L["Preview every skin"], help=L["Compare all looks without changing your guides or progress."], onClick=function()ns.Fire("SHOW_APPEARANCE")end },
 		{ kind = "toggle", key = "ui.border", label = L["Window border"], help = L["The line around every SendaFH window."] },
 		{ kind = "color", key = "ui.borderColor", label = L["Border colour"], linked = { "ui.borderAccent" }, disabled = borderOff,
 			help = L["Click to pick your own, right-click to go back to the scheme's hairline."],
@@ -292,8 +361,8 @@ local BUILTIN = {
 			help = L["The border takes your accent colour. Picking your own border colour turns this off."] },
 		{ kind = "slider", key = "ui.borderSize", label = L["Border thickness"], min = 1, max = 4, step = 1, format = px, disabled = borderOff,
 			help = L["In screen pixels; a thicker border grows outward. Right-click to reset."] },
-		{ kind = "toggle", key = "ui.band", label = L["Starlit band"], help = L["The night sky with its stars across the top of every window. Off: the plain background."] },
-		{ kind = "toggle", key = "ui.shadow", label = L["Window shadow"], help = L["The soft shadow under every window."] },
+		{ kind = "toggle", key = "ui.band", label = L["Starlit band"], disabled = houseOnly, help = L["The night sky with its stars across the top of every window. Off: the plain background."] },
+		{ kind = "toggle", key = "ui.shadow", label = L["Window shadow"], disabled = houseOnly, help = L["The soft shadow under every window."] },
 	} },
 	{ page = LOOK, tab = L["Windows"], section = L["Guide window"], controls = {
 		{ kind = "dropdown", key = "ui.style", label = L["Style"], help = L["Transparent drops every background and border; text is outlined and the controls appear when you hover the window."],
@@ -308,7 +377,8 @@ local BUILTIN = {
 			help = L["The guide menu and this window; applies when you let go. Right-click to reset."] },
 	} },
 	{ page = LOOK, tab = L["Arrow"], section = L["Arrow"], controls = {
-		H({ kind = "dropdown", key = "nav.arrowStyle", label = L["Arrow style"], choices = { { value = "3d", label = L["3D"] }, { value = "flat", label = L["Flat"] } } }),
+		H({ kind = "dropdown", key = "nav.arrowStyle", label = L["Arrow style"], choices = { { value = "skin", label = L["The skin's arrow"] }, { value = "3d", label = L["3D"] }, { value = "flat", label = L["Flat"] },
+			{ value = "halo", label = L["Halo"] }, { value = "hearth", label = L["Hearth"] } } }),
 		H({ kind = "slider", key = "nav.arrowScale", label = L["Arrow scale"], min = 0.5, max = 2, step = 0.05, format = percent }),
 		H({ kind = "slider", key = "nav.arrowAlpha", label = L["Arrow opacity"], min = 0.2, max = 1, step = 0.05, format = percent }),
 	} },
@@ -330,6 +400,10 @@ local BUILTIN = {
 		subtitle = L["What SendaFH draws on the world map and the minimap. Quest, rare and travel icons start off."], controls = {
 		{ kind = "toggle", key = "nav.worldPins", label = L["Guide pins on the world map"],
 			help = L["The arrow's target, the stops of its travel route, the step's other goals, the areas their mobs and objects spawn in, and the route lines."] },
+		H({ kind = "toggle", key = "nav.minimapRoute", label = L["Route line on the minimap"],
+			help = L["The way to the goal on the minimap. Off keeps the guide pin there and the line on the world map. Its colour, opacity and size: the gear beside Guide > Arrow & routes > Route lines."],
+			search = "route line, path, dots, minimap, herbs, gathering, mining, clutter",
+			disabled = function() return not ns.Get("nav.minimapPins") end }),
 		{ kind = "toggle", key = "nav.minimapPins", label = L["Guide pin on the minimap"], help = L["The arrow's target, the areas it spawns in, and the route line."] },
 		H({ kind = "toggle", key = "nav.trailDots", label = L["Trail dots along the travel route"],
 			help = L["Moving dots from you to the target on the world map and the minimap, along the travel route, while route lines are off."],
@@ -357,7 +431,7 @@ for _, list in ipairs({
 		{ L["Rares"], { L["When a rare shows up"], L["How rares are noticed"], L["History"] } },
 	}),
 	declare(QOL, "qualityoflife", "qol-toggles", 60, L["Small conveniences: travel, invitations, merchants and trackers."], {
-		{ L["Travel"], { L["Flight masters"], L["Flight timer"], L["Death"] } },
+		{ L["Travel"], { L["Flight masters"], L["Hearthstone"], L["Flight timer"], L["Death"] } },
 		{ L["Social"], { L["Requests"], L["Blocking"] } },
 		{ L["Vendors"], { L["Merchants"] } },
 		{ L["Trackers"], { L["Experience"], L["Instances"], L["Instance limits"] } },
@@ -368,13 +442,29 @@ end
 
 for _, spec in ipairs(BUILTIN) do add(spec, true) end
 
+-- Integrations: a section per supported addon, each registered by its
+-- module with needs = the addon is present (Compat.AddOnPresent), so only
+-- installed addons show. The page stays in the list with none (`empty`:
+-- the line it shows then).
+add({ page = L["Integrations"], key = "integrations", icon = "plug", order = 65,
+	subtitle = L["Settings for other addons SendaFH works with, shown when they are installed."],
+	empty = L["None of the addons SendaFH works with is installed."] }, true)
+add({ page = L["Integrations"], section = "EllesmereUI", controls = {
+	{ kind = "toggle", key = "ui.matchAccent", label = L["Match EllesmereUI accent"],
+		help = L["Follow EllesmereUI's accent, live. Picking your own accent turns this off."],
+		needs = function() return Theme.IsEllesmere() end },
+	{ kind = "toggle", key = "ui.matchFont", label = L["Match EllesmereUI font"],
+		help = L["Follow EllesmereUI's font, live. Choosing another font turns this off."],
+		needs = function() return Theme.IsEllesmere() end },
+} }, true)
+
 ---------------------------------------------------------------------------
 -- Custom pages: Recorder status and About
 ---------------------------------------------------------------------------
 
 local function recorderState()
-	local loaded = C_AddOns and C_AddOns.IsAddOnLoaded and (C_AddOns.IsAddOnLoaded("SendaFH_Recorder") or C_AddOns.IsAddOnLoaded("Polestar_Recorder"))
-	local db = SendaFHRecorderDB or PolestarRecorderDB
+	local loaded = C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded("SendaFH_Recorder")
+	local db = SendaFHRecorderDB
 	if not loaded then return { installed = false } end
 	local out = { installed = true, enabled = false, sessions = 0, events = 0 }
 	if type(db) == "table" then
@@ -393,8 +483,21 @@ end
 O.RecorderState = recorderState
 
 local function recorderCommand(arg)
-	local cmd = SlashCmdList and SlashCmdList.SENDAFHREC
-	if cmd then cmd(arg) end
+	if SendaFHRecorder_Command then SendaFHRecorder_Command(arg) end
+end
+
+-- Two widgets side by side in the body's columns at y, sized by
+-- layout(widget, width) -> height and both as tall as the taller. -> height
+local function placePair(view, pair, y, cw, layout)
+	local h = 0
+	for col, w in ipairs(pair) do
+		w:ClearAllPoints()
+		w:SetPoint("TOPLEFT", view, "TOPLEFT", SH.pad + (col - 1) * (cw + GAP), -y)
+		w:Show()
+		h = max(h, layout(w, cw))
+	end
+	for _, w in ipairs(pair) do w:SetHeight(h) end
+	return h
 end
 
 local function buildRecorder(view)
@@ -441,15 +544,8 @@ local function buildRecorder(view)
 		rows.sessions.Value:SetText(st.sessions)
 		rows.events.Value:SetText(st.events)
 		rows.char.Value:SetText(st.char or "\226\128\147")
-		local order = { rows.status, rows.sessions, rows.events, rows.char }
-		for i, r in ipairs(order) do
-			local col, line = (i - 1) % 2, floor((i - 1) / 2)
-			r:ClearAllPoints()
-			r:SetPoint("TOPLEFT", view, "TOPLEFT", SH.pad + col * (cw + GAP), -(y + line * W.ROW_H))
-			r:SetWidth(cw)
-			r:Show()
-		end
-		y = y + 2 * W.ROW_H
+		y = y + placePair(view, { rows.status, rows.sessions }, y, cw, W.LayoutRow)
+		y = y + placePair(view, { rows.events, rows.char }, y, cw, W.LayoutRow)
 		actions:ClearAllPoints()
 		actions:SetPoint("TOPLEFT", view, "TOPLEFT", SH.pad, -y)
 		actions:SetWidth(win.BodyWidth)
@@ -459,13 +555,7 @@ local function buildRecorder(view)
 		toggle.Title:SetText(st.enabled and L["Stop recording"] or L["Start recording"])
 		toggle.psTitle = toggle.Title:GetText()
 		toggle.Desc:SetText(st.enabled and L["Nothing more is written until you start it again."] or L["Write quests, routes and world data for guide authors. Off until you start it."])
-		for i, t in ipairs({ toggle, status }) do
-			t:ClearAllPoints()
-			t:SetPoint("TOPLEFT", view, "TOPLEFT", SH.pad + (i - 1) * (cw + GAP), -y)
-			t:SetWidth(cw)
-			t:Show()
-		end
-		return y + TILE_H + 24
+		return y + placePair(view, { toggle, status }, y, cw, W.LayoutTile) + 24
 	end
 end
 
@@ -477,20 +567,9 @@ local HERO_H = 96
 local function buildAbout(view)
 	local hero = CreateFrame("Frame", nil, view)
 	hero:SetHeight(HERO_H)
-	local emblem = W.Tex(hero, "ARTWORK", "emblem", "accent")
-	emblem:SetSize(64, 64)
-	emblem:SetPoint("TOPLEFT", hero, "TOPLEFT", -9, -16)
-	local glow = W.Tex(hero, "BACKGROUND", "glow")
-	glow:SetSize(150, 150)
-	glow:SetPoint("CENTER", emblem, "CENTER", 0, 0)
-	W.Painter(glow, function(t) local r, g, b = Theme.Accent(); t:SetVertexColor(r, g, b, 0.12) end)
-	local TEXT_X = 66 -- 20px after the emblem's ink
-	local word = W.Tex(hero, "ARTWORK", "wordmark", "text")
-	word:SetSize(256, 32)
-	word:SetPoint("TOPLEFT", hero, "TOPLEFT", TEXT_X - 3, -10)
-	local tag = W.Text(hero, "note", "textDim")
-	tag:SetText(L["A community project"] .. "  \194\183  " .. L["Leveling guides for World of Warcraft: Forever."])
-	tag:SetPoint("TOPLEFT", hero, "TOPLEFT", TEXT_X, -45)
+ local cover=hero:CreateTexture(nil,"ARTWORK")
+ cover:SetTexture("Interface\\AddOns\\SendaFH\\Media\\UI\\sendafh-portada")
+ cover:SetPoint("TOPLEFT",hero,"TOPLEFT",0,0)
 	local ver = W.Text(hero, "small", "textMuted")
 	local function versionLine()
 		local v = L["Version"] .. " " .. tostring(ns.version or "dev")
@@ -500,7 +579,7 @@ local function buildAbout(view)
 		return string.format("%s  \194\183  %d KB", v, floor(kb + 0.5))
 	end
 	ver:SetText(versionLine())
-	ver:SetPoint("TOPLEFT", hero, "TOPLEFT", TEXT_X, -68)
+	ver:SetPoint("TOPLEFT",cover,"BOTTOMLEFT",0,-12)
 	local stage = W.Chip(hero)
 	stage:SetPoint("LEFT", ver, "RIGHT", 8, 0)
 	view.Stage = stage
@@ -572,7 +651,10 @@ local function buildAbout(view)
 		hero:ClearAllPoints()
 		hero:SetPoint("TOPLEFT", view, "TOPLEFT", SH.pad, -y)
 		hero:SetWidth(width)
-		y = y + HERO_H
+  local coverHeight=width*440/1440
+  cover:SetSize(width,coverHeight)
+  hero:SetHeight(coverHeight+42)
+		y = y + coverHeight+42
 		local ai = ns.AITranslation()
 		aiNote:SetShown(ai)
 		aiLink:SetShown(ai)
@@ -617,16 +699,11 @@ local function buildAbout(view)
 		maintH:SetPoint("TOPLEFT", view, "TOPLEFT", SH.pad, -y)
 		maintH:SetWidth(width)
 		y = y + 44 + 4
-		for i, t in ipairs({ resetAll, resetPos }) do
-			t:ClearAllPoints()
-			t:SetPoint("TOPLEFT", view, "TOPLEFT", SH.pad + (i - 1) * (cw + GAP), -y)
-			t:SetWidth(cw)
-		end
-		return y + TILE_H + 24
+		return y + placePair(view, { resetAll, resetPos }, y, cw, W.LayoutTile) + 24
 	end
 end
 
-add({ page = L["Guide packs"], key = "guidepacks", icon = "layers", order = 70, subtitle = L["Guides made by other players: switch them on or off, and choose where suggestions come from."],
+add({ page = L["Community guides"], key = "guidepacks", icon = "layers", order = 70, subtitle = L["Guides made by other players: switch them on or off, and choose where suggestions come from."],
 	custom = UI.Packs.Build, dot = UI.Packs.HasProblems }, true)
 add({ page = REC, key = "recorder", icon = "record", order = 90, subtitle = L["The data recorder for guide authors."], custom = buildRecorder }, true)
 add({ page = ABOUT, key = "about", icon = "info", order = 100, subtitle = L["Why SendaFH exists, its commands and its credits."], custom = buildAbout }, true)
@@ -646,9 +723,15 @@ local ALIASES = {
 -- Controls and the grid
 ---------------------------------------------------------------------------
 
+local function labelOf(c)
+    return type(c.label) == "function" and c.label() or c.label
+end
+
 local function available(c)
 	if c.needs and not c.needs() then return false end
 	if c.kind == "button" then return true end
+	if c.kind == "binding" then return ns.Gamepad ~= nil and ns.Gamepad.BindingRow ~= nil end
+    if (c.kind == "toggle" or c.kind == "dropdown" or c.kind == "slider") and not c.key and type(c.get) == "function" and type(c.set) == "function" then return true end
 	return ns.GetDefault and ns.GetDefault(c.key) ~= nil
 end
 
@@ -663,16 +746,16 @@ end
 local function makeControl(parent, c)
 	local w
 	if c.kind == "toggle" then
-		w = W.Toggle(parent, c.label, c.key, c.help)
+		w = W.Toggle(parent, labelOf(c), c.key, c.help, nil, (c.gear or c.get or c.set) and {gear=c.gear,get=c.get,set=c.set} or nil)
 	elseif c.kind == "slider" then
-		w = W.Slider(parent, c.label, c.key, c.min or 0, c.max or 1, c.step or 0.1, c.format, c.help, nil, c.release and { release = true } or nil)
+		w = W.Slider(parent, labelOf(c), c.key, c.min or 0, c.max or 1, c.step or 0.1, c.format, c.help, nil, (c.release or c.get or c.set) and { release = c.release, get = c.get, set = c.set } or nil)
 	elseif c.kind == "dropdown" then
 		local choices = type(c.choices) == "function" and function() return choicesOf(c) end or choicesOf(c)
-		w = W.Dropdown(parent, c.label, c.key, choices, c.help, nil, (c.get or c.set) and { get = c.get, set = c.set } or nil)
+		w = W.Dropdown(parent, labelOf(c), c.key, choices, c.help, nil, (c.get or c.set or c.literalText) and { get = c.get, set = c.set, literalText = c.literalText } or nil)
 	elseif c.kind == "color" then
-		w = W.Swatch(parent, c.label, c.key, c.help, { shown = c.shown, source = c.source, linked = c.linked })
+		w = W.Swatch(parent, labelOf(c), c.key, c.help, { shown = c.shown, source = c.source, linked = c.linked })
 	elseif c.kind == "button" then
-		w = W.ActionTile(parent, c.icon or "bolt", c.label, c.help, c.onClick, { confirm = c.confirm, danger = c.danger })
+		w = W.ActionTile(parent, c.icon or "bolt", labelOf(c), c.help, c.onClick, { confirm = c.confirm, danger = c.danger })
 		w.psTile = true
 		if c.disabled then
 			w.Refresh = function(self)
@@ -684,39 +767,37 @@ local function makeControl(parent, c)
 			W.SetDisabledWhen(w, c.disabled)
 		end
 		return w
+	elseif c.kind == "binding" then
+		w = ns.Gamepad.BindingRow(parent, c)
+		w.psControl = c
+		return w
 	end
 	if c.disabled then W.SetDisabledWhen(w, c.disabled) end
 	w.psControl = c
 	return w
 end
+-- A control from its spec, as the pages make them (UI/LineStyle.lua).
+O.Control = makeControl
 
 -- Lay controls out in a two-column grid from y; settings rows are 40px,
--- button tiles 60px. `cache` maps control spec -> widget. -> new y
+-- button tiles 60px, and a line grows to the tallest of its two (a label
+-- or description that wraps). `cache` maps control spec -> widget. -> new y
 function O.Grid(view, controls, y, cache)
 	local cw = (win.BodyWidth - GAP) / 2
 	local i, n = 1, #controls
 	while i <= n do
 		local tiles = controls[i].kind == "button"
-		local col, line = 0, 0
 		while i <= n and (controls[i].kind == "button") == tiles do
-			local c = controls[i]
-			local w = cache[c]
-			if not w then
-				w = makeControl(view, c)
-				cache[c] = w
+			local pair = {}
+			while #pair < 2 and i <= n and (controls[i].kind == "button") == tiles do
+				local c = controls[i]
+				if not cache[c] then cache[c] = makeControl(view, c) end
+				pair[#pair + 1] = cache[c]
+				i = i + 1
 			end
-			w:ClearAllPoints()
-			w:SetPoint("TOPLEFT", view, "TOPLEFT", SH.pad + col * (cw + GAP), -(y + line * (tiles and (TILE_H + TILE_GAP) or W.ROW_H)))
-			w:SetWidth(cw)
-			w:Show()
-			col = col + 1
-			if col == 2 then
-				col, line = 0, line + 1
-			end
-			i = i + 1
+			y = y + placePair(view, pair, y, cw, tiles and W.LayoutTile or W.LayoutRow) + (tiles and TILE_GAP or 0)
 		end
-		local lines = line + (col > 0 and 1 or 0)
-		y = y + (tiles and (lines * (TILE_H + TILE_GAP) + 4) or (lines * W.ROW_H + 8))
+		y = y + (tiles and 4 or 8)
 	end
 	return y
 end
@@ -770,7 +851,7 @@ local function buildView(p, t)
 					view.Empty = W.Text(view, "note", "textMuted")
 					view.Empty:SetWordWrap(true)
 				end
-				view.Empty:SetText(L["Nothing to set here yet: the module behind this page is not loaded."])
+				view.Empty:SetText(p.empty or L["Nothing to set here yet: the module behind this page is not loaded."])
 				view.Empty:SetWidth(win.BodyWidth)
 				view.Empty:ClearAllPoints()
 				view.Empty:SetPoint("TOPLEFT", view, "TOPLEFT", SH.pad, -24)
@@ -793,7 +874,7 @@ end
 local searchView
 
 local function matches(c, words)
-	local hay = ((c.label or "") .. " " .. (c.help or "") .. " " .. (c.page and c.page.name or "") .. " " .. (c.tab or "") .. " " .. (c.section or "")):lower()
+	local hay = ((labelOf(c) or "") .. " " .. (c.help or "") .. " " .. (c.page and c.page.name or "") .. " " .. (c.tab or "") .. " " .. (c.section or "")):lower()
 	for _, w in ipairs(words) do
 		if not hay:find(w, 1, true) then return false end
 	end
@@ -890,7 +971,7 @@ local function shownTabs(p)
 end
 
 local function pageShown(p)
-	if p.custom then return true end
+	if p.custom or p.empty then return true end
 	for _, t in ipairs(p.tabs) do
 		if tabHasControls(t) then return true end
 	end
@@ -1011,6 +1092,23 @@ function O.SetQuery(text)
 	renderFooter(nil)
 end
 
+-- The next (delta 1) or previous tab, running on into the next page's
+-- first tab or the previous page's last (LB / RB on a gamepad).
+function O.StepTab(delta)
+	if not win then return end
+	local list, at = {}, nil
+	for _, p in ipairs(pageList) do
+		if pageShown(p) then
+			for _, t in ipairs(shownTabs(p)) do
+				list[#list + 1] = { p.key, t.name }
+				if p == current and t == currentTab then at = #list end
+			end
+		end
+	end
+	local to = list[(at or 0) + delta]
+	if to then O.Select(to[1], to[2]) end
+end
+
 -- The settings are the hub's Options section in their own shell: the same
 -- rail, Options marked, so any section is one click back.
 local function build()
@@ -1023,13 +1121,22 @@ local function build()
 	})
 	O.frame = win
 	UI.Report.SidebarLink(win)
+	-- A gamepad moves through the page (UI/Gamepad.lua); LB / RB step the tabs.
+	if ns.Gamepad and ns.Gamepad.Register then
+		ns.Gamepad.Register(win, {
+			initial = function(rows)
+				for i, w in ipairs(rows) do if ns.Gamepad.Within(w, win.Body) then return i end end
+			end,
+			prevTab = function() O.StepTab(-1) end,
+			nextTab = function() O.StepTab(1) end,
+		})
+	end
 end
 
 local function renderRail()
 	local P = UI.Picker
-	W.ShellRail(win, P and P.RailItems and P.RailItems() or {}, {
-		{ key = "Options", label = L["Options"], icon = "sliders", tip = L["Options"] },
-	}, "Options", function(key)
+	local foot = P and P.FootItems and P.FootItems() or { { key = "Options", label = L["Options"], icon = "sliders", tip = L["Options"] } }
+	W.ShellRail(win, P and P.RailItems and P.RailItems() or {}, foot, "Options", function(key)
 		if P and P.ShowSection then P.ShowSection(key) end
 		UI.ShowPicker()
 	end)
@@ -1047,6 +1154,26 @@ function UI.ShowOptions(section)
 	O.Select(section or (current and current.key) or pageList[1].key)
 end
 
+-- A new font measures every label, value and description anew: the rail,
+-- the sidebar and the page on screen are laid out again where they are
+-- (other tabs lay out when selected).
+W.OnFontChanged(function()
+	if not (win and win:IsShown()) then return end
+	renderRail()
+	if query ~= "" then
+		W.ShellNav(win, navItems(), nil, function(k) O.Select(k) end)
+		renderSearch()
+		return
+	end
+	O.RefreshNav()
+	local view = O.view
+	if view and view:IsShown() and view.Refresh then
+		local h = view.Refresh()
+		view:SetHeight(h)
+		W.ShellBody(win, h)
+	end
+end)
+
 -- The widgets on a page tab (tests and preview): key -> widget.
 function O.Controls(key, tabName)
 	local p = pageByKey(key)
@@ -1055,7 +1182,7 @@ function O.Controls(key, tabName)
 	for name, view in pairs(p.views) do
 		if not tabName or name == tabName then
 			for c, w in pairs(view.cache) do
-				if c.key then out[c.key] = w else out[c.label] = w end
+				if c.key then out[c.key] = w else out[labelOf(c)] = w end
 			end
 		end
 	end
@@ -1105,10 +1232,14 @@ local function registerSettingsCategory()
 	sub:SetPoint("TOPLEFT", canvas, "TOPLEFT", 16, -80)
 	local open = W.Button(canvas, L["Open SendaFH settings"], function()
 		-- Closing the game's Settings panel is protected in combat: from addon
-		-- code it would fail and blame SendaFH. Leave it open then.
+		-- code it would fail and blame SendaFH. Leave it open then, and with
+		-- the gamepad interface, whose focus a panel closed from addon code
+		-- leaves blocked (ns.GamepadUI): B closes it.
 		local panel = SettingsPanel
 		if panel and panel.IsShown and panel:IsShown() and HideUIPanel then
-			if InCombatLockdown and InCombatLockdown() then
+			if ns.GamepadUI() then
+				ns.Print(L["Close the game menu to see SendaFH's settings."])
+			elseif InCombatLockdown and InCombatLockdown() then
 				ns.Print(L["Close the game menu to see SendaFH's settings (it cannot be closed for you in combat)."])
 			else
 				HideUIPanel(panel)

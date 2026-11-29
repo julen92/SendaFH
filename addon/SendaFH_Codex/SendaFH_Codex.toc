@@ -1,8 +1,26 @@
+## Title-deDE: SendaFH Codex
+## Notes-deDE: Teil von SendaFH: Gegenstände, Reittiere, Haustiere, NPCs, Quests und wo man sie bekommt, Dungeons und Rares, für Nachschlagen, Dungeons und Rares. Wird bei Bedarf geladen.
+## Title-esES: SendaFH Codex
+## Notes-esES: Parte de SendaFH: objetos, monturas, mascotas, PNJ, misiones y dónde conseguirlos, mazmorras y raros, para Buscador, Mazmorras y Raros. Se carga bajo demanda.
+## Title-esMX: SendaFH Codex
+## Notes-esMX: Parte de SendaFH: objetos, monturas, mascotas, PNJ, misiones y dónde conseguirlos, calabozos y raros, para Buscador, Calabozos y Raros. Se carga bajo demanda.
+## Title-frFR: SendaFH Codex
+## Notes-frFR: Fait partie de SendaFH : objets, montures, mascottes, PNJ, quêtes et où les obtenir, donjons et rares, pour Recherche, Donjons et Rares. Chargé à la demande.
+## Title-koKR: SendaFH Codex
+## Notes-koKR: SendaFH의 일부: 아이템, 탈것, 애완동물, NPC, 퀘스트와 얻는 곳, 던전과 희귀 몬스터. 찾아보기, 던전, 희귀에서 씁니다. 필요할 때 불러옵니다.
+## Title-ptBR: SendaFH Codex
+## Notes-ptBR: Parte do SendaFH: itens, montarias, mascotes, PNJs, missões e onde obtê-los, masmorras e raros, para Consulta, Masmorras e Raros. Carregado sob demanda.
+## Title-ruRU: SendaFH Codex
+## Notes-ruRU: Часть SendaFH: предметы, транспорт, питомцы, NPC, задания и где их получить, подземелья и редкие существа для разделов «Поиск», «Подземелья» и «Редкие». Загружается по требованию.
+## Title-zhCN: SendaFH Codex
+## Notes-zhCN: SendaFH 的组成部分：物品、坐骑、宠物、NPC、任务及其获取途径、地下城和稀有怪物，供查询、地下城和稀有页面使用。按需加载。
+## Title-zhTW: SendaFH Codex
+## Notes-zhTW: SendaFH 的一部分：物品、坐騎、寵物、NPC、任務及其取得方式、地城與稀有怪物，供查詢、地城與稀有頁面使用。按需載入。
 ## Interface: 16001
 ## Title: SendaFH | Códice
-## Notes: Buscador, mazmorras, raros y fuentes de objetos. Datos de la nueva versión de Polestar.
-## Author: Polestar
-## Version: 0.5.0-beta.1
+## Notes: Buscador, mazmorras, raros y fuentes de objetos de SendaFH.
+## Author: Forever Hispano
+## Version: 0.6.6
 ## Category: Quests
 ## LoadOnDemand: 1
 ## Dependencies: SendaFH
@@ -33,3 +51,9 @@ Factions1.lua
 Spells1.lua
 Index.lua
 Dungeons1.lua
+ReviewedIndex.lua
+ReviewedMeta.lua
+RouteQuest1.lua
+RouteNpc1.lua
+RouteObject1.lua
+RouteItem1.lua

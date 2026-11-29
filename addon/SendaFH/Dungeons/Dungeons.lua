@@ -13,26 +13,32 @@
 --   Dungeons.Load() -> ok, reason   -- "off" (dungeons.enabled false), Data.Pack's reasons
 --                                     ("missing", "disabled", "combat", ...), "nodata" (pack built without Dungeons)
 --   Dungeons.IsEnabled() ; Dungeons.Meta()
---   Dungeons.List() -> { { key, name, kind, forever, minLevel, maxLevel, players, zone, zoneName,
+--   Dungeons.List() -> { { key, name, kind, forever, minLevel, maxLevel, players, map, zone, zoneName,
 --       entrance = { map, x, y, f } | nil, quests = { A = n, H = n }, bosses = n,
 --       attune = { A = n, H = n } } }   -- level order, no page decoded
---   Dungeons.Get(key) -> { key, name, kind, forever, minLevel, maxLevel, players, zone, zoneName, entrance } | nil
+--       (name and zoneName in the client's language when it has them; map: the instance's Map id)
+--   Dungeons.Get(key) -> { key, name, kind, forever, minLevel, maxLevel, players, map, zone, zoneName, entrance } | nil
 --   Dungeons.Entrance(key) -> map, x, y, f | nil
 --   Dungeons.Quests(key, faction) -> { quest, ... }   -- faction "A" | "H" | nil (all); level order
 --   Dungeons.Quest(key, id) -> quest | nil           -- page and chain quests
---       quest = { id, title, level, minLevel, faction, classes, inside, shareable, objective,
+--       quest = { id, title, level, minLevel, faction, classes, inside, shareable,
+--         objectives = { { k = "kill"|"item"|"object"|"event", id, n (count over one), name (English) } },
 --         start, finish (= { kind, id, name, map, x, y, f, inside }), startItem = { id, name },
---         chain = { ids }, rewards = { items = { { id, name, quality, choice } }, xp, money, rep = { { faction, name, value } } },
+--         chain = { ids }, closedBy = { ids } | nil (taken or done, these close it for good:
+--         the quest a breadcrumb leads to, its exclusive group),
+--         rewards = { items = { { id, name, quality, choice } }, xp, money, rep = { { faction, name, value } } },
 --         bosses = { names } }
---   Dungeons.Bosses(key) -> { { order, name, npc, level, object, role, quests = { { id, how, item, itemName } } } }
+--   Dungeons.ObjectiveText(quest) -> text | nil   -- its objectives in the client's language, one a line
+--   Dungeons.Bosses(key) -> { { order, name, npc, level, object, role, encounter, quests = { { id, how, item, itemName } } } }
 --       object: a chest boss's object id (npc nil); role: "rare" | "event" | "optional" for the
---       bosses after the encounters, nil for an encounter (and on pages built before roles)
+--       bosses after the encounters, nil for an encounter (and on pages built before roles);
+--       encounter: its DungeonEncounter id (its name in every language: Names.Encounter)
 --       how: "kill" (an objective), "item" (drops an objective item), "starts" (drops the item
 --       that starts it), "involved" (DungeonJournal names it for the quest)
 --   Dungeons.Open(key|nil)   -- fires SHOW_DUNGEON(key); the hub section listens
 --   Dungeons.GuideTo(key) -> ok ; Dungeons.GuideToPoint(point, label[, stop]) -> ok   (Nav)
 --   Dungeons.ShowOnMap(key) -> ok   -- the world map on the entrance's zone
---   Dungeons.Find(text) -> key | nil
+--   Dungeons.Find(text) -> key | nil   -- by name (the client's language or English) or key
 --   Dungeons.Register(group, a, b)  -- pack files only
 --   Dungeons.Attunements(key, faction) -> { attunement, ... }   -- faction "A" | "H" | nil (all)
 --       attunement = { id, name, kind = "attunement"|"key"|"item", need = "each"|"one", faction,
@@ -47,7 +53,8 @@
 --   PlanStops, OrderStops): Dungeons/Pickup.lua. Handing them in after the
 --   run (HandinPlan, HandinFollowUps, HandinGuide, HandIn, HandinText):
 --   Dungeons/Handin.lua. Attunements and keys (AttunementState, AttuneGuide,
---   Attune): Dungeons/Attune.lua.
+--   Attune): Dungeons/Attune.lua. What the quests are worth in levels
+--   (QuestXP): Dungeons/XP.lua.
 -- Settings: dungeons.enabled. Command: /sendafh dungeons [name].
 
 local ADDON, ns = ...
@@ -57,7 +64,7 @@ local Dungeons = {}
 ns.Dungeons = Dungeons
 
 local type, pairs, ipairs, pcall, tostring = type, pairs, ipairs, pcall, tostring
-local find, lower = string.find, string.lower
+local find, lower, format, gsub = string.find, string.lower, string.format, string.gsub
 local sort = table.sort
 
 ns.RegisterDefaults("dungeons", { enabled = true })
@@ -102,6 +109,69 @@ local function ready()
 	return (Dungeons.Load())
 end
 
+-- A page's quest, NPC, object and item names in the client's language
+-- (SendaFH.Names), in place: quest titles, start and finish points, items
+-- (rewards, starting items, keys), boss names and the quests' boss lists.
+-- English stays where the language has no name.
+local ITEM_KEYS = { item = true, startItem = true, items = true }
+local NAMED = { npc = true, object = true, item = true }
+
+local function localise(N, t, key)
+	local itemWas = type(t.item) == "table" and t.item.name
+	for k, v in pairs(t) do
+		if type(v) == "table" then localise(N, v, type(k) == "number" and key or k) end
+	end
+	local id = t.id
+	if type(id) == "number" then
+		if t.title then
+			t.title = N.Quest(id) or t.title
+		elseif t.name then
+			local kind = NAMED[t.kind] and t.kind or (ITEM_KEYS[key] and "item")
+			if kind then t.name = N.Get(kind, id) or t.name end
+		end
+	elseif itemWas and t.name == itemWas then
+		t.name = t.item.name -- a key named after its item
+	end
+	if type(t.item) == "number" and t.itemName then t.itemName = N.Item(t.item) or t.itemName end
+end
+
+local function localisePage(p)
+	local N = ns.Names
+	if not (N and N.Localised()) then return end
+	local bossName = {}
+	for _, b in ipairs(p.bosses) do
+		local was = b.name
+		b.name = N.Encounter(b.encounter) or N.Npc(b.npc) or N.Object(b.object) or was
+		if was then bossName[was] = b.name end
+		for _, q in ipairs(b.quests or {}) do
+			if type(q.item) == "number" and q.itemName then q.itemName = N.Item(q.item) or q.itemName end
+		end
+	end
+	-- An attunement named after its goal quest takes that quest's title; one
+	-- named otherwise (The Dread Citadel, its quests "The Dread Citadel -
+	-- Naxxramas") takes its first goal quest's name in the client's language.
+	local goalStep = {}
+	for _, a in ipairs(p.attunement) do
+		local g = type(a.goal) == "table" and a.goal[1]
+		for _, s in ipairs(a.steps or {}) do
+			if g and s.kind == "quest" and s.id == g and s.title == a.name then goalStep[a] = s end
+		end
+	end
+	for _, group in ipairs({ p.quests, p.chain, p.attunement }) do
+		localise(N, group)
+		for _, q in pairs(group) do
+			if type(q) == "table" and type(q.bosses) == "table" then
+				for i, name in ipairs(q.bosses) do q.bosses[i] = bossName[name] or name end
+			end
+		end
+	end
+	for _, a in ipairs(p.attunement) do
+		local g = a.kind == "attunement" and type(a.goal) == "table" and a.goal[1]
+		if goalStep[a] then a.name = goalStep[a].title
+		elseif type(g) == "number" then a.name = N.Quest(g) or a.name end
+	end
+end
+
 -- key -> page | nil, compiled from its source in an empty environment.
 local function page(key)
 	if key == nil or not ready() then return nil end
@@ -117,19 +187,41 @@ local function page(key)
 	p.chain = p.chain or {}
 	p.bosses = p.bosses or {}
 	p.attunement = p.attunement or {}
+	localisePage(p)
 	openKey, openPage = key, p
 	return p
 end
+
+-- The open page holds translated names: decode it again after the names
+-- pack arrives late, or when a name it carries is learned anew.
+ns.On("NAMES_LOADED", function() openKey, openPage = nil, nil end)
+ns.On("NAME_LEARNED", function(_, id)
+	local src = openKey and sources[openKey]
+	if type(src) ~= "string" then return end
+	for _, field in ipairs({ "id=", "npc=", "object=" }) do
+		if find(src, field .. id .. ",", 1, true) or find(src, field .. id .. "}", 1, true) then
+			openKey, openPage = nil, nil
+			return
+		end
+	end
+end)
 
 ---------------------------------------------------------------------------
 -- Reading
 ---------------------------------------------------------------------------
 
+-- The instance's name and its zone's in the client's language (Names: the
+-- names pack's Map.csv name, the client's map name), else the data's English.
 local function summary(key, s)
+	local N = ns.Names
+	local localised = N and N.Localised and N.Localised()
+	local zoneName = s.zoneName
+	if localised and s.zone then zoneName = ns.Compat.MapName(s.zone) or zoneName end
 	return {
-		key = key, name = s.name or key, kind = s.kind or "dungeon", forever = s.forever and true or false,
-		minLevel = s.minLevel, maxLevel = s.maxLevel, players = s.players, zone = s.zone, zoneName = s.zoneName,
+		key = key, name = (localised and s.map and N.Instance(s.map)) or s.name or key, kind = s.kind or "dungeon", forever = s.forever and true or false,
+		minLevel = s.minLevel, maxLevel = s.maxLevel, players = s.players, map = s.map, zone = s.zone, zoneName = zoneName,
 		entrance = s.entrance,
+		pickupWarnings = s.pickupWarnings,
 		quests = { A = s.quests and s.quests.A or 0, H = s.quests and s.quests.H or 0 }, bosses = s.bosses or 0,
 		attune = { A = s.attune and s.attune.A or 0, H = s.attune and s.attune.H or 0 },
 	}
@@ -183,6 +275,63 @@ function Dungeons.Bosses(key)
 	return p and p.bosses or {}
 end
 
+-- A quest's objective line in the client's language, one objective a line,
+-- composed from the page's objective facts (quest.objectives = { { k, id, n,
+-- name } }): "Kill 15 <npc>", "Collect 8 <item>", "Use <object>" with the
+-- names from SendaFH.Names, else the data's English. Objectives without an
+-- id (escorts, events) read the quest's objective summary from the names
+-- pack ("objective") once, else each its English text. A page built before
+-- the objective facts (an older Codex pack) keeps its English line
+-- (quest.objective). nil: none.
+local OBJECTIVE = {
+	kill = { L["Kill %s"], L["Kill %d %s"], "npc" },
+	item = { L["Collect %s"], L["Collect %d %s"], "item" },
+	object = { L["Use %s"], nil, "object" },
+}
+
+-- The quest text tokens a summary keeps: $B a line break (a space here),
+-- $N name, $C class, $R race, $G male:female;
+local function fill(s)
+	local name = UnitName and UnitName("player") or ""
+	local class = UnitClass and UnitClass("player") or ""
+	local race = UnitRace and UnitRace("player") or ""
+	local female = UnitSex and UnitSex("player") == 3
+	s = gsub(gsub(s, "%s*%$[Bb]%s*", " "), "  +", " ")
+	s = gsub(s, "%$[Gg]%s*([^:;]*):([^;]*);", function(m, f) return female and f or m end)
+	s = gsub(s, "%$([NnCcRr])", function(t)
+		t = lower(t)
+		return t == "n" and name or t == "c" and class or race
+	end)
+	return s
+end
+
+function Dungeons.ObjectiveText(q)
+	local list = type(q) == "table" and q.objectives
+	if type(q) == "table" and q.walkthrough then return q.walkthrough end
+	if type(list) ~= "table" or #list == 0 then
+		return type(q) == "table" and type(q.objective) == "string" and q.objective ~= "" and q.objective or nil
+	end
+	local N = ns.Names
+	local lines, summaryDone = {}, false
+	for _, o in ipairs(list) do
+		local f = OBJECTIVE[o.k]
+		if f then
+			local name = (N and N.Get(f[3], o.id)) or o.name or ""
+			lines[#lines + 1] = (o.n and f[2]) and format(f[2], o.n, name) or format(f[1], name)
+		elseif not summaryDone then
+			local text = N and N.Get("objective", q.id)
+			if text then
+				summaryDone = true
+				lines[#lines + 1] = fill(text)
+			elseif o.name then
+				lines[#lines + 1] = o.name
+			end
+		end
+	end
+	if #lines == 0 then return nil end
+	return table.concat(lines, "\n")
+end
+
 function Dungeons.Attunements(key, faction)
 	local p = page(key)
 	if not p then return {} end
@@ -190,16 +339,51 @@ function Dungeons.Attunements(key, faction)
 	for _, a in ipairs(p.attunement) do
 		if not faction or not a.faction or a.faction == faction then out[#out + 1] = a end
 	end
+	-- Forever quest 92458 supplies item 277507 on acceptance (the reference
+	-- quest's sourceItem), before its inside-the-dungeon Arcane Mote task.
+	-- The older Codex goal table only lists the Horde key. Keep this as a
+	-- pickup requirement, never require finishing the dungeon to enter it.
+	if key == "city-of-dalaran" and (not faction or faction == "A") then
+		local C, N = ns.Codex, ns.Names
+		local q = C and C.Quest and C.Quest(92458)
+		local npc = C and C.Npc and C.Npc(269127)
+		local spot = npc and npc.spawns and npc.spawns[1]
+		if q and spot then
+			local where = { kind = "npc", id = 269127, name = N.Npc(269127) or npc.name, map = spot.map, x = spot.x, y = spot.y, f = spot.f }
+			out[#out + 1] = { id = "sewer-key-a", name = N.Item(277507) or "Dalaran Sewer Key", kind = "key", need = "one", faction = "A",
+				item = { id = 277507, name = N.Item(277507) or "Dalaran Sewer Key" }, goal = { 92458 }, level = q.minLevel,
+				note = "Accept Heart of Disruption from the Image of Archmage Modera to receive the sewer key. The Arcane Mote objective is inside the dungeon; it is not needed to get the key.",
+				steps = { { kind = "quest", id = 92458, title = N.Quest(92458) or q.title, minLevel = q.minLevel, faction = "A", after = {}, afterAny = {},
+					start = where, finish = where, goal = true, acquireItem = 277507 } } }
+		end
+	end
 	return out
 end
 
+-- Entrance/door requirements only; ordinary dungeon quests and raid tools
+-- such as rune-dousing items remain in their existing journal pages.
+function Dungeons.Accesses(key, faction)
+	local out = {}
+	for _, a in ipairs(Dungeons.Attunements(key, faction)) do
+		if a.kind == "key" or a.kind == "attunement" then out[#out + 1] = a end
+	end
+	return out
+end
+
+-- By name in the client's language or in English, or by key.
 function Dungeons.Find(text)
 	if type(text) ~= "string" or text == "" then return nil end
-	local want, hit = lower(text), nil
+	local fold = ns.Search and ns.Search.Fold or lower
+	local want, hit = fold(text), nil
+	if want:gsub("%s", "") == "" then return nil end
 	for _, d in ipairs(Dungeons.List()) do
-		local n = lower(d.name)
-		if n == want or d.key == want then return d.key end
-		if not hit and find(n, want, 1, true) then hit = d.key end
+		local translated = ns.SendaTranslateText and ns.SendaTranslateText(d.name) or d.name
+		if fold(d.name) == want or fold(translated) == want or fold(d.key) == want then return d.key end
+		local matches = ns.SendaTextMatches and ns.SendaTextMatches(d.name,text)
+		if not hit and (matches or find(lower(d.name), lower(text), 1, true)) then hit = d.key end
+		local en = lower(summaries[d.key].name or d.key)
+		if en == want then return d.key end
+		if not hit and find(en, want, 1, true) then hit = d.key end
 	end
 	return hit
 end
@@ -221,7 +405,7 @@ end
 function Dungeons.GuideToPoint(point, label, stop)
 	local Nav = ns.Nav
 	if not (type(point) == "table" and point.map and point.x and point.y and Nav and Nav.SetTarget) then return false end
-	return Nav.SetTarget(point.map, point.x, point.y, label or point.name, point.f, stop) and true or false
+	return Nav.SetTarget(point.map, point.x, point.y, label or point.name, point.f, stop, point.z) and true or false
 end
 
 function Dungeons.GuideTo(key)
@@ -251,4 +435,51 @@ if ns.RegisterOptions then
 		},
 	})
 	if not ok and geterrorhandler then geterrorhandler()(err) end
+	-- The dungeons a leveling guide's `when dungeon` steps can be for, one
+	-- toggle each, all off: the solo route is the default. The Classic
+	-- dungeons of the Codex's instances (data/codex/entrances.json), by
+	-- level, as Map id and English name; the name shows in the client's
+	-- language when it has one (Names.Instance). The choice is per character
+	-- (Engine.ChooseDungeon).
+	local ROUTE = {
+		{ 389, "Ragefire Chasm" }, { 43, "Wailing Caverns" }, { 36, "The Deadmines" }, { 33, "Shadowfang Keep" },
+		{ 48, "Blackfathom Deeps" }, { 34, "The Stockade" }, { 90, "Gnomeregan" }, { 47, "Razorfen Kraul" },
+		{ 189, "Scarlet Monastery" }, { 129, "Razorfen Downs" }, { 70, "Uldaman" }, { 209, "Zul'Farrak" },
+		{ 349, "Maraudon" }, { 109, "Sunken Temple" }, { 230, "Blackrock Depths" }, { 229, "Blackrock Spire" },
+		{ 429, "Dire Maul" }, { 289, "Scholomance" }, { 329, "Stratholme" },
+	}
+	Dungeons.ROUTE = ROUTE
+	local controls = {}
+	for _, d in ipairs(ROUTE) do
+		local map, name = d[1], d[2]
+		controls[#controls + 1] = { kind = "toggle",
+			label = function() return ns.Names and ns.Names.Instance and ns.Names.Instance(map) or name end,
+			help = L["Leveling guides take you through this dungeon where they have steps for it. Off: they keep to the solo route."],
+			get = function() local E = ns.Engine; return E and E.DungeonChosen and E.DungeonChosen(map) or false end,
+			set = function(on) local E = ns.Engine; if E and E.ChooseDungeon then E.ChooseDungeon(map, on) end end }
+	end
+	ok, err = ns.RegisterOptions({ page = L["Discovery"], tab = L["Dungeons"], section = L["Dungeons in leveling guides"], controls = controls })
+	if not ok and geterrorhandler then geterrorhandler()(err) end
+
+	-- The group quests of this character's guides (`when group`), one toggle
+	-- each: on, do it with a group; off, skip it (or not answered yet: the
+	-- guide asks when it gets there). Per character (Engine.AnswerGroup). Read
+	-- at login, once the guides are registered; none: no tab.
+	ns.OnLogin(function()
+		local E = ns.Engine
+		local list = E and E.GroupQuests and E.GroupQuests() or {}
+		if #list == 0 then return end
+		local quests = {}
+		for _, gq in ipairs(list) do
+			local q = gq.quest
+			quests[#quests + 1] = { kind = "dropdown",
+				label = function() return ns.Names and ns.Names.Quest and ns.Names.Quest(q) or gq.title or ("#" .. q) end,
+				help = L["Off: the guide skips this group quest and keeps to the solo route. Until you choose, it asks when it gets there."],
+				choices = {{value="ask",label=L["Ask me each time"]},{value="do",label=L["Do with a group"]},{value="skip",label=L["Continue solo"]}},
+                get = function() return E.GroupAnswer(q) or "ask" end,
+				set = function(value) if value == "ask" then E.AnswerGroup(q,nil) else E.AnswerGroup(q,value) end end }
+		end
+		local done, why = ns.RegisterOptions({ page = L["Discovery"], tab = L["Group quests"], section = L["Group quests in leveling guides"], controls = quests })
+		if not done and geterrorhandler then geterrorhandler()(why) end
+	end)
 end

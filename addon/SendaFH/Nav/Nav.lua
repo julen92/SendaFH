@@ -25,6 +25,7 @@ ns.Nav = Nav
 
 Nav.MEDIA = "Interface\\AddOns\\" .. ADDON .. "\\Media\\Nav\\"
 Nav.DEFAULT_RADIUS = 8 -- yards, matches the guide format's goto default
+Nav.FLOOR_GAP = 8 -- yards separating a known destination from the player's floor
 
 ns.RegisterDefaults("nav", {
 	arrow = true,
@@ -33,7 +34,9 @@ ns.RegisterDefaults("nav", {
 	arrowEta = true,
 	worldPins = true,
 	minimapPins = true,
+	minimapRoute = true,
 	trailDots = true,
+	openmapDots = true, -- the trail on OpenMap's stitched map (Nav/Pins.lua; OpenMap's menu switch)
 	tomtom = true,
 	useTomTomArrow = false,
 	blizzardWaypoint = false,
@@ -167,7 +170,7 @@ local override    -- point picked with Nav.SetTarget, kept until the step change
 local dismissed   -- engine waypoint hidden by ClearTarget until the Engine moves on
 local target      -- what we guide to: override, else engine waypoint
 local tC, tX, tY  -- target in world space (nil until resolvable)
-local tZ         -- its height: the Engine waypoint's `z` (a guide goal at an NPC or object), else nil
+local tZ         -- its height: the target's `z` (a guide goal, candidate or spawn area at an NPC or object), else nil
 local arrived = false
 local firing = false
 local ticker
@@ -183,7 +186,7 @@ end
 
 local function samePoint(a, b)
 	return a ~= nil and b ~= nil and a.map == b.map and a.x == b.x and a.y == b.y
-		and a.stepIndex == b.stepIndex and a.goalIndex == b.goalIndex
+		and a.z == b.z and a.f == b.f and a.stepIndex == b.stepIndex and a.goalIndex == b.goalIndex
 end
 
 -- While a target exists, re-check the situation once a second: hidden
@@ -220,12 +223,21 @@ end
 
 -- `stop`: what stands there, as Shortest Path Forever's stop kinds name it
 -- ("dungeon", "trainer", "innkeeper", "flightmaster"; Nav/Handoff.lua), optional.
-function Nav.SetTarget(map, x, y, label, f, stop)
+-- `z`: the height of the NPC or object there (a guide goal's or candidate's
+-- compiled `z`), optional, so the walk ends on its floor.
+function Nav.SetTarget(map, x, y, label, f, stop, z)
 	map, x, y = tonumber(map), tonumber(x), tonumber(y)
-	if not (map and x and y) then return false end
+	-- Invalid destinations must not replace a working guide target or reach
+	-- the pin cache (NaN cannot be used as a Lua table key).
+	local function finite(n)
+		return n and n == n and n > -math.huge and n < math.huge
+	end
+	if not (finite(map) and map > 0 and map % 1 == 0 and finite(x) and finite(y))
+		or (label ~= nil and type(label) ~= "string") then return false end
 	local Engine = ns.Engine
 	override = {
 		map = map, x = x, y = y, f = f,
+		z = type(z) == "number" and finite(z) and z or nil,
 		label = (label and label ~= "") and label or L["Waypoint"],
 		kind = "manual",
 		stop = type(stop) == "string" and stop or nil,
@@ -315,7 +327,7 @@ end
 local function playArrival()
 	if not ns.Get("nav.arrivalSound") or (Nav.HandedOff and Nav.HandedOff()) then return end
 	local id = (SOUNDKIT and SOUNDKIT.MAP_PING) or 3175
-	if PlaySound then PlaySound(id, "SFX") end
+	if PlaySound then ns.PlaySound(id, "SFX", true) end
 end
 
 local function toward(C, px, py, ax, ay)
@@ -324,6 +336,16 @@ local function toward(C, px, py, ax, ay)
 	local facing = C.GetPlayerFacing and C.GetPlayerFacing()
 	if facing then angle = wrap(atan2(dw, dn) - facing) end
 	return sqrt(dn * dn + dw * dw), angle, dn, dw
+end
+
+function Nav.OnOtherFloor(c, x, y, z, area, exactStop)
+	if type(z) ~= "number" then return false end
+	local W = Nav.walk
+	local pz = W and W.Floor and W.Floor(c, x, y)
+	-- An area carries the height of its centre and can cover a hillside.
+	local tolerance = area and area > 0 and 20 or Nav.FLOOR_GAP
+	if type(pz) == "number" then return math.abs(pz - z) > tolerance end
+	return exactStop and W and W.AlternateFloor and W.AlternateFloor(c, x, y, z, tolerance) or false
 end
 
 function Nav.Sample()
@@ -347,6 +369,7 @@ function Nav.Sample()
 		return "nopos"
 	end
 
+	if tZ and Nav.walk and Nav.walk.SampleFloor then Nav.walk.SampleFloor(pc, px, py) end
 	local T = Nav.travel
 	if T and T.Active and T.Active() then
 		local mode, ac, ax, ay, left = T.Aim(pc, px, py)
@@ -366,11 +389,21 @@ function Nav.Sample()
 	local area = tonumber(target.area)
 	if area and area > 0 then dist = dist > area and dist - area or 0 end
 	local r = target.r or Nav.DEFAULT_RADIUS
+	-- A matching map position can be a different floor (a roof, bridge or cave).
+	-- Preserve the ordinary radius rule when the client's floor is unknown.
+	local exactStop = target.kind == "train" or target.stop == "trainer" or target.stop == "dungeon"
+	local wrongFloor = dist <= r + max(5, r * 0.5) and Nav.OnOtherFloor(pc, px, py, tZ, area, exactStop)
 	if arrived then
-		if dist > r + max(5, r * 0.5) then arrived = false end
-	elseif dist <= r then
+		if wrongFloor or dist > r + max(5, r * 0.5) then arrived = false end
+	elseif dist <= r and not wrongFloor then
 		arrived = true
 		playArrival()
+		-- NAV_ARRIVED(target): once per arrival (Nav/Nearby.lua ends its trip).
+		local reached = target
+		pcall(ns.Fire, "NAV_ARRIVED", target)
+		-- A listener may end a detour or choose the next stop synchronously.
+		-- Its new target must not inherit the old destination's distance/state.
+		if target ~= reached then return Nav.Sample() end
 	end
 	if arrived and target.search then return "search", dist, angle, dn, dw end
 	if arrived then return "arrived", dist, angle, dn, dw end
@@ -379,7 +412,7 @@ function Nav.Sample()
 	local W = Nav.walk
 	if W then
 		local leg = T and T.CurrentLeg and T.CurrentLeg()
-		local wc, wx, wy, left = W.Aim(pc, px, py, tC, tX, tY, (leg and leg.handmade) or W.FollowsGoto(target))
+		local wc, wx, wy, left = W.Aim(pc, px, py, tC, tX, tY, (leg and leg.handmade) or W.FollowsGoto(target), tZ)
 		if wc then
 			local _, a2, dn2, dw2 = toward(C, px, py, wx, wy)
 			if area and area > 0 then return "travel", dist, a2, dn2, dw2 end
@@ -520,11 +553,17 @@ end)
 -- Commands
 ---------------------------------------------------------------------------
 
--- While Shortest Path Forever guides (Nav/Handoff.lua), a command that would
--- show SendaFH's own arrow or route says so in one line instead. True if it did.
+-- While Shortest Path Forever guides (Nav/Handoff.lua: handed off, or a
+-- journey of its own runs), a command that would show SendaFH's own arrow
+-- or route says so in one line instead. True if it did.
 function Nav.SayHandedOff()
 	if not (Nav.HandedOff and Nav.HandedOff()) then return false end
-	ns.Print(L["Shortest Path Forever is guiding. Turn off \"Guide with Shortest Path Forever when it's installed\" (Options, Arrow & routes) to use SendaFH's arrow."])
+	local H = Nav.handoff
+	if H and H.Yielding and H.Yielding() then
+		ns.Print(L["Shortest Path Forever is guiding a journey of its own. SendaFH's arrow comes back when it ends."])
+	else
+		ns.Print(L["Shortest Path Forever is guiding. Turn off \"Hand guiding to Shortest Path Forever\" (Options, Integrations) to use SendaFH's arrow."])
+	end
 	return true
 end
 
@@ -589,3 +628,11 @@ ns.RegisterCommand("way", function(rest)
 	end
 	Nav.SetTarget(map, x, y, label ~= "" and label or nil)
 end, L["Point the arrow at x y on your current map (no argument clears it)"])
+
+function Nav.SayGuideHidden()
+	if Nav.HiddenWithGuide and Nav.HiddenWithGuide() then
+		ns.Print(L["The guide is hidden and \"Hide the arrow with the guide\" is on, so the arrow is hidden too: /sendafh show brings them back."])
+	end
+end
+
+ns.On("SENDAFH_HIDDEN", function() Nav.Refresh() end)

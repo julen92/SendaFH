@@ -19,7 +19,7 @@ local HEAD_H = 56
 local F
 
 local function build()
-	F = CreateFrame("Frame", "SendaFHCopy", UIParent)
+	F = CreateFrame("Frame", "SendaFHCopy", ns.UIParent)
 	F:SetFrameStrata("DIALOG")
 	F:SetToplevel(true)
 	F:SetClampedToScreen(true)
@@ -60,7 +60,8 @@ local function build()
 	F.Hint:SetWordWrap(true)
 
 	F:SetScript("OnShow", function(self) Anim.To(self, "alpha", 0, 1, Anim.FAST, "out") end)
-	if UISpecialFrames then tinsert(UISpecialFrames, "SendaFHCopy") end
+	ns.CloseOnEscape("SendaFHCopy")
+	if ns.Gamepad and ns.Gamepad.Register then ns.Gamepad.Register(F, {}) end
 end
 
 -- The box is made for the number of lines it holds.

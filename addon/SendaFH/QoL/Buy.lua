@@ -14,8 +14,8 @@
 -- once it lands in the bags (a refused purchase never is), and what money
 -- was short for.
 --
--- Client: GetMerchantNumItems, GetMerchantItemID, GetMerchantItemInfo,
--- GetMerchantItemMaxStack, BuyMerchantItem (Forever Vanilla MerchantFrame.lua:
+-- Client: GetMerchantNumItems, GetMerchantItemID, C_MerchantFrame.GetItemInfo
+-- (else GetMerchantItemInfo), GetMerchantItemMaxStack, BuyMerchantItem (Forever Vanilla MerchantFrame.lua:
 -- a split buys whole stacks, BuyMerchantItem(index, items)).
 
 local ADDON, ns = ...
@@ -80,6 +80,63 @@ function Buy.Plan(need, price, perStack, numAvailable, money)
 	return stacks * perStack, stacks * price, short * perStack, short * price
 end
 
+-- name, price, perStack, numAvailable, hasExtendedCost of merchant slot i:
+-- C_MerchantFrame.GetItemInfo (MerchantItemInfo) where the client has it,
+-- as retail does since 11.0.5 and Forever does; GetMerchantItemInfo is
+-- the fallback for a client without it.
+local function itemInfo(i)
+	local M = C_MerchantFrame
+	if M and M.GetItemInfo then
+		local info = M.GetItemInfo(i)
+		if not info then return nil end
+		return info.name, info.price, info.stackCount, info.numAvailable, info.hasExtendedCost
+	end
+	local name, _, price, perStack, numAvailable, _, _, extendedCost = GetMerchantItemInfo(i)
+	return name, price, perStack, numAvailable, extendedCost
+end
+
+Buy.ItemInfo = itemInfo
+Buy.OnTheWay = onTheWay
+function Buy.PendingItems() return pairs(pending) end
+Buy.MAX_SPEND = MAX_SPEND
+
+-- Buys `items` of merchant slot i (item `id`, `name`; `price` per purchase
+-- of `perStack`) in purchases within the merchant's stack limit, and prints
+-- what lands. One record per item while purchases are on their way: a later
+-- one adds to it, and each landing reports only the items not reported yet,
+-- so none is counted twice and a refused purchase is never reported.
+function Buy.Purchase(i, id, name, items, price, perStack)
+	local p = onTheWay(id) > 0 and pending[id]
+	if p then
+		p.items, p.at = p.items + items, GetTime()
+	else
+		p = { before = Client.ItemCount(id), items = items, at = GetTime(), reported = 0 }
+		pending[id] = p
+	end
+	local maxStack = GetMerchantItemMaxStack(i) or perStack
+	local per = maxStack >= perStack and (maxStack - maxStack % perStack) or perStack
+	local left = items
+	while left > 0 do
+		local n = min(left, per)
+		BuyMerchantItem(i, n)
+		left = left - n
+	end
+	if C_Timer and C_Timer.After then
+		local function report()
+			local got = min(Client.ItemCount(id) - p.before, p.items) - p.reported
+			if got > 0 then
+				p.reported = p.reported + got
+				ns.Print(format(L["Bought %d %s for %s."], got, name, QoL.Money(got * price / perStack)))
+			end
+			-- Some not landed yet: look again while they still may.
+			if p.reported < p.items and GetTime() - p.at < PENDING_WAIT then
+				C_Timer.After(LAND_WAIT, report)
+			end
+		end
+		C_Timer.After(LAND_WAIT, report)
+	end
+end
+
 function Buy.Run()
 	if not QoL.On("buyGoals") then return end
 	local want = wanted()
@@ -91,7 +148,7 @@ function Buy.Run()
 		local w = id and want[id]
 		if w then
 			want[id] = nil
-			local name, _, price, perStack, numAvailable, _, _, extendedCost = GetMerchantItemInfo(i)
+			local name, price, perStack, numAvailable, extendedCost = itemInfo(i)
 			name = w.name or name or ("item " .. id)
 			local need = w.count - Client.ItemCount(id) - onTheWay(id)
 			if need > 0 and not extendedCost and (price or 0) > 0 then
@@ -110,41 +167,8 @@ function Buy.Run()
 					ns.Print(format(L["Not enough money to buy %d %s (%s)."], shortItems, name, QoL.Money(shortCost)))
 				end
 				if items > 0 then
-					local maxStack = GetMerchantItemMaxStack(i) or perStack
-					local per = maxStack >= perStack and (maxStack - maxStack % perStack) or perStack
-					local left = items
-					while left > 0 do
-						local n = min(left, per)
-						BuyMerchantItem(i, n)
-						left = left - n
-					end
-					money = money - cost
-					spent = spent + cost
-					-- One record per item while purchases are on their way: a
-					-- later one adds to it, and each landing reports only the
-					-- items not reported yet, so none is counted twice and a
-					-- refused purchase is never reported.
-					local p = onTheWay(id) > 0 and pending[id]
-					if p then
-						p.items, p.at = p.items + items, GetTime()
-					else
-						p = { before = Client.ItemCount(id), items = items, at = GetTime(), reported = 0 }
-						pending[id] = p
-					end
-					if C_Timer and C_Timer.After then
-						local function report()
-							local got = min(Client.ItemCount(id) - p.before, p.items) - p.reported
-							if got > 0 then
-								p.reported = p.reported + got
-								ns.Print(format(L["Bought %d %s for %s."], got, name, QoL.Money(got * price / perStack)))
-							end
-							-- Some not landed yet: look again while they still may.
-							if p.reported < p.items and GetTime() - p.at < PENDING_WAIT then
-								C_Timer.After(LAND_WAIT, report)
-							end
-						end
-						C_Timer.After(LAND_WAIT, report)
-					end
+					Buy.Purchase(i, id, name, items, price, perStack)
+					money, spent = money - cost, spent + cost
 				end
 			end
 		end

@@ -1,27 +1,90 @@
 # Third-party material
 
+The 0.6.4 Frost Mage and Protection Paladin field guides are written by
+Forever Hispano. Enemy levels, map frames and spawn areas use SendaFH's
+distributed Codex and QuestDB with their existing data notices.
+The class tactics were checked against [Kargoz's Frost Mage guide](https://mobalytics.gg/wow-forever/profile/kargoz/classes/1-60-frost-mage-aoe-leveling-guide-talents-strategy-best-grinding-spots)
+and [Axphyxiate's Protection Paladin guide](https://mobalytics.gg/wow-forever/classes/axphyxiate-gaming-protection-paladin-leveling-guide).
+
+## SendaFH adaptation
+
+SendaFH adapts Polestar v0.3.5, released on 8 November 2026, from
+[fitzforge/polestar](https://github.com/fitzforge/polestar/releases/tag/v0.3.5),
+commit `bf23c61a5d1f1b58f0edbd4ad7411aa6910938c1`, under GPL-3.0.
+The original copyright and licence notices are retained. SendaFH adds its
+Spanish interface and route text, Companion integration, profession guides,
+and corrections verified against its existing regression cases. This is an
+independently maintained adaptation, not an official Polestar release.
+
+SendaFH 0.6.3 includes 59 leveling chapters for levels 12 to 60, including
+Mount Hyjal, from [Polestar v0.4.2.2](https://github.com/fitzforge/polestar/releases/tag/v0.4.2.2)
+at commit `bf2acf45dc639adc4437405ce440b06437cc5342` (GPL-3.0).
+This version also incorporates quest, trainer and navigation updates from
+that release. SendaFH supplies its Spanish text, navigation adjustments and
+compatibility with characters who already started the previous routes.
+
+The development candidate also incorporates selected runtime, compiler,
+route and profession changes from Polestar v0.3.7 (11 November 2026), under
+the same GPL-3.0 licence. The integration is incremental; this does not mean
+that every upstream feature or route rewrite is included. Trainer facts in
+`tools/lib/professions/checked-learn.json` and `release-evidence.json` retain
+their individual evidence source. Original notices are preserved.
+
+The table below preserves upstream provenance. References to upstream
+permissions describe what upstream recorded; SendaFH relies on the
+applicable published licences and retains their notices. Distributed addon
+paths use the SendaFH names. Historical upstream component names and
+credits are not product UI labels.
+
+The adapted leveling sources are maintained in `guides/forever/`; run
+`node tools/sendafh.js compile` to regenerate the shipped guide packs.
+Running upstream Forge over those sources would overwrite SendaFH fixes.
+
 | Component | Used for | Licence | Where |
 |---|---|---|---|
-| [pfQuest](https://github.com/shagu/pfQuest) database by Shagu | Era-baseline quest, NPC, object and item facts used by the data pipeline and resolved into the guides | MIT | `data/forever/meta.json` records the exact revision; the notice ships as `addon/Polestar_Guides/LICENSE-DATA.txt` |
-| Blizzard client data tables (`UiMap`, `UiMapAssignment`, `AreaTable`) via [wago.tools](https://wago.tools) | Zone names, AreaID→UiMap mapping and Era map world bounds | Game data © Blizzard Entertainment; used as facts for interoperability | `data/sources/wago/` (cache, not distributed) |
-| [Inter](https://github.com/rsms/inter) by Rasmus Andersson | UI typeface | SIL Open Font License 1.1 | `addon/Polestar/Media/Fonts/` (licence text alongside) |
-| [Cinzel](https://github.com/NDISCOVER/Cinzel) by Natanael Gama | The "POLESTAR" wordmark, rendered once into `addon/Polestar/Media/UI/wordmark.tga` and `wordmark-small.tga`, and drawn as outlines into the README's banners (`docs/assets/banner-*.svg`); the font file itself is not shipped | SIL Open Font License 1.1 | `tools/media/fonts/` (font and licence, build-time only) |
+| [pfQuest](https://github.com/shagu/pfQuest) database by Shagu | Era-baseline quest, NPC, object and item facts used by the data pipeline and resolved into the guides | MIT | `data/forever/meta.json` records the exact revision; the notice ships as `addon/SendaFH_Guides/LICENSE-DATA.txt` |
+| Blizzard client data tables (`UiMap`, `UiMapAssignment`, `AreaTable`, `Faction`; from the Forever client also `ChrRaces`, `ChrClasses`, `CharBaseInfo`, `Map` and `ItemSparse`) via [wago.tools](https://wago.tools) | Zone names, AreaIDâ†’UiMap mapping, Era and Forever map world bounds, the faction hierarchy, races and classes, dungeon and raid areas (`data build`); how long timed quest items last, for the timed-item lint | Game data Â© Blizzard Entertainment; used as facts for interoperability | `data/sources/wago/` (cache, not distributed) |
+| [Inter](https://github.com/rsms/inter) by Rasmus Andersson | UI typeface | SIL Open Font License 1.1 | `addon/SendaFH/Media/Fonts/` (licence text alongside) |
+| [Fira Sans](https://github.com/mozilla/Fira) by The Mozilla Foundation and Telefonica S.A. (Regular, Medium and SemiBold, from [Google Fonts](https://github.com/google/fonts/tree/main/ofl/firasans)) | The Halo skin's typeface | SIL Open Font License 1.1 | `addon/SendaFH/Media/Fonts/FiraSans-*.ttf`, licence text in `FiraSans-OFL.txt` |
+| [Cinzel](https://github.com/NDISCOVER/Cinzel) by Natanael Gama | The "POLESTAR" wordmark, rendered once into `addon/SendaFH/Media/UI/wordmark.tga` and `wordmark-small.tga`, and drawn as outlines into the README's banners (`docs/assets/banner-*.svg`); the font file itself is not shipped | SIL Open Font License 1.1 | `tools/media/fonts/` (font and licence, build-time only) |
 | [Marcellus](https://github.com/google/fonts/tree/main/ofl/marcellus) by Brian J. Bonislawsky (Astigmatic) | The lines under the wordmark in the README banner and the README's download and CurseForge buttons, drawn as outlines into `docs/assets/banner-*.svg`, `download.svg` and `curseforge.svg`; not used in the addon | SIL Open Font License 1.1 | `tools/media/fonts/` (font and licence, build-time only) |
-| Screenshots of World of Warcraft: Forever | The README's pictures of the addon in the game | Game imagery © Blizzard Entertainment | `docs/assets/screenshots/` (documentation only; not in the addon packages) |
-| Discord's logo (the symbol from [Discord's brand kit](https://discord.com/branding)) | The mark beside every link to the Polestar Discord: the report window, the invite's copy window, the welcome's last page, the foot of the hub's and the settings' sidebars | Trademark of Discord Inc., used as Discord's brand guidelines allow: unaltered, in its own colour, to link to the Polestar Discord | The symbol's outline as published, in `tools/media/ui.js`, rendered into `addon/Polestar/Media/UI/discord.tga` |
+| Screenshots of World of Warcraft: Forever | The README's pictures of the addon in the game | Game imagery Â© Blizzard Entertainment | `docs/assets/screenshots/` (documentation only; not in the addon packages) |
+| Discord's logo (the symbol from [Discord's brand kit](https://discord.com/branding)) | The mark beside every link to the Polestar Discord: the report window, the invite's copy window, the welcome's last page, the foot of the hub's and the settings' sidebars | Trademark of Discord Inc., used as Discord's brand guidelines allow: unaltered, in its own colour, to link to the Polestar Discord | The symbol's outline as published, in `tools/media/ui.js`, rendered into `addon/SendaFH/Media/UI/discord.tga` |
 | CurseForge's mark (the anvil; the path of the `curseforge` icon from [simple-icons](https://github.com/simple-icons/simple-icons)) | The README's CurseForge button, which links to Polestar's CurseForge page | Path data CC0 1.0 (simple-icons); CurseForge is a trademark of Overwolf, used only to link to Polestar's CurseForge page | `tools/readme/brand.js`, drawn into `docs/assets/curseforge.svg`; not used in the addon |
-| Blizzard client data tables (`ItemSparse`, `Item`, `ItemEffect`, `SpellEffect`) via [wago.tools](https://wago.tools) | Item stats for gear advice (`Polestar_ItemDB`) | Game data © Blizzard Entertainment; used as facts for interoperability | generated into `addon/Polestar_ItemDB/` |
-| Blizzard client data tables (`UiMapXMapArt`, `UiMapArt`, `UiMapArtStyleLayer`, `WorldMapOverlay`, `WorldMapOverlayTile`, `UiMap`; Forever build 1.60.1.70338) via [wago.tools](https://wago.tools) | Which world map overlay textures each zone map art has, so the zone art shows a zone without fog of war (file IDs and offsets only; no art is shipped) | Game data © Blizzard Entertainment; used as facts for interoperability | generated into `addon/Polestar/UI/ZoneArtOverlays.lua` |
-| [Blizzard UI source](https://github.com/Gethe/wow-ui-source) (`forever` branch) | API reference while developing; not copied or distributed | © Blizzard Entertainment | `.ref/` (gitignored) |
-| [QuestieDB](https://github.com/Questie/QuestieDB) Forever store (Questie v12) | Forever quest, NPC, object and item facts (including Forever-only quests and zones) and quest XP for the data pipeline; the dungeon and raid entrance points of its Forever table (`support/Forever/Zones/dungeons.lua` at 36ca1ca), curated by hand into `tools/lib/codex/entrances.json` | No licence file published | Read from the installed copy at build time; the data lands in `data/forever/` (gitignored). Facts resolved from it ship in releases: in the compiled guide pack (quest titles, givers, positions, levels), in `Polestar_QuestDB` (quest markers) and in `Polestar_Codex` (Lookup, Dungeons, Rares: NPC ranks, spawns, drops, quests, entrances), which the release zip includes and git does not; `entrances.json` (30 points, each citing its line) is in git |
-| [ForeverLevelingBiS](https://www.curseforge.com/wow/addons/forever-leveling-bis) by Thunder (v0.12.0-beta, data 2026-10-13) | Forever item stats and where leveling gear comes from (quest rewards and choices, dungeon drops, crafts), racial gear traits; the same item sources feed the Codex's "where to get it" | MIT (Copyright (c) 2026 Thunder) | Read from the installed copy by `gear build` and `codex build` (`tools/lib/consume/foreverlevelingbis.js`); facts generated into `addon/Polestar_ItemDB/Forever.lua`, the `Gear.RACIALS` table of `addon/Polestar/Gear/SpecData.lua`, and `data/forever/codex/` and `Polestar_Codex` (shipped; notice in its `LICENSE-DATA.txt`) |
-| [wowsims](https://github.com/wowsims) (`classic` at 7779ebbf, `sod` at four phase commits) by the wowsims team | Simulated stat weights blended into the level bands that score upgrades | MIT (Copyright (c) 2024 wowsims team) | Cached under `data/sources/wowsims/` (`gear fetch`); numbers generated into `addon/Polestar/Gear/SpecData.lua` with each band's commit and file; notice in `addon/Polestar/Gear/LICENSE-DATA.txt` |
+| Blizzard client data tables (`ItemSparse`, `Item`, `ItemEffect`, `SpellEffect`) via [wago.tools](https://wago.tools) | Item stats for gear advice (`Polestar_ItemDB`) | Game data Â© Blizzard Entertainment; used as facts for interoperability | generated into `addon/SendaFH_ItemDB/` |
+| Blizzard client data tables (`UiMapXMapArt`, `UiMapArt`, `UiMapArtStyleLayer`, `WorldMapOverlay`, `WorldMapOverlayTile`, `UiMap`; Forever build 1.60.1.70338) via [wago.tools](https://wago.tools) | Which world map overlay textures each zone map art has, so the zone art shows a zone without fog of war (file IDs and offsets only; no art is shipped) | Game data Â© Blizzard Entertainment; used as facts for interoperability | generated into `addon/SendaFH/UI/ZoneArtOverlays.lua` |
+| Blizzard client data tables (`WorldMapOverlay`, `UiMapXMapArt`, `UiMap`, `AreaTable`; Forever build 1.60.1.70338) via [wago.tools](https://wago.tools) | The discoverable areas of each zone, for the generated exploration guides (`exploration build`) | Game data Â© Blizzard Entertainment; used as facts for interoperability | `data/sources/wago/` (cache); generated into `guides/forever/exploration/` |
+| Blizzard client data tables (`TaxiNodes`, `TaxiPath`, `TaxiPathNode`, `AreaTrigger` from Classic Era, plus Forever's `TaxiPathNode` for the ships Forever added, and Forever's `TransportAnimation`, `SpellEffect`, `SpellName`, `SpellMisc`, `SpellCastTimes`, `SpellReagents`, `SkillLineAbility` for the lifts, the tram and class teleports) via [wago.tools](https://wago.tools) | The travel planner's flight masters, flight paths, transports, instance and walk-in portals, the lift and tram tracks the timetables run on, and the class teleports (`travel build`) | Game data Â© Blizzard Entertainment; used as facts for interoperability | `data/sources/wago/` (cache); generated into `addon/SendaFH/Nav/TravelData.lua` |
+| [CMaNGOS classic-db](https://github.com/cmangos/classic-db) (commit 22b5146, `Full_DB/ClassicDB_1_12_1_z2815.sql.gz`, its sha256 pinned in `tools/lib/travel/cmangos.js`) and the [CMaNGOS mangos-classic](https://github.com/cmangos/mangos-classic) transport model (`TransportMgr::GenerateWaypoints`, `ElevatorTransport::Update`), as Shortest Path Forever's generators use them | Transport timetables (`travel build`) and guide heights (`data build`, `compile`, `trainers build`). From classic-db, facts only: the sniffed `transports` periods of the classic boats and zeppelins, the `gameobject` spawns of the lift cars and tram trains, the `areatrigger_teleport` destinations of the Darnassus portals and the `spell_target_position` of class teleports; and the spawn heights (z) of every `creature` and `gameobject` on Eastern Kingdoms and Kalimdor, used as facts like the transport periods: a guide goal at an NPC or object, its spawn spots, a smart target's candidates and the training reminder's class trainers carry the height of the spawn as `z`, so the arrow's walk ends on its floor. From mangos-classic, code: `tools/lib/travel/timetable.js` ports `TransportMgr::GenerateWaypoints` (by way of Shortest Path Forever's `gen_routes.py`: the Catmull-Rom spline matrix, three samples per spline segment, 30 yd/s with 1 yd/sÂ² acceleration and braking) and reads lift tracks as `ElevatorTransport::Update` does (Y reversed) | classic-db: GPL-3.0; the spawn heights are used as facts, like the transport periods. mangos-classic: GPL-2.0-or-later per its source file headers (the repository's metadata says GPL-2.0); the port is taken under the "or later" option, as GPL-3.0 | `data/sources/cmangos/` (cache, not distributed: the rows used kept in `transit.json` and `spawnz.json`); the port in `tools/lib/travel/timetable.js`; its output generated into `addon/SendaFH/Nav/TravelData.lua`; the heights in `data/forever/spawnz.json` (local), as `z` in the compiled guide packs, whose `LICENSE-DATA.txt` names classic-db (from `data/forever/meta.json`), and as the class trainers' `z` in `addon/SendaFH/Core/ClassTrainers.lua`, whose header names it |
+| [CMaNGOS classic-db](https://github.com/cmangos/classic-db) (the same pinned dump) `creature` spawns and `creature_template` rows (name, faction template, NPC flags, extra flags, rank, level), and the [CMaNGOS mangos-classic](https://github.com/cmangos/mangos-classic) (commit 8ec338a) flag and faction definitions (`CREATURE_EXTRA_FLAG_GUARD` in `src/game/Entities/Creature.h`, `NPCFlags` in `src/game/Entities/Unit.h`, `FactionGroupMask` in `src/game/Server/DBCEnums.h`, `FactionTemplateEntry::IsHostileTo` in `src/game/Server/DBCStructure.h`) | The hostile hubs layer (`nav layers hubs`): where each faction's guards and service NPCs stand, which side each serves | classic-db: GPL-3.0, used as facts; mangos-classic: GPL-2.0-or-later, the bit values and the hostility rule re-expressed in JavaScript (taken under GPL-3.0) | `data/sources/cmangos/` (cache: `creature_template.json` beside the dump); `tools/lib/nav/layers/hubs.js`; built into `data/local/nav-layers/hubs.json` (gitignored); tools only, never committed, packed or distributed |
+| Blizzard client data tables `FactionTemplate` and `AreaTable` (the navigation grid's Forever build) via [wago.tools](https://wago.tools) | The hostile hubs layer (`nav layers hubs`): which creatures are hostile to Alliance or Horde players, and each hub's name | Game data Â© Blizzard Entertainment; used as facts for interoperability | `data/sources/wago/<build>/` (cache); built into `data/local/nav-layers/hubs.json` (gitignored) |
+| [Shortest Path Forever](https://github.com/cjber/shortest-path-forever) by Cillian Berragan (v1.16.0, commit b1ad5bd; the adapted parts below from v1.15.0; [cillian.dev](https://cillian.dev)) | The arrow's walking routes: Polestar's walking router started from Shortest Path Forever v1.16.0 by Cillian Berragan, with thanks; Polestar maintains it since 2026-10-16 (`Routing/PathGrid.lua`, `Path.lua`, `PathJobs.lua` began as his files and keep his copyright and the GPL notice); the walking maps are Polestar's (next row). Adapted from his code: route-line geometry and map painters (`UI/Strokes.lua`, `UI/FlightLines.lua`, `UI/Route.lua`), the cast prompt and step skipping (`UI/Arrow.lua`, `Journey/Journey.lua`), transport alerts (`UI/Alert.lua`), the flight-route line and node choice (`Transport/Taxi.lua`), journey input and way commands (`Journey/JourneyInput.lua`, `Core/API.lua`, `Core/TomTom.lua`, `Core/Way.lua`), nearby places (`UI/Nearby.lua`), the journey tracker's steps (`UI/Tracker.lua`, `Journey/JourneySteps.lua`), boat, zeppelin and tram timing and teleports (`Transport/Model.lua`, `Timetable.lua`, `Observer.lua`, `Sync.lua`, `Teleports.lua`) and his transit generators (`tools/gen_routes.py`, `tools/gen_transit.py`). Used with his permission, given directly to Fitz (2026-10-15) and recorded in [shortest-path-forever#143](https://github.com/cjber/shortest-path-forever/issues/143) | GPL-3.0-or-later (Copyright (C) 2026 Cillian Berragan) | The router's files are Polestar's code since 2026-10-16, no longer vendored, each with a header saying where it started; `LICENSE` and `CREDITS.md` sit alongside. The adapted parts are in `addon/SendaFH/Maps/RouteStrokes.lua`, `Maps/RouteLines.lua`, `Nav/Prompts.lua`, `Nav/Alerts.lua`, `QoL/Flight.lua`, `Nav/Journey.lua`, `Nav/Nearby.lua`, `Nav/Walk.lua`, `UI/JourneyPanel.lua`, `Nav/Transit.lua`, `tools/lib/travel/timetable.js` and `tools/lib/travel/cmangos.js`, each crediting him at its top, and listed in `addon/SendaFH_Nav/CREDITS.md` |
+| Blizzard client data tables (`SkillLine`, `SkillLineAbility`, `SpellName`, `SpellEffect`, `SpellReagents`, `SpellTotems`, `SpellCastingRequirements`, `SpellFocusObject`, `ItemSparse`, `Item`, `ItemEffect`, `ItemXItemEffect`; Forever build 1.60.1.70425, plus Classic Era 1.15.9.70003 for the spells and items Forever's tables lack, and its `SkillLineAbility` to tell Season of Discovery recipes apart) via [wago.tools](https://wago.tools) | Professions: recipes, their skill colours, reagents, tools and recipe items (`profession build`) | Game data Â© Blizzard Entertainment; used as facts for interoperability | `data/sources/wago/` (cache); `data/forever/professions.json` (local), read by the profession guide generators and `codex build` |
+| Blizzard client data table `QuestXP` (Classic Era 1.15.9.70003) via [wago.tools](https://wago.tools) | Quest XP by quest level and difficulty for the route simulator (`sim`) | Game data Â© Blizzard Entertainment; used as facts for interoperability | `data/sources/wago/` (cache, not distributed) |
+| [ForeverDB](https://foreverdb.net/class/Paladin/talents) Paladin talent guides | The three Paladin talent plans (which talent at which level) in `talents/forever/paladin.json`; the notes beside them are our own wording | Public web pages; picks used as facts, no text copied | `talents/forever/paladin.json` names the source; the Talents section credits ForeverDB with its link |
+| Blizzard client data tables (`TraitNode`, `TraitNodeEntry`, `TraitDefinition`, `TraitEdge`, `TraitCond` and their link tables, `SkillLineXTraitTree`, `SpellName`; Forever build 1.60.1.70374) via [wago.tools](https://wago.tools) | The talent trees the plans are checked against (node IDs, ranks, gates, arrows, names) | Game data Â© Blizzard Entertainment; used as facts for interoperability | `data/sources/wago/` (cache); generated into `addon/SendaFH/Talents/Builds.lua` |
+| Blizzard client files of the Forever client (`wow_classic_beta`): the minimap blocks of each continent and the world map art and overlay tiles of each zone, by fileDataID from [wago.tools](https://wago.tools), with the `Map`, `UiMap`, `UiMapAssignment`, `UiMapXMapArt`, `UiMapArt`, `UiMapArtStyleLayer`, `UiMapArtTile`, `WorldMapOverlay` and `WorldMapOverlayTile` tables; and the game's icons (item, spell, profession, class and race icons, the gossip, minimap tracking, cursor and raid target textures), by fileDataID with the `Item`, `SpellMisc`, `SkillLine` and `ChrClasses` tables and wago.tools' file name search | The route planner's map (`planner art`): terrain tiles and unfogged zone paintings; and the planner page's icons (`/icon/...`, `tools/planner/icons.js`); drawn only in the local planner page | Game art Â© Blizzard Entertainment | Downloads cached under `data/sources/casc/` and `data/sources/wago/`, built into `data/local/planner/art/` and `data/local/planner/icons/` (all gitignored); never committed, packed or distributed |
+| Blizzard client files of the Forever client (`wow_classic_beta`): each continent's map tiles (root, obj0 and tex0 ADTs: terrain heights, holes, area ids, liquids, model placements, the terrain's texture layers and alpha maps), the WMO and M2 models they place (collision and WMO liquids), by fileDataID from [wago.tools](https://wago.tools), with the `Map`, `LiquidType`, `LiquidMaterial`, `LiquidObject` and `TransportAnimation` tables | The navigation grid (`nav build`): where a character can walk, climb, fall, swim and ride lifts, for the route planner's walks and the arrow-aid experiments; the roads layer (`nav layers roads`): where the terrain is painted with a road texture | Game data Â© Blizzard Entertainment; used as facts for interoperability | Downloads cached under `data/sources/casc/` and `data/sources/wago/`, built into `data/local/nav/` and `data/local/nav-layers/` (both gitignored); never committed, packed or distributed |
+| [wowdev community listfile](https://github.com/wowdev/wow-listfile) (`community-listfile.csv`, the latest release when first downloaded) | The client paths of the terrain textures the tex0 ADTs name by fileDataID, to tell road textures from the rest (`nav layers roads`; the reviewed paths in `tools/lib/nav/layers/road-textures.json`) | No licence file published; file names used as facts only | Build time only: downloaded once to `data/sources/listfile/` (gitignored); never committed, packed or distributed |
+| [Recast & Detour](https://github.com/recastnavigation/recastnavigation) by Mikko Mononen: `dividePoly` of `Recast/Source/RecastRasterization.cpp` | The navigation grid's rasteriser splits each triangle at the column edges with it (ported to JavaScript, altered) | zlib (Copyright (c) 2009-2010 Mikko Mononen) | `tools/lib/nav/grid/rasterise.js` `divide`, with the zlib notice; tools only, not in the addon or a release |
+| [TrinityCore](https://github.com/TrinityCore/TrinityCore): `WMOGroup::GetLiquidTypeId` of `src/tools/vmap4_extractor/wmo.cpp` | Which liquid a WMO group's old-style liquid id means (water, ocean, magma, slime), for the navigation grid (ported to JavaScript) | GPL-2.0-or-later, compatible with Polestar's GPL-3.0 (taken under GPL-3.0) | `tools/lib/nav/geom/wmo.js` `liquidTypeId`; tools only, not in the addon or a release |
+| [Blizzard UI source](https://github.com/Gethe/wow-ui-source) (`forever` branch) | API reference while developing; not copied or distributed | Â© Blizzard Entertainment | `.ref/` (gitignored) |
+| [QuestieDB](https://github.com/Questie/QuestieDB) Forever store (Questie v12) | Forever quest, NPC, object and item facts (including Forever-only quests and zones) and quest XP for the data pipeline; the dungeon and raid entrance points of its Forever table (`support/Forever/Zones/dungeons.lua` at 36ca1ca), curated by hand into `tools/lib/codex/entrances.json` | No licence file published | Read from the installed copy at build time; the data lands in `data/forever/` (gitignored). Facts resolved from it ship in releases: in the compiled `Polestar_Guides` (quest titles, givers, positions, levels), in `Polestar_QuestDB` (quest markers) and in `Polestar_Codex` (Lookup, Dungeons, Rares: NPC ranks, spawns, drops, quests, entrances), which the release zip includes and git does not; `entrances.json` (30 points, each citing its line) is in git |
+| [ForeverLevelingBiS](https://www.curseforge.com/wow/addons/forever-leveling-bis) by Thunder (v0.12.0-beta, data 2026-10-13) | Forever item stats and where leveling gear comes from (quest rewards and choices, dungeon drops, crafts), racial gear traits; the same item sources feed the Codex's "where to get it" | MIT (Copyright (c) 2026 Thunder) | Read from the installed copy by `gear build` and `codex build` (`tools/lib/consume/foreverlevelingbis.js`); facts generated into `addon/SendaFH_ItemDB/Forever.lua`, the `Gear.RACIALS` table of `addon/SendaFH/Gear/SpecData.lua`, and `data/forever/codex/` and `Polestar_Codex` (shipped; notice in its `LICENSE-DATA.txt`) |
+| [wowsims](https://github.com/wowsims) (`classic` at 7779ebbf, `sod` at four phase commits) by the wowsims team | Simulated stat weights blended into the level bands that score upgrades | MIT (Copyright (c) 2024 wowsims team) | Cached under `data/sources/wowsims/` (`gear fetch`); numbers generated into `addon/SendaFH/Gear/SpecData.lua` with each band's commit and file; notice in `addon/SendaFH/Gear/LICENSE-DATA.txt` |
 | DungeonJournal (ForeverDungeonJournal addon) by Exehn | Dungeon facts for `dungeons build`: levels, entrances, bosses and loot, dungeon quests with chains, rewards, observed Forever XP and quest-giver positions; the Dungeons section shows them (facts only, our own wording) | No licence file published | Read from the installed copy at build time, only by `dungeons build` and `codex build --local-extras`; the output stays local: `data/forever/dungeons.json` and a local-only Codex pack that `pack` refuses |
 | [AtlasLoot Classic](https://github.com/Hoizame/AtlasLootClassic) (the installed "AtlasLoot Forever", version "Forever 1.60.1", by sliccer) | Codex facts: dungeon and raid bosses and their loot (including the Forever instances and per-boss drop rates), collections (mounts, companions, tabards, sets), crafted items, faction rewards by standing, PvP rewards by rank | GPL-2.0 | Importer code only (`tools/lib/consume/atlasloot.js`, reading the installed `AtlasLootClassic_*` modules and the core's `Data/Profession.lua` and `Data/Requirements.lua`); read only by `codex build --local-extras`, whose output stays local (`pack` refuses it) |
 | RareScanner (1.60.1.b7) by maqjav and Maciza-Tyrande | Codex facts: rare NPC ids, maps and positions, their loot, treasure loot, mount and pet item ids | All Rights Reserved | Importer code only (`tools/lib/consume/rarescanner.js`, reading the installed copy's `Tables/`); read only by `codex build --local-extras`, whose output stays local (`pack` refuses it) |
-| Blizzard client data tables (`Item`, `ItemSparse`, `ItemEffect`, `ItemXItemEffect`, `SpellEffect`, `SpellName`, `SkillLine`, `SkillLineAbility`, `Mount`, `BattlePetSpecies`, `Map`, `AreaTable`, `DungeonEncounter`, `LFGDungeons`, `MapDifficulty`, `ContentTuning`; Forever build 1.60.1.70338, plus Classic Era 1.15.9.70003 `Item`/`ItemSparse`/`ItemEffect`/`Map` for items Forever's tables lack and to tell Forever's own instances apart) via [wago.tools](https://wago.tools) | Codex item names, quality, levels, reputation and PvP rank requirements; which spell each mount and pet item teaches (mount spotting), class mounts, retired mounts (`Mount` flags); profession names; dungeons and raids: names, kind, levels, bosses in order, entrances (the corpse point) | Game data © Blizzard Entertainment; used as facts for interoperability | `data/sources/wago/` (cache); generated into `data/forever/codex/` and `Polestar_Codex` (shipped) |
-| [Wowhead](https://www.wowhead.com/forever) Forever database, per entity (`codex wowhead`) | Codex facts our other inputs lack, for the entities the parity report lists as missing and for our instances' bosses: NPC level, classification (rare, boss) and positions, what an NPC drops or an object contains with Wowhead's looted counts (the drop chance), the reputation standing and PvP rank an item's tooltip requires | Public web pages; facts only (ids, numbers, coordinates), no text, images or code | Fetched one page at a time and cached under `data/sources/wowhead/codex/` (gitignored); generated into `data/forever/codex/` and `Polestar_Codex` (shipped, listed in its `LICENSE-DATA.txt`) |
-| Web research: [Wowhead](https://www.wowhead.com/forever) database pages (Forever and Classic npc, item, quest and spell pages, and the Forever zone quest lists), wowforevertalents.com, foreverchanges.pro and Blizzard's own Forever pages | Facts checked or filled by hand or by `data build`: quest XP the data lacked (`data/sources/webxp/`), the XP and level changes Wowhead's Forever change notes record (`data/sources/wowhead/`), trainer roles of Forever NPCs, a few spawn and chain corrections (`tools/lib/data/corrections.json`, each entry with its source), mount and pet sources for the collectible guides, Forever zones, ships and race/class rules | Facts only; no text, images or code copied | Each correction entry, and each guide that relies on a web fact, names the page it used |
+| Blizzard client data tables (`Item`, `ItemSparse`, `ItemEffect`, `ItemXItemEffect`, `SpellEffect`, `SpellName`, `SkillLine`, `SkillLineAbility`, `Mount`, `BattlePetSpecies`, `Map`, `AreaTable`, `DungeonEncounter`, `LFGDungeons`, `MapDifficulty`, `ContentTuning`; Forever build 1.60.1.70338, plus Classic Era 1.15.9.70003 `Item`/`ItemSparse`/`ItemEffect`/`Map` for items Forever's tables lack and to tell Forever's own instances apart) via [wago.tools](https://wago.tools) | Codex item names, quality, levels, reputation and PvP rank requirements; which spell each mount and pet item teaches (mount spotting), class mounts, retired mounts (`Mount` flags); profession names; dungeons and raids: names, kind, levels, bosses in order, entrances (the corpse point) | Game data Â© Blizzard Entertainment; used as facts for interoperability | `data/sources/wago/` (cache); generated into `data/forever/codex/` and `Polestar_Codex` (shipped) |
+| [Wowhead](https://www.wowhead.com/forever) Forever database, per entity | Codex facts our other inputs lack, for the entities the parity report listed as missing and for our instances' bosses: NPC level, classification (rare, boss) and positions, what an NPC drops or an object contains with Wowhead's looted counts (the drop chance), the reputation standing and PvP rank an item's tooltip requires | Public web pages; facts only (ids, numbers, coordinates), no text, images or code | Read by `codex build` from `data/sources/wowhead/codex/` (gitignored) when present. Generated into `data/forever/codex/` and `Polestar_Codex` (shipped, listed in its `LICENSE-DATA.txt`) |
+| [warcraft.wiki.gg](https://warcraft.wiki.gg) (vendor, item, quest and patch-note pages), and where it gives no standing [Wowhead](https://www.wowhead.com/classic)'s Classic reputation guides (Warsong Outriders, Silverwing Sentinels, Frostwolf Clan) | The reputation standing a vendor, an NPC handing an item out or a quest asks for an item, where no client table records it (`tools/lib/codex/repgates.json`) | Facts only (item, faction, standing, vendor or quest ids); no text, images or code copied | Each row cites its page; generated into `data/forever/codex/` and `Polestar_Codex` (shipped, listed in its `LICENSE-DATA.txt`) |
+| Web research: [Wowhead](https://www.wowhead.com/forever) database pages (Forever and Classic npc, item, quest and spell pages, and the Forever zone quest lists), wowforevertalents.com, foreverchanges.pro and Blizzard's own Forever pages | Facts checked or filled by hand or by `data build`: quest XP the data lacked (`data/sources/webxp/`), the XP and level changes Wowhead's Forever change notes record (`data/sources/wowhead/zones.json`, when present), trainer roles of Forever NPCs, a few spawn and chain corrections (`tools/lib/data/corrections.json`, each entry with its source), mount and pet sources for the collectible guides, Forever zones, ships and race/class rules | Facts only; no text, images or code copied | Each correction entry, and each guide that relies on a web fact, names the page it used |
+| [Shortest Path Forever](https://github.com/cjber/shortest-path-forever) v1.15.0 by Cillian Berragan: `tools/baker/gen_nav.py` (HPA* entrances and edges, the cluster encodings, floor links), `tools/pack_nav.py` (zlib + base64 parts) and `Routing/PathGrid.lua`'s decoder | `nav pack` writes our navigation grid in his walking-map format so the router in `Polestar_Nav` (started from his) runs on it; the tests read it back with his decoder's logic. The maps themselves (`Nav/Nav0*.lua`, `Nav/Nav1*.lua`, `Chokepoints.lua`) are Polestar's, generated from the Forever client's geometry (map tiles, WMO and M2 collision, liquids; files by fileDataID from wago.tools, used as facts for interoperability like the other client tables) | GPL-3.0-or-later, used with his permission; the maps are Polestar's (GPL-3.0) | Ported in `tools/lib/nav/pack.js` (named in LICENSE, with the dated Portions Copyright line) and `tests/helpers/spfnav.js` (credited in their headers); the packed maps ship in `addon/SendaFH_Nav/Nav/`, listed in `PACK.json` |
+| [Carbonite](https://github.com/IrcDirk/Carbonite-Classic) (Carbonite Classic, commit 4d06280; originally by Carbon Based Creations, LLC, who released it under the GPL) | The travel planner's zone crossings: where a walk may leave one zone for the next (its Classic Era `Data/classic/ZoneConnections.lua`, the 54 walks between zones), imported by `travel import --carbonite` into `tools/lib/travel/crossings.json` with an arrival radius of our own | GPL-3.0 | `tools/lib/travel/crossings.json` names the commit and file; generated into `addon/SendaFH/Nav/TravelData.lua` (shipped) |
+| [Ding!](https://github.com/moust4ki/DingGuideWoWForever) and its game database DingDB (`Ding/DB/`, with `LibDingDB`) by Yendi ([@moust4ki](https://github.com/moust4ki)), a Polestar contributor | Any part of the project, in its current and later versions: its code, guides, tools and DingDB's data, including the quest, NPC, object and item names in deDE, esES, esMX, frFR, koKR, ptBR, ruRU, zhCN and zhTW for Polestar's translations | GPL-3.0 (Copyright Yendi), used with his permission for the whole project and its future versions, given directly to Fitz (2026-10-16). Settled: taking more of Ding later needs no new permission. DingDB's base data is generated from QuestieDB (Ding's `Ding/DB/CREDITS.md`) and is held like Polestar's other QuestieDB facts (below) | Whatever is taken names Ding, Yendi and the Ding version or commit it came from; DingDB data keeps `Ding/DB/CREDITS.md` beside it; code adapted from Ding carries a dated Portions Copyright line in its header and in LICENSE, like Shortest Path Forever's. The names: `addon/SendaFH_Names_<locale>/` (shipped), built by `i18n names` from a clone in `data/sources/ding` (gitignored) pinned to v1.8.1's commit and each file's sha256 (`DING` in `tools/lib/i18n/names.js`); each folder's `LICENSE-DATA.txt` records the commit, the file's sha256 and how many names were taken, with `CREDITS.md` beside it |
+| [pfQuest](https://github.com/shagu/pfQuest) locale databases by Shagu (`db/<locale>/{quests,units,objects,items}.lua`; no esMX) | The quest, NPC, object and item names (and dungeon event quests' objective text) the sources above them lack, in each client language; the last names source of `i18n names` | MIT | The cache clone `data build` uses (`data/sources/pfQuest`); generated into `addon/SendaFH_Names_<locale>/` (shipped), whose `LICENSE-DATA.txt` names the revision and carries the notice |
+| Blizzard client data tables in each client language (`&locale=`): Forever's `ItemSparse`, `Map`, `DungeonEncounter`, `Faction` and `TaxiNodes`, and Classic Era's `ItemSparse` for the items Forever's lacks, via [wago.tools](https://wago.tools) | The game's own item, instance, encounter, faction and flight point names in deDE, esES, esMX, frFR, koKR, ptBR, ruRU, zhCN and zhTW, the first source of `i18n names` | Game data Â© Blizzard Entertainment; names only, used as facts for interoperability | `data/sources/wago/<build>/<locale>/` (cache, not distributed); generated into `addon/SendaFH_Names_<locale>/` (shipped), whose `LICENSE-DATA.txt` names the builds and tables |
+| [Wowhead](https://www.wowhead.com/forever) Forever database in each client language (the list pages under `/forever/<de\|es\|mx\|fr\|ko\|pt\|ru\|cn\|tw>/` for quests, NPCs, objects and items, and `nether.wowhead.com/forever/tooltip` for ids no list holds) | The game's names of quests, NPCs, objects and items (Forever's own among them, which no other source has) and the objective text of dungeon event quests, in each client language, for `i18n names`, after the client tables | Public web pages; the game's own names and objective lines only (Blizzard's strings), no Wowhead text, images or code | Read by `i18n names` from `data/sources/wowhead/names/` (gitignored) when present. Generated into `addon/SendaFH_Names_<locale>/` (shipped), whose `LICENSE-DATA.txt` gives the dates read |
 
 ## Distributing Polestar
 
@@ -42,26 +105,170 @@ Polestar's own code and guides are GPL-3.0 (see LICENSE). What a release
 - The Codex (`Polestar_Codex`): always, built by `codex build` from
   release-safe inputs only: the Forever and Era client tables, pfQuest (MIT),
   QuestieDB facts (as above), ForeverLevelingBiS (MIT), Wowhead Forever's
-  per-entity facts (`codex wowhead`), the web facts in
-  `data/forever` (XP, Forever change notes, corrections, each with its source),
-  our own recordings and our own guides. Its `LICENSE-DATA.txt` lists every
+  per-entity facts (the cache under `data/sources/wowhead/codex/`), the web
+  facts in `data/forever` (XP, Forever change notes, corrections, each with
+  its source),
+  the cited reputation gates of `tools/lib/codex/repgates.json`, our own
+  recordings and our own guides. Its `LICENSE-DATA.txt` lists every
   source with its version and licence. AtlasLoot (GPL-2.0, which GPL-3.0-only
   Polestar cannot take in), RareScanner (All Rights Reserved) and
   DungeonJournal (no licence) feed only `codex build --local-extras`, a
   comparison build for the developer's machine whose meta says so; `pack`
   refuses it, and any Codex whose sources name them.
-- The zone crossings pack (`Polestar_Travel`) never ships: its crossings come
-  from a local file.
+- Carbonite's zone crossings: always, in `TravelData.lua`, under GPL-3.0.
+  They are data of a GPL program, not Polestar's reference data: the
+  guide-pack exception does not cover them and the compiler never puts them
+  in a pack.
+- The local zone crossings pack (`Polestar_Travel`) never ships: its
+  crossings come from a local file (an import of another addon's data, for
+  the developer's machine only).
+- Recast's `dividePoly` (zlib) and TrinityCore's `GetLiquidTypeId`
+  (GPL-2.0-or-later, compatible with Polestar's GPL-3.0) are ported into the
+  navigation grid's tool code, which a release does not hold.
+- Polestar's walking router (started from Shortest Path Forever's, his
+  copyright kept) and Polestar's maps of Eastern Kingdoms, Kalimdor and
+  Zephras Isle, grown from his format (`Polestar_Nav`): always, under
+  GPL-3.0-or-later with his copyright and `CREDITS.md`. They are code
+  and data of a GPL program, not reference data: the guide-pack exception
+  does not cover them and the compiler never puts them in a pack.
+- Ding! and DingDB: anything taken from them may ship, under GPL-3.0 with
+  Yendi's credit and, for DingDB data, Ding's `Ding/DB/CREDITS.md`. His
+  permission covers the whole project and its later versions. The names
+  DingDB takes from QuestieDB follow the QuestieDB rule above: if Questie's
+  maintainers ask, they come out: `i18n names --no-questie` rebuilds the
+  names addons from pfQuest alone.
+- The names addons (`Polestar_Names_<locale>`): always, the game's names in
+  each language from DingDB (above) and pfQuest (MIT), only for the quests,
+  NPCs, objects and items Polestar's guides, quest database and Codex name.
 
 EllesmereUI is all rights reserved: nothing from it is copied; Polestar only
 calls its public skinning API at runtime.
 
+## SendaFH: additional Spanish free-text names
 
-## Spanish entity names in Senda 0.3.1
+The supplemental English-to-Spanish aliases used in guide notes come from
+pfQuest (MIT), commit 104f35678ca39ab1fb78b655f815cc7016f5e0c8.
+See locales/esES-name-sources.json and addon/SendaFH/Licenses/pfQuest-MIT.txt.
+The ID-based name packs retain their own Ding/Questie credits and licenses.
 
-NPC, creature, item, quest-title, zone and profession name translations derive
-from shagu/pfQuest (MIT), English and Spanish tables, pinned revision recorded
-in locales/esES-name-sources.json. Copyright (c) 2017-2021 Eric Mauser (Shagu).
-The full license is included in Polestar/Licenses/pfQuest-MIT.txt in the addon.
-Only localized names and quest titles are included, not the quest narratives.
-Senda adds creature plural aliases and applies the names to rendered text.
+## SendaFH: selected Polestar 0.3.1 changes
+
+The path follower (`Nav/Follow.lua` and its integration in `Nav/Walk.lua`),
+guide-end engine/UI, and related regression scenarios adapt Polestar v0.3.1,
+commit `002be708db6a2f2fc48627b249ce1c409264a651`, by fitzforge and contributors,
+under GPL-3.0-only: https://github.com/fitzforge/polestar/tree/v0.3.1.
+The early Durotar and Darkshore route revisions were checked against Senda's
+Forever reference data and adapted to preserve its existing guide IDs.
+
+Senda keeps its automatic-continuation preference, offline-path floor guards,
+Spanish interface and Companion API. Its end dialog additionally guards
+combat-delayed prompts, background tabs, long translated button labels and
+premature visits to the final NPC. This is a selective adaptation, not full
+feature parity with that release. Original notices and licenses remain in place.
+
+Selected confirmed post-release fixes were adapted from the upstream draft PR #1317, snapshot caa1145770bd64e2d793d4f00c3194f4f820f564 (2026-11-08), with Senda-specific integration and regression tests. This is not a claim to include a released Polestar 0.3.6. Route and data evidence is retained in the source corrections and review report. Upstream: https://github.com/fitzforge/polestar/pull/1317 (GPL-3.0).
+
+Additional targeted fixes reviewed on 2026-11-08 from Polestar pull requests 1342, 1355, 1360, 1364 and 1374: prerequisites, route order, optional Piznik defence and class-trainer selection. Adapted under the same GPL terms; reports and provenance are retained with the source.
+
+## SendaFH navfix.2: selected Polestar v0.4.1.1 route stability fixes
+
+On 2026-11-19, SendaFH adapted the soft zone-replan retention, discarded-route
+cost memory, short pending-path hold and same-way repricing from
+`addon/Polestar/Nav/Travel.lua`, with the routing availability check from
+`addon/Polestar/Nav/Walk.lua`, at Polestar v0.4.1.1, commit
+`98243e6e1757931d9c1e536bcf10241c08d7fa39` (2026-11-18).
+Source: https://github.com/fitzforge/polestar/tree/v0.4.1.1
+Related changes: `dcef79d440f2cd4323f0d37dd06cc94888b3a4e0` (#2048) and
+`c9120c202aae65a4239f304363f3d57908e296d3` (same-way zone replans).
+Copyright remains with The Polestar authors and contributors, GPL-3.0-only;
+original licence notices remain in this package. The integration preserves
+SendaFH's own route data, UI and prior fixes. It is not a complete import of
+Polestar v0.4.1.1, its terrain, renderer or development branch.
+
+## SendaFH navfix.3: path following and router performance
+
+Adapted on 2026-11-19 from Polestar v0.4.1.1, commit
+98243e6e1757931d9c1e536bcf10241c08d7fa39:
+https://github.com/fitzforge/polestar/tree/v0.4.1.1
+
+- addon/Polestar/Nav/Follow.lua: slope/overlap marking, aim progression,
+  reached outdoor floor changes, visible lookahead and bounded smoothing.
+- addon/Polestar/Nav/Walk.lua: Smooth/Mark integration and explicit source
+  height for sight. Senda's other walking logic and guards are retained.
+- addon/Polestar/Nav/Danger.lua: tile zone cache only; Senda's danger costs
+  and endpoint exemptions are retained.
+- addon/Polestar_Nav/Routing/Path.lua, PathGrid.lua, PathJobs.lua: compact
+  parent/mark trees, pool/rest retention, destination surface selection,
+  admissible snapped-goal heuristic, ZoneTile and optional spawn-height reader.
+  Senda's 2 ms budget and origin visibility guard are retained.
+
+Polestar Nav sources: The Polestar authors and contributors, GPL-3.0-only.
+Routing sources: Cillian Berragan and The Polestar authors, GPL-3.0-or-later,
+as their original copyright headers and SendaFH_Nav/LICENSE specify.
+All original notices remain. The companion development ZIP includes source
+snapshots, licenses, patches and test provenance. It is a selective port,
+not full Polestar parity; the published Senda terrain and guides are retained.
+The spawn-height reader is available only when data provides that optional
+field; it does not add spawn heights to Senda's existing format-2 terrain.
+
+
+## SendaFH navfix.4: local report review
+
+Local changes: preserve destination heights in generated/dungeon guides;
+protect selected-route prerequisites in QuestRoom; use the journal's own
+chains for dungeon quests absent from the Codex. No new upstream code port.
+Varimathras NPC 2425: removed the erroneous Silverpine spawn from the Codex
+and QuestDB, retaining the existing Undercity coordinate. Source:
+https://github.com/julen92/SendaFH/issues/3
+The bundled dungeon journal independently already uses Undercity.
+Other reports and unverified cases are listed in the companion review report.
+
+
+## SendaFH navfix.5: nearby interaction item requirements
+
+Local changes in Core/Engine.lua and Quests/QuestDB.lua. No additional
+upstream code import. The quest-wide tool check inherited from Polestar
+is replaced by reviewed quest/object requirements and a conservative fallback.
+Quest 498: object 1721 needs item 3467; object 1722 needs item 3499.
+Quest 6142: object 177784 supplies the clam instead of requiring item 15874.
+The development package records sources, bundled-data cross-checks and
+regression tests, including preservation of Clam Bait's collection step.
+
+## SendaFH 0.6.5
+
+Gnomeregan entrance and floor, Zephras Isle portal endpoints and quest item warnings
+draw on Polestar (GPL-3.0). Routing, bag widgets and progress handling use SendaFH's
+own modules. The Gnomeregan coordinates are from recorded instance entries.
+
+https://github.com/fitzforge/polestar/commit/64ca36e190b864c36393af87f1b08b5aa9d2c913
+https://github.com/fitzforge/polestar/commit/80c765a25580da382e1a55dcc9b5d6e5a915d38c
+https://github.com/fitzforge/polestar/tree/v0.4.2.2/addon/Polestar/Quests
+
+## SendaFH 0.6.3
+
+Selected navigation and guide fixes were adapted against Polestar v0.4.2.2
+(bf2acf45dc639adc4437405ce440b06437cc5342), including point arrival for NPCs
+and tracking a changed Spirit Healer. Original source notices and licenses apply.
+Riverglades uses the three live-map goal heights documented in Polestar PR 3476.
+The terrain, route ordering and translated guide packs are based on SendaFH 0.6.2.
+
+https://github.com/fitzforge/polestar/releases/tag/v0.4.2.2
+https://github.com/fitzforge/polestar/pull/3476
+
+Revision 2 of SendaFH 0.6.5 adapts the independent field route planner from
+Core/FieldRoute.lua and Core/Engine.lua, merchant replenishment from QoL/Restock.lua,
+and the shared purchase and item helpers from QoL/Buy.lua and QoL/QoL.lua.
+These files come from [Polestar v0.4.2.2](https://github.com/fitzforge/polestar/releases/tag/v0.4.2.2) under GPL-3.0.
+
+Revision 3 of SendaFH 0.6.5 adapts the quest changes for Carnage, Yenniku,
+Apprentice Claire and the Hyjal shrub field, and the faction-specific baked
+walking routes for Mount Hyjal and Shen'dralas. The original GPL-3.0 license
+and acknowledgments apply. [Polestar v0.4.3](https://github.com/fitzforge/polestar/releases/tag/v0.4.3)
+
+The local walking scheduler fix adapts Routing/PathJobs.lua from [Polestar v0.4.3.1](https://github.com/fitzforge/polestar/releases/tag/v0.4.3.1). The original notices in SendaFH_Nav/Routing/PathJobs.lua and Routing/LICENSE apply.
+
+## SendaFH 0.6.6
+
+This beta adapts selected quest data, dungeon journal entries, walking legs, and guide instructions from Polestar 0.4.3.1 (GPL-3.0). The release includes Senda-specific integration with the older journal and quest data formats, both Spanish locales, and save migrations for the existing route editions.
+https://github.com/fitzforge/polestar/releases/tag/v0.4.3.1
+Source commit efccd3c027327537746819a6e60ec689ca2e6a71.

@@ -12,20 +12,29 @@ BINDING_HEADER_SENDAFH = "SendaFH"
 BINDING_NAME_SENDAFH_TOGGLE = L["Toggle guide window"]
 BINDING_NAME_SENDAFH_NEXT = L["Next step"]
 BINDING_NAME_SENDAFH_PREV = L["Previous step"]
+BINDING_NAME_SENDAFH_FOCUS = L["Browse the guide with the gamepad"]
+BINDING_NAME_SENDAFH_MENU = L["Open the guide menu"]
+BINDING_NAME_SENDAFH_OPTIONS = L["Open SendaFH options"]
+BINDING_NAME_SENDAFH_REPORT = L["Report a problem"]
 -- Labels for the QoL secure buttons' CLICK bindings (QoL/Buttons.lua). The
 -- client looks these names up as globals; they contain spaces and a colon,
 -- so they can only be set through _G.
 _G["BINDING_NAME_CLICK SendaFHQuestItemButton:LeftButton"] = L["Use quest item"]
 _G["BINDING_NAME_CLICK SendaFHTargetButton:LeftButton"] = L["Target quest mob"]
+_G["BINDING_NAME_CLICK SendaFHRareButton:LeftButton"] = L["Target rare"]
 _G["BINDING_NAME_CLICK SendaFHHearthButton:LeftButton"] = L["Use Hearthstone"]
 _G["BINDING_NAME_CLICK SendaFHStepButton:LeftButton"] = L["Step action: NPC, quest item, mob or Hearthstone"]
 _G["BINDING_NAME_CLICK SendaFHTravelButton:LeftButton"] = L["Use the route's Hearthstone or teleport"]
 
--- Entry points for Bindings.xml.
+-- Entry points for Bindings.xml (and SendaFH's gamepad chords, UI/Gamepad.lua).
 ns.Bindings = {
 	Toggle = function() ns.Fire("TOGGLE_FRAME") end,
 	Next = function() Engine.Next() end,
 	Prev = function() Engine.Prev() end,
+	Focus = function() ns.Fire("TOGGLE_FOCUS") end,
+	Menu = function() ns.Fire("TOGGLE_PICKER") end,
+	Options = function() ns.Fire("TOGGLE_OPTIONS") end,
+	Report = function() ns.Fire("SHOW_REPORT") end,
 }
 
 local function needGuide()
@@ -35,7 +44,10 @@ local function needGuide()
 end
 
 ns.RegisterCommand("show", function() ns.Fire("SHOW_FRAME") end, L["Show the guide window"])
-ns.RegisterCommand("hide", function() ns.Fire("HIDE_FRAME") end, L["Hide the guide window"])
+ns.RegisterCommand("hide", function(rest)
+	if rest == "arrow" then ns.SetHideKeepsArrow(not ns.HideKeepsArrow()); return end
+	ns.ToggleHidden()
+end, L["Hide or show all of SendaFH; hide arrow toggles keeping the arrow"])
 ns.RegisterCommand("guides", function() ns.Fire("SHOW_PICKER") end, L["Choose a guide"])
 ns.RegisterCommand("options", function(rest) ns.Fire("SHOW_OPTIONS", rest ~= "" and rest or nil) end, L["Open settings"])
 ns.RegisterCommand("debug", function()
@@ -65,7 +77,7 @@ ns.RegisterCommand("guide", function(rest)
 	local id = rest and rest:match("^%s*(%S+)")
 	if not id then
 		local g = Engine.GetGuide()
-		ns.Print(g and (L["Current guide: %s (%s)"]):format(g.title, g.id) or L["No guide selected."])
+		ns.Print(g and (L["Current guide: %s (%s)"]):format(g.title, ns.EscapeText(g.id)) or L["No guide selected."])
 		return
 	end
 	-- Guide ids are lower-case; an exact match still wins.
@@ -91,7 +103,7 @@ ns.RegisterCommand("status", function()
 		return
 	end
 	local view = Engine.GetStepView(i)
-	ns.Print((L["%s: step %d of %d (%d/%d done)"]):format(g.title, i, Engine.GetStepCount(), done, total))
+	ns.Print((L["%s: step %d of %d (%d/%d done)"]):format(g.title, (Engine.StepNumber(i)), Engine.StepTotal(), done, total))
 	for _, goal in ipairs(view.goals) do
 		if goal.status ~= "na" then
 			local mark = goal.status == "done" and "|cff4fd1c5[x]|r " or "[ ] "
@@ -110,7 +122,7 @@ ns.RegisterCommand("tabs", function()
 	ns.Print(L["Open guides:"])
 	for i, t in ipairs(list) do
 		local mark = i == active and "|cff4fd1c5>|r " or "  "
-		local state = t.complete and L["complete"] or (L["step %d of %d"]):format(t.stepIndex or 0, t.stepCount)
+		local state = t.complete and L["complete"] or (L["step %d of %d"]):format(t.stepNumber or t.stepIndex or 0, t.stepTotal or t.stepCount)
 		DEFAULT_CHAT_FRAME:AddMessage(("%s%d. %s  |cff8a8f98%s|r"):format(mark, i, t.title, state))
 	end
 end, L["List the open guide tabs"])
@@ -144,22 +156,15 @@ ns.RegisterCommand("welcome", function()
 	ns.Fire("SHOW_WELCOME")
 end, L["Show the welcome again"])
 
--- Where the player stands, as guide lines ready to paste into a step: the
--- map (`zone map <uiMapID>`) and a goal there (`goto x,y live`, two decimals
--- like the compiler writes). The client reports live-frame coordinates, and
--- typed coordinates are read in the Era frame unless marked, so the goal
--- modifier `live` goes with them (Forever moved some zones). Printed with a
--- hint for other goals (`@x,y live`), and shown in a box to copy (UI/Copy.lua).
+-- Where the player stands as guide lines (ns.WhereLines, Core/Compat.lua),
+-- printed with a hint for other goals (`@x,y live`), and shown in a box to
+-- copy (UI/Copy.lua).
 ns.RegisterCommand("where", function()
-	local C = ns.Compat
-	local map, x, y
-	if C and C.GetPlayerMapPosition then map, x, y = C.GetPlayerMapPosition() end
-	if not (map and x and y) then
+	local lines, xy = ns.WhereLines()
+	if not lines then
 		ns.Print(L["No position here: the game gives none in instances and on some maps."])
 		return
 	end
-	local xy = ("%.2f,%.2f live"):format(x, y)
-	local lines = { ("zone map %d"):format(map), "goto " .. xy }
 	for i = 1, #lines do ns.Print(lines[i]) end
 	ns.Print((L["For another goal, add %s"]):format("@" .. xy))
 	ns.Fire("SHOW_COPY", L["Your position"], table.concat(lines, "\n"))
@@ -168,4 +173,5 @@ end, L["Print your map and position as guide lines"])
 ns.RegisterCommand("report", function() ns.Fire("SHOW_REPORT") end, L["Report a problem with the step on screen"])
 ns.RegisterCommand("discord", function() ns.Fire("SHOW_DISCORD") end, L["The invite to the SendaFH Discord"])
 
-ns.RegisterCommand("packs", function() ns.Fire("SHOW_OPTIONS", "guidepacks") end, L["Open the Guide packs page"])
+ns.RegisterCommand("packs", function() ns.Fire("SHOW_OPTIONS", "guidepacks") end, L["Open the Community guides page"])
+ns.RegisterCommand("gamepad", function() ns.Fire("SHOW_OPTIONS", "gamepad") end, L["Open the Gamepad page: button names and bindings"])

@@ -12,7 +12,7 @@ La Alianza y la Horda tienen rutas propias de 115 y 103 pasos. La entrada de la 
 
 ## Monte Hyjal
 
-Sigue 160 pasos desde el viaje hacia la montaña hasta la continuación en Silithus. En la ventana de la guía verás a qué personaje buscar y qué misión aceptar.
+El GIF muestra los 160 pasos de la 0.6.4. En la 0.6.6 la ruta tiene 161 pasos desde el viaje hacia la montaña hasta la continuación en Silithus. En la ventana de la guía verás a qué personaje buscar y qué misión aceptar.
 
 ![Ficha de Monte Hyjal, mapa de la zona y un encargo de los primeros pasos.](monte-hyjal.gif)
 

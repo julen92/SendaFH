@@ -1,0 +1,10 @@
+SendaFH · candidata local de accesos y llaves · 21/10/2026
+
+Mazmorras > Accesos y llaves: cadenas de acceso y llaves por facción.
+Reutiliza el seguimiento de misiones y las guías en pestañas propias.
+Dalaran Alianza: la llave se obtiene al aceptar la misión de Modera,
+sin exigir el objetivo que está dentro de la mazmorra.
+Conserva las mejoras y traducciones anteriores de las zonas 1–20.
+No incluye ni requiere Attune. No se han modificado las rutas.
+Versión conservada 0.6.0-beta.8. No instalado ni publicado.
+Pruebas con cliente simulado; pendiente observación en el juego.

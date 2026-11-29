@@ -211,7 +211,7 @@ local function insideOf(a)
 		local inst = key and Dungeons.Get(key)
 		local e = inst and inst.entrance
 		if not located(e) then return nil end
-		return { map = e.map, x = e.x, y = e.y, f = e.f, name = inst.name }
+		return { map = e.map, x = e.x, y = e.y, z = e.z, f = e.f, name = inst.name }
 	end
 end
 
@@ -222,7 +222,7 @@ local function questPoint(ends, from, inside)
 	for _, kind in ipairs({ "npc", "object" }) do
 		for _, id in ipairs(ends[kind] or {}) do
 			local e = inside(kind, id)
-			if e then return { kind = kind, id = id, name = ns.Codex.Name(kind, id), map = e.map, x = e.x, y = e.y, f = e.f } end
+			if e then return { kind = kind, id = id, name = ns.Codex.Name(kind, id), map = e.map, x = e.x, y = e.y, z = e.z, f = e.f } end
 		end
 	end
 	return nil
@@ -235,14 +235,14 @@ local function itemPoint(s, inside)
 	local inst = s.instance and Dungeons.Get(s.instance)
 	if located(who) then return who, inst and inst.name end
 	local e = inst and inst.entrance
-	if located(e) then return { map = e.map, x = e.x, y = e.y, f = e.f, name = inst.name }, inst.name end
+	if located(e) then return { map = e.map, x = e.x, y = e.y, z = e.z, f = e.f, name = inst.name }, inst.name end
 	local p = who and inside(s.npc and "npc" or "object", who.id)
 	if p then return p, p.name end
 	return nil
 end
 
 local function at(goal, p)
-	if located(p) then goal.map, goal.x, goal.y, goal.f = p.map, p.x, p.y, p.f == "e" and "e" or nil end
+	if located(p) then goal.map, goal.x, goal.y, goal.z, goal.f = p.map, p.x, p.y, p.z, p.f == "e" and "e" or nil end
 	return goal
 end
 
@@ -299,6 +299,7 @@ local function questStops(a, st, p, from, inside)
 				end
 				local idx = add(rec, deps)
 				stops[idx].index = i
+				stops[idx].acquireItem = s.acquireItem
 			end
 		end
 	end
@@ -336,7 +337,9 @@ function Dungeons.AttuneGuide(key, id)
 					end
 					if not dup then steps[#steps + 1] = itemStep(s, inside) end
 				elseif s.kind == "rep" then
-					steps[#steps + 1] = { title = s.name or L["Reputation"], goals = { { t = "rep", faction = s.faction, factionName = s.name, standing = s.standing } } }
+					local N = ns.Names
+					local faction = (N and N.Faction(s.faction)) or s.name
+					steps[#steps + 1] = { title = faction or L["Reputation"], goals = { { t = "rep", faction = s.faction, factionName = faction, standing = s.standing } } }
 				elseif s.kind == "gift" then
 					steps[#steps + 1] = { title = s.npc and s.npc.name or L["Talk to"], goals = { at({ t = "talk", npc = s.npc and s.npc.id, npcName = s.npc and s.npc.name }, s.npc) } }
 				end
@@ -346,16 +349,25 @@ function Dungeons.AttuneGuide(key, id)
 	for _, si in ipairs(order) do
 		local stop = stops[si]
 		extras((stop.index or 1) - 1)
-		steps[#steps + 1] = Lk.QuestStep(stop.rec, stop.inP or from, { inside = inside })
+		if stop.acquireItem then
+			local q, item = stop.rec, stop.acquireItem
+			steps[#steps + 1] = { title = ns.Names.Quest(q.id) or q.title, goals = {
+				at({ t = "accept", quest = q.id, title = ns.Names.Quest(q.id) or q.title, minLevel = q.minLevel,
+					npc = stop.inP and stop.inP.id, npcName = stop.inP and stop.inP.name }, stop.inP),
+				at({ t = "collect", item = item, itemName = ns.Names.Item(item), count = 1 }, stop.inP),
+			} }
+		else
+			steps[#steps + 1] = Lk.QuestStep(stop.rec, stop.inP or from, { inside = inside })
+		end
 	end
 	extras(#st.steps)
 	if #steps == 0 then return nil, "nothing" end
 	local d = Dungeons.Get(key)
 	local last = { title = d and d.name or a.name, goals = {} }
-	if a.note then last.goals[#last.goals + 1] = { t = "note", text = a.note } end
+	if a.note then last.goals[#last.goals + 1] = { t = "note", text = L[a.note] } end
 	local e = d and d.entrance
 	if located(e) then
-		last.goals[#last.goals + 1] = { t = "goto", text = L["Enter"] .. " " .. d.name, map = e.map, x = e.x, y = e.y, f = e.f == "e" and "e" or nil }
+		last.goals[#last.goals + 1] = { t = "goto", stop = "dungeon", text = L["Enter"] .. " " .. d.name, map = e.map, x = e.x, y = e.y, z = e.z, f = e.f == "e" and "e" or nil }
 	end
 	if #last.goals > 0 then steps[#steps + 1] = last end
 	return { title = format(L["%s: %s"], d and d.name or key, a.name), steps = steps, dungeon = key }

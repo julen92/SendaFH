@@ -186,7 +186,7 @@ end
 -- Codex kinds named in the client's language, by SendaFH.Names' kind; zones
 -- by the client's map names.
 local NAMES_KIND = { item = "item", mount = "item", pet = "item", recipe = "item", tabard = "item",
-	npc = "npc", rare = "npc", quest = "quest", treasure = "object", zone = "zone" }
+	npc = "npc", rare = "npc", quest = "quest", treasure = "object", zone = "zone", instance = "instance" }
 local localIndex = {} -- kind -> { base = the Codex's blob, blob = it plus the localised lines }
 
 local function localised()
@@ -195,9 +195,26 @@ local function localised()
 end
 
 -- A Codex entity's name in the client's language, or nil; never asks the
--- server (Names.Cached).
+-- server (Names.Cached). A dungeon or raid by its map (Names.Instance).
 local function localName(kind, id)
+	if kind == "instance" then
+		local C = ns.Codex
+		local inst = C and C.Instance and C.Instance(id)
+		local name = inst and type(inst.map) == "number" and ns.Names.Instance(inst.map) or nil
+  if name then return name end
+  local en = C and C.Name and C.Name(kind, id)
+  local translated = en and ns.SendaTranslateText and ns.SendaTranslateText(en)
+  return translated ~= en and translated or nil
+	end
 	local nk = NAMES_KIND[kind]
+	if kind == "instance" and ns.SendaTranslateText then
+		local name = ns.Codex and ns.Codex.Name(kind,id)
+		if name then
+			local translated = ns.SendaTranslateText(name)
+			if translated ~= name then return translated end
+		end
+		return nil
+	end
 	if not nk or type(id) ~= "number" then return nil end
 	if nk == "zone" then return ns.Compat.GetMapName(id) end
 	return ns.Names.Cached(nk, id)
@@ -210,7 +227,7 @@ local function blobOf(kind)
 	if cached and cached.base == blob then return cached.blob end
 	local lines = { blob }
 	for folded, id, quality, st in gmatch(blob, "\2([^\1]*)\1([^,]*),(%d*),(%a?),%d+\n") do
-		local name = localName(kind, tonumber(id))
+		local name = localName(kind, kind == "instance" and id or tonumber(id))
 		if name then
 			local f = sub(fold(name), 2)
 			if f ~= folded and f ~= "" then
@@ -220,7 +237,7 @@ local function blobOf(kind)
 	end
 	local full = table.concat(lines)
 	-- Kept once the names pack is in (or will not come this session).
-	if ns.Names.Ready() then localIndex[kind] = { base = blob, blob = full } end
+	if kind == "instance" or ns.Names.Ready() then localIndex[kind] = { base = blob, blob = full } end
 	return full
 end
 
@@ -245,9 +262,12 @@ local function guideList()
 				end
 			end
 			local where = {}
+			-- The zone as the client names it (its language), else the guide's English.
+			local zone = type(h.zone) == "number" and ns.Compat.MapName(h.zone) or h.zoneName
 			if type(h.zoneName) == "string" then where[#where + 1] = fold(h.zoneName) end
+			if type(zone) == "string" and zone ~= h.zoneName then where[#where + 1] = fold(zone) end
 			if type(h.category) == "string" then where[#where + 1] = fold(h.category) end
-			local sublabel = h.zoneName or h.category
+			local sublabel = zone or h.category
 			if h.minLevel and h.maxLevel then
 				sublabel = (sublabel and (sublabel .. " \194\183 ") or "") .. h.minLevel .. "-" .. h.maxLevel
 			end
@@ -455,6 +475,12 @@ function Search.Query(text, opts)
 		for _, r in ipairs(results) do Search.Subtitle(r) end
 	end
 	return results, counts, more
+end
+
+-- A result's name in the client's language (SendaFH.Names, the client's map
+-- name), or nil on an English client or when nothing has one.
+function Search.LocalName(kind, id)
+	return localised() and localName(kind, id) or nil
 end
 
 -- Fills (once) and returns a result's subtitle: one record decode for a

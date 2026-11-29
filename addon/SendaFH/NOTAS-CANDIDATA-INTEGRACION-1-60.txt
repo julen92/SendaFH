@@ -1,0 +1,11 @@
+SendaFH · candidata local de integración del leveo 1-60 · 22/10/2026
+
+Base conservada: 0.6.0-beta.8, con accesos y revisiones anteriores.
+57 guías, 2347 pasos y 55 enlaces revisados. Cuatro guías corregidas.
+Garras finales de Los Baldíos, materiales de Bartolo en Ventormenta,
+preparación del incienso en las dos llegadas a Cima del Trueno.
+597 simulaciones por guía y 56 recorridos continuos completos.
+57 cargas de partidas y seis pestañas abiertas comprobadas.
+Las simulaciones no equivalen a probar todos los pasos en el servidor.
+Versión sin cambiar. No instalado ni enviado a CurseForge.
+Detalles: Source/docs/REVISION-INTEGRACION-1-60-2026-10-22.md

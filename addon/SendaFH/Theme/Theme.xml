@@ -1,5 +1,8 @@
 <Ui xmlns="http://www.blizzard.com/wow/ui/">
+	<Script file="GameArt.lua"/>
 	<Script file="Theme.lua"/>
+	<Script file="GameSkins.lua"/>
+	<Script file="Atlas.lua"/>
 	<Script file="Anim.lua"/>
 	<Script file="Widgets.lua"/>
 </Ui>

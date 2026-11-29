@@ -23,16 +23,37 @@ local function help(key, text)
 end
 
 local function repairOff() return not QoL.On("autoRepair") end
+local function markOff() return not QoL.On("markTarget") end
+
+-- The eight raid icons, by the client's names, then a new one each press.
+local function markChoices()
+	local list = {}
+	for i = 1, 8 do
+		list[i] = { value = tostring(i), label = "|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_" .. i .. ":0|t " .. (_G["RAID_TARGET_" .. i] or i) }
+	end
+	list[9] = { value = "cycle", label = L["A new one each press"] }
+	return list
+end
 
 register(QUESTING, L["Buttons"], L["Action buttons"], {
 	{ kind = "toggle", key = "qol.itemButton", label = L["Quest item button"],
-		help = L["A button for the current step's quest item, with count, cooldown and range. Bind it under Key Bindings > AddOns."] },
+		help = L["A button for the current step's quest item, with count, cooldown and range. Bind it under Key Bindings > AddOns."] .. " " .. L["Items that start quests appear as soon as they reach your bags. Click the icon to open the quest."] },
 	{ kind = "toggle", key = "qol.targetButton", label = L["Target button"],
 		help = L["Targets the current step's mobs by name; each click moves to the next name. Bindable."] },
+	{ kind = "toggle", key = "qol.rareButton", label = L["Rare button"],
+		help = L["Shows a button that targets a rare SendaFH spotted nearby, until it dies or is out of sight. Bindable."] },
 	{ kind = "toggle", key = "qol.hearthButton", label = L["Hearthstone button"],
 		help = L["Shows your Hearthstone while the guide says to hearth. Bindable."] },
+	{ kind = "toggle", key = "qol.markTarget", label = L["Mark what they target"],
+		help = L["The target button and the step key put a raid icon on the mob and the NPC they target; out of combat, a press that finds neither clears your target. Your party sees the icons; in a raid only the leader and assistants can set them."] },
+	{ kind = "dropdown", key = "qol.markMob", label = L["Icon on mobs"], choices = markChoices, disabled = markOff,
+		help = L["A new one each press skips the NPCs' icon and leaves a mob that has one as it is."] },
+	{ kind = "dropdown", key = "qol.markNpc", label = L["Icon on NPCs"], choices = markChoices, disabled = markOff,
+		help = L["A new one each press, so the last few NPCs keep theirs. Every press counts, even one that marks nothing."] },
 	{ kind = "slider", key = "qol.buttonScale", label = L["Button size"], min = 0.6, max = 1.6, step = 0.05, format = function(v) return math.floor(v * 100 + 0.5) .. "%" end,
-		help = L["Scale of the quest item, Hearthstone and target buttons. Drag one to move them all."] },
+		help = L["Scale of the quest item, Hearthstone, target and rare buttons. Drag one to move them all."] },
+	{ kind = "dropdown", key = "qol.buttonTextSide", label = L["Target name position"], help = L["Where the target's name shows around the target button: right, left, above or below."],
+		choices = { { value = "right", label = L["Right"] }, { value = "left", label = L["Left"] }, { value = "above", label = L["Above"] }, { value = "below", label = L["Below"] } } },
 	{ kind = "button", label = L["Reset button positions"], help = L["Put the buttons back in their default spot."],
 		onClick = function() if QoL.Buttons then QoL.Buttons.ResetPositions() end end },
 })
@@ -63,6 +84,11 @@ register(QOL, L["Travel"], L["Flight masters"], {
 		help = L["Talking to a flight master opens the map directly. Hold Shift for the gossip."] },
 	{ kind = "toggle", key = "qol.flightHighlight", label = L["Mark the route's destination"],
 		help = L["Marks where the travel route flies next on the flight map. You still choose the flight."] },
+})
+
+register(QOL, L["Travel"], L["Hearthstone"], {
+	{ kind = "toggle", key = "qol.autoBind", label = L["Set your home at the guide's inn"],
+		help = L["When the step sets your home and you talk to its innkeeper, binds your Hearthstone there. Never at another inn. Hold Shift to skip."] },
 })
 
 register(QOL, L["Travel"], L["Death"], {
@@ -101,14 +127,38 @@ register(QOL, L["Vendors"], L["Merchants"], {
 		help = L["When the step asks you to buy something and the merchant sells it, buys what you still need after selling and repairing. Optional buys and anything over 50g are left to you. Hold Shift to skip."] },
 })
 
+local function restockSlider(kind, label, step, help)
+	local R = QoL.Restock
+	return { kind = "slider", label = label, min = 0, max = R.LIMITS[kind], step = step,
+		format = function(v) return v > 0 and tostring(math.floor(v + 0.5)) or L["Off"] end,
+		get = function() return R.Get(kind) end, set = function(v) R.Set(kind, v) end,
+		disabled = function() return not QoL.On("restock") end, help = help }
+end
+
+register(QOL, L["Vendors"], L["Restock"], {
+	{ kind = "toggle", key = "qol.restock", label = L["Restock button"] },
+		restockSlider("drink", L["Drinks"], 5, L["Keeps this many drinks in your bags. The merchant's best one for your level is bought."]),
+		restockSlider("food", L["Food"], 5, L["Keeps this much food in your bags. The merchant's best one for your level is bought."]),
+		restockSlider("ammo", L["Ammunition"], 100, L["Keeps this many arrows or shot for the bow, crossbow or gun you wear."]),
+})
+
 register(QOL, L["Vendors"], L["Trainers"], {
+	{ kind = "toggle", key = "qol.trainAllButton", label = L["Train All button"],
+		help = L["Shows a manual Train All button at your class trainer. Hover to see the total cost; only affordable spells are learned when you click."] },
 	{ kind = "toggle", key = "qol.trainAll", label = L["Learn new spells"],
 		help = L["Learns every spell a class trainer offers that you can afford, and prints the total. Profession trainers are left alone. Hold Shift to skip."] },
 })
 
+register(QOL, L["Trackers"], L["Quests"], {
+	{ kind = "toggle", key = "qol.questTimerAlerts", label = L["Timed quest alerts"],
+		help = L["Warns at five minutes and one minute remaining on a quest timer reported by the game."] },
+})
+
 register(QOL, L["Trackers"], L["Experience"], {
 	{ kind = "toggle", key = "qol.xpTracker", label = L["XP tracker"],
-		help = L["XP per hour, time, kills and quests to level, and level splits (/pole xp)."] },
+		help = L["XP per hour, time, kills and quests to level, and level splits (/senda xp)."] },
+	{ kind = "toggle", key = "qol.xpTargetMark", label = L["Guide level on the XP bar"],
+		help = L["A mark at the end of the game's XP bar with the level the guide wants you to reach before it moves on, and how many levels away that is when it is more than one."] },
 	{ kind = "button", label = L["Reset session"], help = L["Start this session's XP per hour from zero."],
 		onClick = function() if QoL.XP then QoL.XP.ResetSession() end end },
 })

@@ -1,6 +1,6 @@
 -- Marks on the client's talent frame (PlayerSpellsFrame.TalentsFrame, from
 -- Blizzard_PlayerSpells): a ring on the plan's next talent whenever a point
--- is unspent, the pick number of each talent's next planned rank (an order,
+-- is unspent, the pick number on that next talent only (an order,
 -- not a level: points can come earlier than one a level), a flag on ranks
 -- the plan does not spend, and a line in the talent's tooltip. Nothing is
 -- muted as "not yet": if the game has given a point, the next pick takes it. Post-hooks only (EventRegistry callbacks, HookScript):
@@ -44,11 +44,11 @@ end
 local function mark(button)
 	local m = marks[button]
 	if m then return m end
-	m = CreateFrame("Frame", nil, button)
+	m = ns.CreateFrameUnder("Frame", nil, button)
 	m:SetPoint("TOPLEFT", button, "TOPLEFT", -3, 3)
 	m:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", 3, -3)
 	m:SetFrameLevel(button:GetFrameLevel() + 5)
-	m.Ring = CreateFrame("Frame", nil, m)
+	m.Ring = ns.CreateFrameUnder("Frame", nil, m)
 	-- Wider than the mark, so the top-right badge sits inside it.
 	m.Ring:SetPoint("TOPLEFT", m, "TOPLEFT", -RING_OUT, RING_OUT)
 	m.Ring:SetPoint("BOTTOMRIGHT", m, "BOTTOMRIGHT", RING_OUT, -RING_OUT)
@@ -56,7 +56,7 @@ local function mark(button)
 		edge(m.Ring, "TOPLEFT", "TOPRIGHT", true), edge(m.Ring, "BOTTOMLEFT", "BOTTOMRIGHT", true),
 		edge(m.Ring, "TOPLEFT", "BOTTOMLEFT"), edge(m.Ring, "TOPRIGHT", "BOTTOMRIGHT"),
 	}
-	m.Badge = CreateFrame("Frame", nil, m)
+	m.Badge = ns.CreateFrameUnder("Frame", nil, m)
 	m.Badge:SetSize(20, 14)
 	-- Top right: Blizzard's rank count sits bottom right, our off-plan flag top left.
 	m.Badge:SetPoint("TOPRIGHT", m, "TOPRIGHT", 2, 2)
@@ -79,8 +79,12 @@ end
 -- What the plan says about a live node: (pick | nil), off-plan ranks, next.
 local function planFor(c, liveID)
 	local id = c.valid.back[liveID]
-	if not id then return nil end
 	local s = c.staged
+	if not id then
+		local key = "live:" .. tostring(liveID)
+		if s.offPlan[key] then return key, nil, s.offPlan[key], false end
+		return nil
+	end
 	return id, s.nodeNext[id], s.offPlan[id], s.next and s.next.node == id
 end
 
@@ -104,21 +108,24 @@ function O.Draw()
 	end
 	pending = false
 	local c = T.Current()
-	if not (c and c.staged and T.Get("overlay") and f:IsShown() and ownActive(f, c)) then return hideAll() end
+	if ns.Hidden() or not (c and c.staged and T.Get("overlay") and f:IsShown() and ownActive(f, c)) then return hideAll() end
 	if not f.EnumerateAllTalentButtons then return hideAll() end
 	local seen = {}
 	for button in f:EnumerateAllTalentButtons() do
 		local liveID = button.GetNodeID and button:GetNodeID()
 		local id, pick, off, isNext = planFor(c, liveID)
-		if not hooked[button] and button.HookScript then
+		-- No tooltip line with the gamepad interface (ns.GamepadUI): its
+		-- navigation runs a button's OnEnter from its own code as it moves.
+		if not hooked[button] and button.HookScript and not ns.GamepadUI() then
 			button:HookScript("OnEnter", onEnter)
 			hooked[button] = true
 		end
 		if id and (pick or off) then
 			local m = mark(button)
 			seen[m] = true
-			m.Ring:SetShown(isNext == true and c.staged.unspent > 0)
-			local badge = pick and T.Get("badges")
+			local showNext = isNext == true and c.staged.unspent > 0
+			m.Ring:SetShown(showNext)
+			local badge = pick and showNext and T.Get("badges")
 			m.Badge:SetShown(badge and true or false)
 			if badge then
 				m.Badge.Text:SetText(tostring(pick.order))
@@ -126,7 +133,7 @@ function O.Draw()
 			end
 			m.Flag:SetShown(off ~= nil)
 			m.psNode = id
-			m:Show()
+			m:SetShown(showNext or off ~= nil)
 		end
 	end
 	for _, m in pairs(marks) do if not seen[m] then m:Hide() end end
@@ -160,7 +167,7 @@ function O.TooltipLine(liveID)
 end
 
 onEnter = function(button)
-	if not T.Get("tooltip") or not GameTooltip or GameTooltip:GetOwner() ~= button then return end
+	if ns.Hidden() or not T.Get("tooltip") or not GameTooltip or GameTooltip:GetOwner() ~= button then return end
 	local f = frame()
 	local c = T.Current()
 	if not (f and c and c.staged and ownActive(f, c)) then return end
@@ -189,3 +196,5 @@ ns.On("TALENTS_UPDATED", function() if attached then O.Queue() end end)
 ns.RegisterEvent("PLAYER_REGEN_ENABLED", function() if pending then O.Queue() end end)
 ns.RegisterEvent("ADDON_LOADED", function(_, name) if name == "Blizzard_PlayerSpells" then O.Attach() end end)
 ns.OnLogin(O.Attach)
+
+ns.On("SENDAFH_HIDDEN", function() if attached then O.Queue() end end)

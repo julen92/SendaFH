@@ -4,7 +4,7 @@
 local Q = SendaFH and SendaFH.QuestDB
 if not (Q and Q.AddData) then return end
 
-Q.AddData("meta", {items=2722,npcs=5179,objects=982,quests=5408,schema=1})
+Q.AddData("meta", {items=2868,npcs=5484,objects=1046,quests=5718,schema=1})
 
 if SendaFH.RegisterMapFrames then
 	SendaFH.RegisterMapFrames({ era = {

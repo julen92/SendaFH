@@ -133,7 +133,7 @@ end
 
 -- kind, id the button should hold now (nil: hidden).
 function Prompts.Wanted()
-	if not ns.Get("nav.castPrompt") then return nil end
+	if ns.ArrowHidden() or not ns.Get("nav.castPrompt") then return nil end
 	local kind, id = Prompts.ActionOf((currentLeg()))
 	if not kind or stepButtonHas(kind, id) then return nil end
 	return kind, id
@@ -418,6 +418,7 @@ function Prompts:OnSettings()
 end
 Nav.RegisterModule(Prompts)
 
+ns.On("SENDAFH_HIDDEN", update)
 ns.On("ROUTE_CHANGED", update)
 ns.On("ROUTE_ADVANCED", update)
 ns.On("WAYPOINT_CHANGED", update)

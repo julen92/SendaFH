@@ -1,0 +1,14 @@
+SendaFH · candidata local sobre 0.6.0-beta.8 · 21/10/2026
+
+Repaso de 15 guías y 825 pasos, de ambas facciones.
+Skyborne Horda: terminar el sello del chamán antes de volver a Hanaa.
+Skyborne Alianza: recoger las presentaciones antes de ir a Rathiril.
+Mulgore: mostrar la molleja durante la caza de aguilones, sin bloquear
+la pasada; recoger la continuación del espíritu antes de bajar a cazar.
+23 correcciones de texto esES/esMX, conservando los nombres regionales.
+Se incluyen los arreglos previos de diálogos y Páramos de Poniente.
+
+Pruebas seleccionadas: 457 pasan, 2 omitidas, 0 fallos.
+186 simulaciones completas de las 15 guías: sin bloqueos.
+Falta la observación en el juego con botín y ofertas reales del servidor.
+No se ha instalado ni publicado esta candidata; la versión no cambia.

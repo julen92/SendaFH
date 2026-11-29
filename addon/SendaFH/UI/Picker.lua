@@ -6,7 +6,7 @@
 -- Left: the hub rail (sections, Options at its foot; below), then the
 -- sidebar: the search under the wordmark, then the categories with their
 -- icons and counts (All, Leveling, Professions, Reputation, Exploration,
--- Legacy, Collectibles, Favorites). A category with no guide for any faction
+-- Legacy, Collectibles, Miscellaneous, Favorites). A category with no guide for any faction
 -- is left out; one empty only for this faction fades and says how to reach
 -- its guides. Dungeons have their own hub section, not a category.
 -- Middle: tabs (Home: Continue cards for the open tabs and the suggested
@@ -21,8 +21,9 @@
 -- guides · 1 open", or the search's result count). The list runs to the
 -- window's bottom.
 -- Right: the selected guide's details: its zone's art from the client (the
--- night band without it) with the title on it, chips (levels, group,
--- faction, races, classes), progress, the facts (what the guide's goal gives
+-- night band without it) with the title on it, chips (levels, on a leveling
+-- guide what its turn-ins are worth in levels with a panel on hover
+-- (UI/LevelTip.lua), group, faction, races, classes), progress, the facts (what the guide's goal gives
 -- and why: a Class guide's `reward`, item and spell icons with the game's
 -- tooltip on hover, and its `why`; steps, the quests this character takes,
 -- the zones in route order, what comes next), pitch, pros and cons,
@@ -47,6 +48,17 @@ local SH = W.SHELL
 local WIN_W = 1120 + SH.rail -- the section rail, then the three panes
 local DETAIL_W = 372 -- the details pane, right
 local MID_W = WIN_W - SH.rail - SH.sidebar - 2 - DETAIL_W -- the list pane, middle
+
+local SIDE_W = SH.sidebar -- the sidebar, left of the list
+
+-- The skin's sizes (Theme.Metric; DIRECTION_B_HALO.md §3: 1100 x 640 beside the rail,
+-- a 230 sidebar, a 380 details pane), read as the window is built.
+local function readSizes()
+	WIN_W = Theme.Metric("pickerW", 1120) + SH.rail
+	DETAIL_W = Theme.Metric("pickerDetail", 372)
+	SIDE_W = Theme.Metric("pickerSidebar", SH.sidebar)
+	MID_W = WIN_W - SH.rail - SIDE_W - 2 - DETAIL_W
+end
 local ROW_X = 12 -- where list rows' grounds start in the middle pane
 local TEXT_X = SH.pad - ROW_X -- text inside a row, on the column's x=32 edge
 local ROW_H, FOLDER_H, CARD_H, CARD_GAP = 28, 32, 78, 10
@@ -78,20 +90,20 @@ local VIEWS = { "home", "browse", "current", "recent" }
 local VIEW_LABEL = { home = L["Home"], browse = L["Browse"], current = L["Current"], recent = L["Recent"] }
 
 -- The guide format's categories, in the order players look for them.
-local CATEGORIES = { "Leveling", "Class", "Professions", "Reputation", "Exploration", "Legacy", "Collectibles" }
+local CATEGORIES = { "Leveling", "Class", "Professions", "Reputation", "Exploration", "Legacy", "Collectibles", "Miscellaneous" }
 P.CATEGORIES = CATEGORIES
 local CATEGORY_RANK = {}
 for i, c in ipairs(CATEGORIES) do CATEGORY_RANK[c] = i end
 local CATEGORY_ICON = {
 	Leveling = "icon-level", Class = "icon-train", Professions = "icon-craft", Reputation = "icon-rep", Exploration = "icon-explore",
-	Legacy = "icon-achieve", Collectibles = "icon-collect", Favorites = "star",
+	Legacy = "icon-achieve", Collectibles = "icon-collect", Miscellaneous = "icon-collect", Favorites = "star",
 }
 P.CATEGORY_ICON = CATEGORY_ICON
 
 local categoryOf = UI.Category
 
 -- Community guide packs: their guides are not in our categories but under
--- the "Guide packs" heading, one entry per pack (key "pack:<id>"); All,
+-- the "Community guides" heading, one entry per pack (key "pack:<id>"); All,
 -- Favorites and search cover every shown guide.
 local PACK = "pack:"
 
@@ -243,8 +255,8 @@ end
 
 -- filter: faction ("Alliance" | "Horde" | "All"); q: search text; cat: a
 -- category, "Favorites" or "All". On the player's own faction only the
--- guides this character can follow are listed (none for other races or
--- classes); the other faction and "All" list every guide.
+-- leveling routes of every race are listed; class and other specialist
+-- guides still match the character. Other factions and "All" list every guide.
 -- -> entries { kind = "folder"|"guide", text, count, guide },
 --    number of guides listed, { [category] = matching guides, Favorites = n }
 --    (before the category filter)
@@ -255,7 +267,7 @@ function P.Entries(filter, q, cat)
 	cat = cat or "All"
 	local mine = UI.PlayerFaction()
 	local player
-	if filter == mine and G and G.GuideMatches and C and C.GetPlayerInfo then
+	if filter == mine and G and G.BrowseMatches and C and C.GetPlayerInfo then
 		local ok, info = pcall(C.GetPlayerInfo)
 		if ok and type(info) == "table" then player = info end
 	end
@@ -268,7 +280,7 @@ function P.Entries(filter, q, cat)
 			if cat == "Favorites" then picked[#picked + 1] = g end
 		end
 		local okFaction = filter == "All" or g.faction == nil or g.faction == filter
-		if okFaction and player and not G.GuideMatches(g, player) then okFaction = false end
+		if okFaction and player and not G.BrowseMatches(g, player) then okFaction = false end
 		if okFaction and hit then
 			local c = bucketOf(g)
 			counts[c] = (counts[c] or 0) + 1
@@ -324,8 +336,9 @@ local function headersById()
 end
 
 -- How to load from the list: a row's tooltip and the empty states.
-local function loadHint()
-	return newTabMode and L["Double-click a guide or press Enter to open it in a new tab."]
+local levelingDetour
+local function loadHint(g)
+	return (newTabMode or (g and levelingDetour(g.id))) and L["Double-click a guide or press Enter to open it in a new tab."]
 		or L["Double-click a guide or press Enter to load it."]
 end
 
@@ -371,8 +384,31 @@ local function guideFacts(g)
 	return f
 end
 
+-- What a guide's turn-ins are worth to this character (Levels.ForGuide),
+-- kept while their level and XP stay the same: a turn-in moves the XP.
+local xpCache = {}
+local function guideXP(id)
+	local Lv = ns.Levels
+	if not (Lv and Lv.ForGuide) then return nil end
+	local p = Lv.Player()
+	local key = (p.level or 0) .. ":" .. (p.xp or 0)
+	local hit = xpCache[id]
+	if hit and hit.key == key then return hit.s end
+	local s = Lv.ForGuide(id, p)
+	-- Nothing yet (no Codex) is asked again: the Codex may load later.
+	if s then xpCache[id] = { key = key, s = s } end
+	return s
+end
+
+-- Whether guide `fromId`'s `next` offers `id` now (an option with `when`
+-- only while it holds: Engine.RouteOffered).
+local function offered(fromId, id)
+	local E = ns.Engine
+	return not (E and E.RouteOffered) or E.RouteOffered(fromId, id)
+end
+
 -- Where a guide leads: "Title (lo-hi)", or "Your choice: A or B" for a
--- route choice; nil at the end of a line.
+-- route choice; nil at the end of a line. Only the options offered now.
 local function nextFact(g, byId)
 	local function named(id)
 		local h = byId[id]
@@ -382,7 +418,7 @@ local function nextFact(g, byId)
 	end
 	if type(g.nextChoices) == "table" then
 		local ids = {}
-		for _, id in ipairs(g.nextChoices) do if byId[id] then ids[#ids + 1] = id end end
+		for _, id in ipairs(g.nextChoices) do if byId[id] and offered(g.id, id) then ids[#ids + 1] = id end end
 		if #ids > 1 then
 			local titles = {}
 			for i, id in ipairs(ids) do titles[i] = byId[id].title or id end
@@ -391,6 +427,7 @@ local function nextFact(g, byId)
 		elseif #ids == 1 then
 			return named(ids[1])
 		end
+		if g.nextWhen then return nil end
 	end
 	return g.next and named(g.next) or nil
 end
@@ -411,6 +448,17 @@ local function load(id, inNewTab)
 end
 P.Load = load
 
+-- A non-leveling guide is a detour from leveling. The primary action keeps the
+-- leveling tab (and its pinned view) open; explicit P.Load(id, false) still
+-- replaces a tab. A full tab bar must never silently replace the route.
+levelingDetour = function(id)
+	local E, G = ns.Engine, ns.Guides
+	local target = id and G and G.Get and G.Get(id)
+	local current = E and E.GetGuide and E.GetGuide()
+	return E and E.OpenTab and target and (target.category or "Leveling") ~= "Leveling"
+		and current and (current.category or "Leveling") == "Leveling" or false
+end
+
 function P.Selected() return uiState().pickerSelected end
 
 function P.Select(id)
@@ -426,7 +474,7 @@ function P.LoadSelected()
 	local tabs = tabsInfo()
 	local open = false
 	for _, t in ipairs(tabs or {}) do if t.guideId == id then open = true end end
-	load(id, newTabMode and not open)
+	load(id, not open and (newTabMode or levelingDetour(id)))
 end
 
 -- "Suggested for you": every leveling guide for the player's level, best
@@ -456,8 +504,9 @@ local function suggestions(byId, tabs, openIndex)
 	for _, t in ipairs(tabs or {}) do
 		local h = byId[t.guideId]
 		if h then
-			add(h.next, true)
-			if type(h.nextChoices) == "table" then for _, c in ipairs(h.nextChoices) do add(c, true) end end
+			for _, c in ipairs(type(h.nextChoices) == "table" and h.nextChoices or { h.next }) do
+				if offered(h.id, c) then add(c, true) end
+			end
 		end
 	end
 	return out
@@ -537,7 +586,7 @@ end
 -- note: the right-hand text ("Tab 2", "Tab 2 · 25%"), or nil.
 local function paintRow(r, g, note, width)
 	r.psGuide = g
-	r.psTip = loadHint()
+	r.psTip = loadHint(g)
 	local sel = P.Selected() == g.id
 	r.Selected:SetShown(sel)
 	r.Bar:SetShown(sel)
@@ -629,7 +678,7 @@ local function layoutCards(tabs, active, byId, y)
 		c.Title:SetText(t.title or t.guideId)
 		local total = t.total or t.stepCount or 0
 		if t.complete then
-			c.Step:SetText(L["Complete"])
+			c.Step:SetText(ns.LC("guide status", "Completed"))
 		elseif t.stepIndex then
 			c.Step:SetText(string.format(L["Step %d of %d"], t.stepIndex, t.stepCount or 0))
 		else
@@ -687,8 +736,10 @@ local function factRow(i)
 	if f then return f end
 	f = {}
 	f.Label = W.Text(details, "small", "textMuted")
-	f.Label:SetWidth(FACT_W)
+	f.Label:SetWidth(FACT_W - 8) -- 8px clear of the value; a long label wraps
+	f.Label:SetWordWrap(true)
 	f.Label:SetJustifyH("LEFT")
+	f.Label:SetJustifyV("TOP")
 	f.Value = W.Text(details, "note", "text")
 	f.Value:SetWidth(DETAIL_W - DPAD * 2 - FACT_W)
 	f.Value:SetJustifyH("LEFT")
@@ -764,13 +815,13 @@ local function paintReward(t, e)
 	if e.item then
 		W.PrefetchItem(e.item)
 		icon = C.ItemIcon and C.ItemIcon(e.item)
-		name = e.itemName or (L["Item"] .. " " .. e.item)
+		name = ns.Names.Item(e.item) or e.itemName or (L["Item"] .. " " .. e.item)
 		local q = (C.GetItemQuality and C.GetItemQuality(e.item)) or e.quality
 		hex = q and C.ItemQualityHex and C.ItemQualityHex(q)
 	elseif e.spell then
 		W.PrefetchSpell(e.spell)
 		icon = C.SpellIcon and C.SpellIcon(e.spell)
-		name = e.spellName or (L["Spell"] .. " " .. e.spell)
+		name = ns.Names.Spell(e.spell) or e.spellName or (L["Spell"] .. " " .. e.spell)
 	else
 		name = e.text or ""
 	end
@@ -860,6 +911,9 @@ local function buildDetails()
 	end)
 
 	d.Chips = {}
+	-- What a leveling guide is worth in levels; hovering opens its panel
+	-- (UI/LevelTip.lua) on the window.
+	d.XP = UI.LevelTip.Chip(d, win)
 	d.ProgLabel = W.Text(d, "small", "textDim")
 	d.ProgPct = W.Text(d, "number", "textDim")
 	d.ProgPct:SetJustifyH("RIGHT")
@@ -889,7 +943,7 @@ local function buildDetails()
 	d.Pros, d.Cons = {}, {}
 
 	-- Load: into the current tab; Continue on a guide already open.
-	d.Load = W.Button(d, L["Load guide"], function() load(P.Selected(), false) end, { primary = true, height = 32 })
+	d.Load = W.Button(d, L["Load guide"], function() load(P.Selected(), levelingDetour(P.Selected())) end, { primary = true, height = 32 })
 	d.NewTab = W.Button(d, L["Open in new tab"], function() load(P.Selected(), true) end, { height = 32, icon = "plus" })
 	d.NewTab:SetPoint("BOTTOMRIGHT", d, "BOTTOMRIGHT", -DPAD, DPAD)
 	d.Load:SetPoint("BOTTOMLEFT", d, "BOTTOMLEFT", DPAD, DPAD)
@@ -925,7 +979,8 @@ local function setPrimary(b, on)
 end
 
 -- A guide's credits: "By <author>" for ours; for a pack's guide "By
--- <author> · <pack title> <version> · <licence>". The author is the guide's
+-- <author> · <pack title> <version> · <licence>" (an imported guide: "By
+-- <author> · Imported · <its own licence>"). The author is the guide's
 -- own, else its pack's. -> text or nil, the pack's source or nil
 function P.Credits(g)
 	if not g then return nil end
@@ -937,7 +992,8 @@ function P.Credits(g)
 	if author then parts[1] = string.format(L["By %s"], author) end
 	if pack then
 		parts[#parts + 1] = (pack.title or pack.id) .. (pack.version and (" " .. pack.version) or "")
-		if pack.license then parts[#parts + 1] = pack.license end
+		local license = pack.license or (pack.imported and type(g.license) == "string" and g.license or nil)
+		if license then parts[#parts + 1] = license end
 	end
 	if #parts == 0 then return nil end
 	return table.concat(parts, DOT), pack and pack.source or nil
@@ -954,6 +1010,7 @@ local function renderDetails(byId, tabs, active)
 		d.psArt = ZoneArt.Paint(d.Art, nil, nil, nil, 1)
 		for _, p in ipairs(parts) do p:Hide() end
 		for _, c in ipairs(d.Chips) do c:Hide() end
+		UI.LevelTip.Set(d.XP, nil)
 		for _, f in ipairs(d.Facts) do
 			f.Label:Hide()
 			f.Value:Hide()
@@ -975,28 +1032,43 @@ local function renderDetails(byId, tabs, active)
 	d.Star.psTip = fav and L["Remove from favourites"] or L["Add to favourites"]
 	d.Title:SetText(g.title or g.id)
 
-	-- Chips: levels, group content, faction, races, classes; on two lines at most.
+	-- Chips: levels, what a leveling guide is worth in levels, group content,
+	-- faction, races, classes; on two lines at most.
 	local y = ART_H + 16
 	local n, x, line, full = 0, DPAD, 0, false
-	local function addChip(text, kind)
-		if full then return end
-		local c = detailChip(n + 1)
-		local w = W.SetChip(c, text, kind)
+	local function place(c, w)
+		if full then
+			c:Hide()
+			return false
+		end
 		if x > DPAD and x + w > DPAD + inner then
 			if line == 1 then
 				c:Hide()
 				full = true
-				return
+				return false
 			end
 			line, x = 1, DPAD
 		end
-		n = n + 1
 		c:ClearAllPoints()
 		c:SetPoint("TOPLEFT", d, "TOPLEFT", x, -(y + line * (W.CHIP_H + 6)))
 		x = x + w + 6
+		return true
+	end
+	local function addChip(text, kind)
+		if full then return end
+		local c = detailChip(n + 1)
+		if place(c, W.SetChip(c, text, kind)) then n = n + 1 end
 	end
 	local lv = UI.LevelRange(g.minLevel, g.maxLevel)
 	if lv then addChip(L["Levels"] .. " " .. lv, "accent") end
+	local xw = UI.LevelTip.Set(d.XP, g.category == "Leveling" and guideXP(g.id) or nil,
+		{ head = L["If you finish this guide"], need = L["You are level %d. Level %d is recommended for this guide; from there:"] })
+	if xw and place(d.XP, xw) then
+		-- Its panel starts on the details' text edge, not the chip's: the
+		-- pane ends at the window's right edge.
+		local _, _, _, cx = d.XP:GetPoint(1)
+		d.XP.psTipX = DPAD - (cx or DPAD)
+	end
 	if g.group == true then addChip(L["Group"], "dungeon") end
 	addChip(ns.FactionName(g.faction) or L["Both factions"])
 	if type(g.races) == "table" then for _, race in ipairs(g.races) do addChip(UI.RaceName(race)) end end
@@ -1064,11 +1136,20 @@ local function renderDetails(byId, tabs, active)
 	d.FactRule:SetShown(#facts > 0)
 	local shownFacts, shownRewards, nTiles = {}, {}, 0
 	if #facts > 0 then y = y + 1 + 16 end
+	-- The label column: FACT_W, or wider by what a label's longest word
+	-- needs ("Choisissez-en"), so a label wraps between words only.
+	local factW = FACT_W
+	for i, f in ipairs(facts) do
+		for word in f[1]:gmatch("%S+") do factW = max(factW, math.ceil(W.TextWidth(factRow(i).Label, word)) + 8) end
+	end
+	local valueW = DETAIL_W - DPAD * 2 - factW
 	for i, f in ipairs(facts) do
 		local row = factRow(i)
+		row.Label:SetWidth(factW - 8)
 		row.Label:SetText(f[1])
 		row.Label:ClearAllPoints()
 		row.Label:Show()
+		row.Value:SetWidth(valueW)
 		if f.rewards then
 			-- The label sits on the first tile's text line.
 			row.Label:SetPoint("TOPLEFT", d, "TOPLEFT", DPAD, -(y + (REWARD_H - row.Label:GetStringHeight()) / 2))
@@ -1077,8 +1158,10 @@ local function renderDetails(byId, tabs, active)
 			for k, e in ipairs(f.rewards) do
 				nTiles = nTiles + 1
 				local t = rewardTile(nTiles)
+				t:SetWidth(valueW)
+				t.Name:SetWidth(valueW - REWARD_H - 8)
 				t:ClearAllPoints()
-				t:SetPoint("TOPLEFT", d, "TOPLEFT", DPAD + FACT_W, -y)
+				t:SetPoint("TOPLEFT", d, "TOPLEFT", DPAD + factW, -y)
 				names[k] = paintReward(t, e)
 				shownRewards[#shownRewards + 1] = { kind = e.item and "item" or e.spell and "spell" or "text", id = e.item or e.spell, name = names[k], choice = e.choice and true or nil }
 				t:Show()
@@ -1091,7 +1174,7 @@ local function renderDetails(byId, tabs, active)
 			if type(f[2]) == "table" then fitZones(row.Value, f[2]) else row.Value:SetText(f[2]) end
 			row.Label:SetPoint("TOPLEFT", d, "TOPLEFT", DPAD, -(y + 1))
 			row.Value:ClearAllPoints()
-			row.Value:SetPoint("TOPLEFT", d, "TOPLEFT", DPAD + FACT_W, -y)
+			row.Value:SetPoint("TOPLEFT", d, "TOPLEFT", DPAD + factW, -y)
 			row.Value:Show()
 			y = y + max(row.Value:GetStringHeight(), row.Label:GetStringHeight()) + FACT_GAP
 			shownFacts[i] = { f[1], row.Value:GetText() }
@@ -1169,9 +1252,11 @@ local function renderDetails(byId, tabs, active)
 	-- Buttons: Load and Open in new tab; on a guide already open, Continue
 	-- alone at full width.
 	local hasTabs = E and E.OpenTab and true or false
-	W.SetButtonText(d.Load, tab and L["Continue"] or L["Load guide"])
-	d.Load.psTip = tab and string.format(L["Switch to tab %d."], tabIndex) or L["Load into the current tab."]
-	if hasTabs and not tab then
+	local detour = not tab and levelingDetour(g.id)
+	W.SetButtonText(d.Load, tab and L["Continue"] or (detour and L["Open in new tab"] or L["Load guide"]))
+	d.Load.psTip = tab and string.format(L["Switch to tab %d."], tabIndex)
+		or (detour and L["Keep your leveling guide open while following this class guide."] or L["Load into the current tab."])
+	if hasTabs and not tab and not detour then
 		d.NewTab:Show()
 		setButtonWidth(d.NewTab, nil)
 		setButtonWidth(d.Load, inner - d.NewTab:GetWidth() - 8)
@@ -1208,10 +1293,10 @@ local function navItems(counts, total)
 		if exists[c] then items[#items + 1] = { key = c, label = L[c], icon = CATEGORY_ICON[c], count = counts[c] or 0 } end
 	end
 	items[#items + 1] = { key = "Favorites", label = L["Favourites"], icon = CATEGORY_ICON.Favorites, count = counts.Favorites or 0 }
-	-- Guide packs: one entry per shown pack with guides, "<title> · <author>".
+	-- Community guides: one entry per shown pack with guides, "<title> · <author>".
 	if #packs > 0 then
 		table.sort(packs, function(a, b) return (a.title or a.id):lower() < (b.title or b.id):lower() end)
-		items[#items + 1] = { key = "", heading = true, label = L["Guide packs"] }
+		items[#items + 1] = { key = "", heading = true, label = L["Community guides"] }
 		for _, r in ipairs(packs) do
 			local label = r.title or r.id
 			if r.author then label = label .. DOT .. r.author end
@@ -1306,6 +1391,18 @@ function P.ShowSection(key)
 	if win and win:IsShown() then P.Render() end
 end
 
+-- The section `delta` away on the rail (LB / RB on a gamepad).
+function P.StepSection(delta)
+	local cur = P.Section()
+	for i, s in ipairs(sections) do
+		if s.key == cur then
+			local to = sections[i + delta]
+			if to then P.ShowSection(to.key) end
+			return
+		end
+	end
+end
+
 -- The hub's search wordings, longest first: the box shows the first that fits.
 local HUB_SEARCH = { L["Search guides, items, NPCs"], L["Search guides, items"], L["Search"] }
 
@@ -1345,10 +1442,24 @@ local function renderSection(s)
 	f:SetPoint("BOTTOMRIGHT", win.Main, "BOTTOMRIGHT", 0, 0)
 end
 
--- The hub's sections as rail items (the settings window shows the same rail).
+-- The hub's sections as rail items (the settings window shows the same rail);
+-- a section with `foot = true` sits at the rail's foot instead, above
+-- Options (P.FootItems).
 function P.RailItems()
 	local items = {}
-	for i, s in ipairs(sections) do items[i] = { key = s.key, label = s.label or s.key, icon = s.icon } end
+	for _, s in ipairs(sections) do
+		if not s.foot then items[#items + 1] = { key = s.key, label = s.label or s.key, icon = s.icon } end
+	end
+	return items
+end
+
+-- The rail's foot from the bottom up: Options (onOptions opens the settings;
+-- nil: the shell's own onSelect), then every `foot` section above it.
+function P.FootItems(onOptions)
+	local items = { { key = "Options", label = L["Options"], icon = "sliders", tip = L["Options"], onClick = onOptions } }
+	for _, s in ipairs(sections) do
+		if s.foot then items[#items + 1] = { key = s.key, label = s.label or s.key, icon = s.icon } end
+	end
 	return items
 end
 
@@ -1362,12 +1473,10 @@ function P.TakePlace(to, from)
 	to:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left * k, top * k)
 end
 
--- The rail: every section, Options at its foot.
+-- The rail: every section, Options at its foot with the foot sections above it.
 local function renderRail()
-	P.railShown = W.ShellRail(win, P.RailItems(), {
-		{ key = "Options", label = L["Options"], icon = "sliders", tip = L["Options"],
-			onClick = function() if UI.ShowOptions then UI.ShowOptions() end end },
-	}, section or GUIDES.key, function(key) P.ShowSection(key) end)
+	P.railShown = W.ShellRail(win, P.RailItems(), P.FootItems(function() if UI.ShowOptions then UI.ShowOptions() end end),
+		section or GUIDES.key, function(key) P.ShowSection(key) end)
 end
 
 -- The sidebar index of a section: its own nav, or for a one-view section
@@ -1397,6 +1506,7 @@ function P.Render()
 	end
 	for _, s in ipairs(sections) do if s.psFrame then s.psFrame:Hide() end end
 	local filter = factionFilter()
+	if ns.Guides and ns.Guides.LoadFaction and ns.Guides.LoadFaction(filter) then return end
 	-- A pack entry whose pack was hidden or holds no guides, or a category no
 	-- shown guide is in (its pack was switched off): back to All.
 	if category:sub(1, #PACK) == PACK then
@@ -1419,7 +1529,7 @@ function P.Render()
 	navTips(filter)
 	local tabsList = {}
 	for i, v in ipairs(VIEWS) do tabsList[i] = { key = v, label = VIEW_LABEL[v] } end
-	W.ShellTabs(win, tabsList, view, function(key) P.SetView(key) end)
+	W.ShellTabs(win, tabsList, view, function(key) P.SetView(key) end, { filters = segButtons, width = MID_W })
 	paintSegments(filter)
 
 	local byId = headersById()
@@ -1515,8 +1625,8 @@ function P.Render()
 		if n == 0 and not (query ~= "" and UI.LookupCount and UI.LookupCount() > 0) then
 			if #(ns.Guides and ns.Guides.List and ns.Guides.List() or {}) == 0 then
 				empty = (UI.Packs and UI.Packs.AnySwitchedOff())
-					and L["No guides shown: the guide packs are switched off. Turn one on under Options, Guide packs (/sendafh packs)."]
-					or L["No guides installed. Enable SendaFH Guides or a guide pack in the AddOns list on the character screen, then reload."]
+					and L["No guides shown: the community addons are switched off. Turn one on under Options, Community guides (/sendafh packs)."]
+					or L["No guides installed. Enable SendaFH Guides or a community addon in the AddOns list on the character screen, then reload."]
 			elseif query ~= "" then
 				empty = string.format(L["No guides match \226\128\156%s\226\128\157."], query)
 			elseif category == "Favorites" then
@@ -1651,8 +1761,10 @@ local function onSearch(text)
 end
 
 local function build()
+	readSizes()
 	win = W.Shell("SendaFHPicker", {
-		width = WIN_W, rail = true, title = L["Guides"], scalePath = "ui.menuScale", searchPlaceholder = HUB_SEARCH,
+		width = WIN_W, height = Theme.Metric("pickerH", SH.height), sidebar = SIDE_W,
+		rail = true, title = L["Guides"], scalePath = "ui.menuScale", searchPlaceholder = HUB_SEARCH,
 		onSearch = onSearch,
 	})
 	P.frame = win
@@ -1689,9 +1801,8 @@ local function build()
 	win.Empty:Hide()
 	W.ShellFooter(win, nil, nil)
 
-	-- The faction filter, at the right of the tab row, centred in it; its
-	-- right edge mirrors the first tab's left (SH.pad - 12).
-	local x = -(SH.pad - 12)
+	-- The shell measures these with the current font and reserves a separate
+	-- row whenever they cannot share the navigation band.
 	for i = #FACTIONS, 1, -1 do
 		local f = FACTIONS[i]
 		local b = CreateFrame("Button", nil, win.TabRow)
@@ -1702,17 +1813,42 @@ local function build()
 		b.Label = W.Text(b, "small", "textMuted")
 		b.Label:SetPoint("CENTER", b, "CENTER", 0, 0)
 		b.Label:SetText(f == "All" and L["All"] or ns.FactionName(f))
-		b:SetWidth(floor(b.Label:GetStringWidth() + 20 + 0.5))
-		b:SetPoint("RIGHT", win.TabRow, "RIGHT", x, 0)
 		b:SetScript("OnClick", function(self) ns.Set("ui.pickerFaction", self.psKey) end)
 		b.psTip = L["Faction filter"]
-		x = x - b:GetWidth() - 2
 		segButtons[i] = b
 	end
 	win.factionButtons = segButtons
 
 	buildDetails()
 	win:HookScript("OnShow", function() P.Render() end)
+	-- A gamepad moves through the hub (UI/Gamepad.lua): LB / RB step the
+	-- rail's sections, X loads the guide on a focused row.
+	if ns.Gamepad and ns.Gamepad.Register then
+		ns.Gamepad.Register(win, {
+			initial = function(rows)
+				local first
+				for i, w in ipairs(rows) do
+					if ns.Gamepad.Within(w, win.Main) and w.psKey == nil then
+						if w.psGuide and w.psGuide.id == P.Selected() then return i end
+						first = first or i
+					end
+				end
+				return first
+			end,
+			prevTab = function() P.StepSection(-1) end,
+			nextTab = function() P.StepSection(1) end,
+			tabsLabel = L["Sections"],
+			-- The close sits among the details' own buttons: B goes in the hint bar.
+			close = false,
+			x = function(w)
+				if w and w.psGuide and w.psGuide.id then
+					P.Select(w.psGuide.id)
+					P.LoadSelected()
+				end
+			end,
+			xLabel = function(w) return w.psGuide and L["Load guide"] or nil end,
+		})
+	end
 end
 
 -- opts: { newTab = true } when loading should open a new tab.
@@ -1740,6 +1876,12 @@ function UI.ShowPicker(opts)
 	end
 	if settings then settings:Hide() end
 end
+
+-- A new font measures the rail, the sidebar and the details' label column
+-- anew: the hub on screen renders again.
+W.OnFontChanged(function()
+	if win and win:IsShown() then P.Render() end
+end)
 
 function P.SetQuery(text)
 	if not win then build() end

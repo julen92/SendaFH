@@ -1,0 +1,40 @@
+{
+  "version": "0.6.6",
+  "previous_version": "0.6.5",
+  "channel": "beta",
+  "in_game_validated": false,
+  "source_sha256": "9f4e90f8fb0f2f1c207117a37c511c2f581a93600a9c11cc52f9e0b72541f381",
+  "upstream_version": "v0.4.3.1",
+  "upstream_commit": "efccd3c027327537746819a6e60ec689ca2e6a71",
+  "upstream_scope": "Selective integration of class-set quests, quest givers, pylon objectives, Hyjal sequencing, tailoring and walking-route recovery. Senda retains its terrain, localized guides and progress migrations.",
+  "toc_files": [
+    "SendaFH/SendaFH.toc",
+    "SendaFH_Codex/SendaFH_Codex.toc",
+    "SendaFH_Guides/SendaFH_Guides.toc",
+    "SendaFH_Guides_Alliance/SendaFH_Guides_Alliance.toc",
+    "SendaFH_Guides_Dwarf/SendaFH_Guides_Dwarf.toc",
+    "SendaFH_Guides_Gnome/SendaFH_Guides_Gnome.toc",
+    "SendaFH_Guides_Horde/SendaFH_Guides_Horde.toc",
+    "SendaFH_Guides_Orc/SendaFH_Guides_Orc.toc",
+    "SendaFH_Guides_Troll/SendaFH_Guides_Troll.toc",
+    "SendaFH_Guides_esES/SendaFH_Guides_esES.toc",
+    "SendaFH_Guides_esMX/SendaFH_Guides_esMX.toc",
+    "SendaFH_ItemDB/SendaFH_ItemDB.toc",
+    "SendaFH_Names_esES/SendaFH_Names_esES.toc",
+    "SendaFH_Names_esMX/SendaFH_Names_esMX.toc",
+    "SendaFH_Nav/SendaFH_Nav.toc",
+    "SendaFH_Nav_EK/SendaFH_Nav_EK.toc",
+    "SendaFH_Nav_Kalimdor/SendaFH_Nav_Kalimdor.toc",
+    "SendaFH_QuestDB/SendaFH_QuestDB.toc"
+  ],
+  "published_base_sha256": "9f4e90f8fb0f2f1c207117a37c511c2f581a93600a9c11cc52f9e0b72541f381",
+  "publication_status": "not_uploaded",
+  "previous_package_sha256": "9f4e90f8fb0f2f1c207117a37c511c2f581a93600a9c11cc52f9e0b72541f381",
+  "upstream_archive_sha256": "03931b56f86c6c31325ab7f4fa19b8ae482fdef6185c010b4341190dbe3863e1",
+  "navigation_references": [
+    "64ca36e190b864c36393af87f1b08b5aa9d2c913",
+    "80c765a25580da382e1a55dcc9b5d6e5a915d38c"
+  ],
+  "revision": 1,
+  "previous_revision": 3
+}

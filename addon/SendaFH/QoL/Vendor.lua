@@ -41,6 +41,9 @@ local function junkAt(bag, slot)
 	if info.quality ~= Client.QUALITY_POOR then return nil end
 	local id = info.itemID
 	if not id then return nil end
+	if QoL.Kept and QoL.Kept(id) then return nil end
+	local Q = ns.QuestDB
+	if Q and Q.ItemWarning and Q.ItemWarning(id) then return nil end
 	local price = Client.SellPrice(id)
 	if not price or price <= 0 then return nil end
 	return id, info.stackCount or 1, price

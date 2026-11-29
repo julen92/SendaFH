@@ -57,10 +57,12 @@ Q.OPTIONS = {
 	{
 		page = L["Questing"], tab = L["Quests"], section = L["Tooltips and quest log"],
 		controls = {
+			{ kind = "toggle", key = "qol.questItemWarnings", label = L["Quest item warnings"], disabled = dbOff,
+				help = L["Mark items needed by quests and warn when you sell or delete one."] },
 			{ kind = "toggle", key = "qol.questTooltips", label = L["Quest tooltips"], disabled = dbOff,
 				help = L["Name the quests a mob, item or object is for, with your progress."] },
 			{ kind = "toggle", key = "qol.nameplateIcons", label = L["Nameplate icons"], disabled = dbOff,
-				help = L["Show a quest icon on nameplates of mobs you still need."] },
+				help = L["Mark mobs needed by the current guide step, including item drops, with an icon and progress. Without a guide, use your quest log. Enemy nameplates must be visible (V)."] },
 			{ kind = "toggle", key = "qol.questLevels", label = L["Quest levels"],
 				help = L["Show quest levels, like [12], wherever the game lists quests without them."] },
 		},

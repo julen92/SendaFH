@@ -133,6 +133,7 @@ end
 local added = setmetatable({}, { __mode = "k" })
 
 local function decorate(kind, tooltip, key, ...)
+	if ns.Hidden() then return 0 end
 	local before = numLines(tooltip)
 	local last = added[tooltip]
 	if last and last.key == key and last.kind == kind and before and before >= last.lines then return 0 end
@@ -273,7 +274,7 @@ end
 ---------------------------------------------------------------------------
 
 local function itemClick(link)
-	if type(link) ~= "string" or secret(link) then return end
+	if type(link) ~= "string" or secret(link) or ns.Hidden() then return end
 	local id = idOfLink(link)
 	if not id then return end
 	run("click", link, id)

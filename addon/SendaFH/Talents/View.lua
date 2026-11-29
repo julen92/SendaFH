@@ -125,7 +125,7 @@ function TV.Build(parent, shell)
 end
 
 local function detailWidth()
-	local full = shellRef and (shellRef:GetWidth() - (shellRef.psRail or 0) - SH.sidebar - 2) or 0
+	local full = shellRef and (shellRef:GetWidth() - (shellRef.psRail or 0) - (shellRef.psSidebar or SH.sidebar) - 2) or 0
 	if full <= 0 then full = 878 end
 	return full - LIST_W
 end
@@ -203,7 +203,7 @@ end
 
 local REASONS = {
 	off = L["Talent plans are turned off. Turn them on under Options > Questing > Talents."],
-	class = L["Talent plans cover the Paladin for now. More classes will follow."],
+	class = L["No talent plan is available for your class."],
 	noconfig = L["The talent tree is not loaded yet. It will be once you are in the world."],
 	notree = L["The talent tree is not loaded yet. It will be once you are in the world."],
 }
@@ -233,7 +233,8 @@ local function renderList(build, c, valid)
 		r:SetPoint("TOPLEFT", list.Scroll.Child, "TOPLEFT", ROW_X, -y)
 		r:SetWidth(LIST_W - ROW_X * 2)
 		local n = build.data.nodes[p.node]
-		local done = s and (p.order < (s.next and s.next.order or math.huge))
+		local done = s and (s.ranks[p.node] or 0) >= p.rank
+		r.psLearned = done and true or false
 		local isNext = s and s.next == p
 		r.Selected:SetShown(isNext or false)
 		r.Bar:SetShown(isNext or false)
@@ -285,9 +286,9 @@ function TV.Render()
 		return
 	end
 	local followed = c and c.build or T.ActiveBuild(data)
-	local spec = tab or followed.spec
+	local key = tab or followed.key
 	local build = data.builds[1]
-	for _, b in ipairs(data.builds) do if b.spec == spec then build = b end end
+	for _, b in ipairs(data.builds) do if b.key == key then build = b; break end end
 	local mine = build == followed
 	if shellRef then
 		W.ShellTitle(shellRef, L["Talents"], format(L["%s plan for %s"], followed.specName, UnitClass("player") or "")
@@ -334,7 +335,14 @@ local function repaint()
 end
 
 function TV.SetTab(key)
-	tab = tonumber(key)
+	-- Accept old numeric sidebar selections, but keep variants with the same
+	-- tree (Feral damage / bear tank) distinct by their stable plan key.
+	local data = T.Data()
+	local number = tonumber(key)
+	if number and data then
+		for _, b in ipairs(data.builds) do if b.spec == number then key = b.key; break end end
+	end
+	tab = key
 	if list then W.ScrollTo(list.Scroll, 0) end
 	if detail then W.ScrollTo(detail.Scroll, 0) end
 	repaint()
@@ -348,18 +356,18 @@ function TV.Nav()
 	local followed = c and c.build or T.ActiveBuild(data)
 	local out = {}
 	for _, b in ipairs(data.builds) do
-		out[#out + 1] = { key = tostring(b.spec), label = b.specName, icon = b == followed and "icon-learn" or nil, count = b.split }
+		out[#out + 1] = { key = b.key, label = b.specName, icon = b == followed and "icon-learn" or nil, count = b.split }
 	end
-	return out, tostring(tab or followed.spec)
+	return out, tab or followed.key
 end
 
 function TV.Follow()
 	local data = T.Data()
 	if not data then return end
 	local c = T.Current()
-	local spec = tab or (c and c.build and c.build.spec) or T.ActiveBuild(data).spec
+	local key = tab or (c and c.build and c.build.key) or T.ActiveBuild(data).key
 	for _, b in ipairs(data.builds) do
-		if b.spec == spec then return T.Choose(b.key) end
+		if b.key == key then return T.Choose(b.key) end
 	end
 end
 

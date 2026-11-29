@@ -1,28 +1,39 @@
 -- Action buttons: the quest item button, the Hearthstone button and the
--- target button. Each is a named secure button (bindable as
+-- target button and the rare button. Each is a named secure button (bindable as
 -- `CLICK <name>:LeftButton`); what it does is set through attributes, and
 -- every attribute, Show/Hide, scale or position change goes through
 -- QoL.Secure, so in combat it waits for PLAYER_REGEN_ENABLED while the button
 -- keeps doing what it did. Icon, count, cooldown and range tint are plain
 -- textures and update at any time.
 --
---   Quest item: the active tab's current `use` goal item; else the quest log
+--   Quest item: a held item that starts an open accept goal; else the active
+--     tab's current `use` goal item; else the quest log
 --     item of a quest in the current step; else a usable quest item in the
 --     bags that one of the step's open quests handed over when taken
 --     (SendaFH.QuestDB; none without it), never one left from another quest.
 --   Hearthstone: while the current step has an open `hearth` goal.
 --   Target: /targetexact for the current step's kill targets and the mobs
---     that drop its collect items (SendaFH.QuestDB when loaded); every click
---     moves the next name to the front.
+--     that drop its collect items: the ones the guide sends you to for that
+--     goal (`fromNpcs`), then the item's own droppers (SendaFH.QuestDB when
+--     loaded), passing over corpses; every click moves the next name to the
+--     front.
+--   Rare: /targetexact for the rares in range (SendaFH.Rares.Nearby): the
+--     button comes up when the addon spots one and goes when it dies or is
+--     out of sight; every click moves the next name to the front.
 --   Step key: no button on screen, only a binding: the first open goal it can
 --     act on, in guide order (a use goal's item, a hearth goal's Hearthstone,
 --     a kill or collect's mobs, an NPC goal's NPC by name), else the quest
---     item. Independent of the three buttons' settings.
+--     item. Independent of the buttons' settings.
+--   Mark target (off by default): the target button and the step key clear
+--     the target first (out of combat) and end their macro with /tm, an icon
+--     on a live hostile target (skull unless set) or an NPC (star), or a new
+--     one each press (Buttons.MarkLine).
 --
--- The buttons hang off one holder: hearth above the item, target below. A
--- left-drag on any of them moves the set (out of combat); the position is
--- per character, so the Hearthstone button, shown only for hearth goals,
--- appears in its slot of the moved set.
+-- The buttons hang off one holder: hearth above the item, target and rare
+-- below. A left-drag on any of them moves the set (out of combat; with
+-- ui.lockHud on, only a Shift-drag); the position is per character, so the
+-- Hearthstone button, shown only for hearth goals, appears in its slot of the
+-- moved set.
 
 local ADDON, ns = ...
 local L = ns.L
@@ -44,7 +55,7 @@ QoL.Buttons = Buttons
 -- button's slot above (+) or below (-) it, GAP button units apart.
 local DEFAULT_POS = { "CENTER", "CENTER", 260, -140 }
 local GAP = 44
-local SLOT = { SendaFHHearthButton = 1, SendaFHQuestItemButton = 0, SendaFHTargetButton = -1 }
+local SLOT = { SendaFHHearthButton = 1, SendaFHQuestItemButton = 0, SendaFHTargetButton = -1, SendaFHRareButton = -2 }
 
 local function Theme() return ns.Theme end
 
@@ -148,6 +159,8 @@ local function onDragStart(b)
 	if QoL.InLockdown() then return end
 	b.dragging = true
 	useOnKeyDown(b, true)
+	-- Locked: still a drag, so its release uses nothing, but the set stays.
+	if ns.DragLocked() then return end
 	moving = true
 	holder:StartMoving()
 end
@@ -176,6 +189,40 @@ end
 local function refreshHotkey(b)
 	local t = bindingText(b)
 	b.Hotkey:SetText(t or "")
+end
+
+-- The label's anchor pair for each qol.buttonTextSide: label point, button point, x, y.
+local LABEL_SIDE = {
+	right = { "LEFT", "RIGHT", 8, 0 },
+	left = { "RIGHT", "LEFT", -8, 0 },
+	above = { "BOTTOM", "TOP", 0, 4 },
+	below = { "TOP", "BOTTOM", 0, -4 },
+}
+
+-- Above sits over the shown buttons stacked on top of b (the quest item
+-- button over the target button, the Hearthstone over that), not in the 8 px
+-- gap between them, where it would run into the button above.
+local function placeLabel(b)
+	local a = LABEL_SIDE[ns.Get("qol.buttonTextSide")] or LABEL_SIDE.right
+	-- The rare button sits under the target button, whose name has the space
+	-- above: a rare's name goes below instead.
+	if a == LABEL_SIDE.above and b:GetName() == "SendaFHRareButton" then a = LABEL_SIDE.below end
+	local to = b
+	if a == LABEL_SIDE.above and set then
+		local slot, moved = SLOT[b:GetName()], true
+		while moved do
+			moved = false
+			for i = 1, #set do
+				local o = set[i]
+				if SLOT[o:GetName()] == slot + 1 and o:IsShown() then
+					to, slot, moved = o, slot + 1, true
+					break
+				end
+			end
+		end
+	end
+	b.Label:ClearAllPoints()
+	b.Label:SetPoint(a[1], to, a[2], a[3], a[4])
 end
 
 local function newButton(name, onEnter)
@@ -224,8 +271,8 @@ local function newButton(name, onEnter)
 	local label = b:CreateFontString(nil, "OVERLAY")
 	font(label, "small")
 	color(label, "textDim")
-	label:SetPoint("LEFT", b, "RIGHT", 8, 0)
 	b.Label = label
+	placeLabel(b)
 
 	paintBorder(b, false)
 	local T = Theme()
@@ -234,7 +281,7 @@ local function newButton(name, onEnter)
 			color(bg, "panel")
 			color(count, "text")
 			color(hotkey, "textDim")
-			color(label, "textDim")
+			color(label, b.starterQuest and "accent" or "textDim")
 			paintBorder(b, false)
 		end)
 	end
@@ -274,7 +321,8 @@ local function paintItem(b)
 	b.Count:SetText(n > 1 and tostring(n) or "")
 	local start, duration = Client.ItemCooldown(id)
 	if duration and duration > 0 then b.Cooldown:SetCooldown(start, duration) else b.Cooldown:Clear() end
-	b.Icon:SetDesaturated(n == 0 or not Client.ItemUsable(id))
+	-- Quest starters need not have a spell or report IsUsableItem = true.
+	b.Icon:SetDesaturated(b.blocked ~= nil or n == 0 or (not b.starterQuest and not Client.ItemUsable(id)))
 end
 
 -- Range tint: red out of range, white otherwise. Runs only while shown.
@@ -284,7 +332,8 @@ local function rangeUpdate(b, elapsed)
 	b.rangeElapsed = 0
 	local id = b.itemID
 	if not id then return end
-	local inRange = Client.ItemInRange(id)
+	local inRange
+	if not b.starterQuest then inRange = Client.ItemInRange(id) end
 	if inRange == false then
 		if b.tint ~= "far" then
 			b.tint = "far"
@@ -298,23 +347,41 @@ end
 
 local function itemTooltip(b, tip)
 	if b.itemID and tip.SetItemByID then tip:SetItemByID(b.itemID) end
-	tip:AddLine(L["Drag to move."], 0.6, 0.6, 0.6)
+	if b.starterQuest then
+		tip:AddLine(L["Click to start this quest. Hold Shift to read it before accepting."], 1, 0.8, 0.3, true)
+	end
+	if b.blocked then
+		tip:AddLine(L["Your Hearthstone is bound elsewhere. Travel to the guide's destination another way."], 1, 0.8, 0.3, true)
+	end
+	tip:AddLine(ns.Get("ui.lockHud") and L["Shift-drag to move."] or L["Drag to move."], 0.6, 0.6, 0.6)
 end
 
 local function newItemButton(name)
 	local b = newButton(name, itemTooltip)
+	b.Label:SetWordWrap(false)
+	b.Label:SetMaxLines(2)
+	b.Label:SetShadowColor(0, 0, 0, 1)
+	b.Label:SetShadowOffset(1, -1)
 	b:SetScript("OnUpdate", rangeUpdate)
 	return b
 end
 
 -- Apply the wanted item (secure) and repaint.
-local function applyItem(b, itemID)
+local function applyItem(b, itemID, starterQuest, starterTitle, blockedText)
 	b.wantID = itemID
+	b.wantQuest, b.wantTitle = starterQuest, starterTitle
+	b.wantBlocked = blockedText
 	QoL.Secure("item:" .. b:GetName(), function()
 		local id = b.wantID
-		b:SetAttribute("type", id and "item" or nil)
-		b:SetAttribute("item", id and ("item:" .. id) or nil)
+		b.blocked = id and b.wantBlocked or nil
+		b:SetAttribute("type", id and not b.blocked and "item" or nil)
+		b:SetAttribute("item", id and not b.blocked and ("item:" .. id) or nil)
 		b.itemID = id
+		b.starterQuest = id and b.wantQuest or nil
+		b.Label:SetText(b.blocked or (b.starterQuest and (L["Click: accept quest"] .. "\n" .. (b.wantTitle or ""))) or "")
+		b.Label:SetWidth(240)
+		b.Label:SetJustifyH("LEFT")
+		color(b.Label, (b.starterQuest or b.blocked) and "accent" or "textDim")
 		b.tint = nil
 		if id then
 			paintItem(b)
@@ -360,9 +427,42 @@ end
 
 -- Item for the quest item button, or nil. view, raw: QoL.CurrentStep()'s,
 -- when the caller has them.
+local function starterItem(gv, rg)
+	if gv.t ~= "accept" or not gv.quest or not QoL.Open(gv) then return nil end
+	local C = ns.Compat
+	if C.IsOnQuest(gv.quest) or C.IsQuestCompleted(gv.quest) then return nil end
+	local QDB = ns.QuestDB
+	local rec = QDB and QDB.IsLoaded and QDB.IsLoaded() and QDB.QuestRecord and QDB.QuestRecord(gv.quest)
+	local level = tonumber(rg.minLevel) or (rec and rec[QDB.F.MIN])
+	if level and UnitLevel and UnitLevel("player") < level then return nil end
+	local item = gv.item or rg.item
+	if item then return Client.ItemCount(item) > 0 and item or nil end
+	-- Older packs may omit the starter item. Use only the database's actual
+	-- quest starters, never an arbitrary quest-class item found in the bags.
+	local ids = rec and rec[QDB.F.START_ITEM]
+	if type(ids) == "number" then return Client.ItemCount(ids) > 0 and ids or nil end
+	if type(ids) == "table" then
+		for i = 1, #ids do
+			if Client.ItemCount(ids[i]) > 0 then return ids[i] end
+		end
+	end
+end
+
+function Buttons.QuestStarter(view, raw)
+	if not view then view, raw = QoL.CurrentStep() end
+	if not view then return nil end
+	for g, gv in ipairs(view.goals or {}) do
+		local rg = raw and raw[g] or gv
+		local item = starterItem(gv, rg)
+		if item then return item, gv.quest, gv.subject or rg.title end
+	end
+end
+
 function Buttons.ChooseQuestItem(view, raw)
 	if not view then view, raw = QoL.CurrentStep() end
 	if not view then return nil end
+	local starter, quest, title = Buttons.QuestStarter(view, raw)
+	if starter then return starter, quest, title end
 	local goals = view.goals or {}
 	for g = 1, #goals do
 		local gv = goals[g]
@@ -384,16 +484,20 @@ function Buttons.ChooseQuestItem(view, raw)
 	return bagQuestItem()
 end
 
-function Buttons.WantsHearth(view)
-	if not view then view = QoL.CurrentStep() end
-	if not view then return false end
+function Buttons.HearthGoal(view, raw)
+	if not view then view, raw = QoL.CurrentStep() end
+	if not view then return nil end
 	local goals = view.goals or {}
 	for g = 1, #goals do
 		if goals[g].t == "hearth" and QoL.Open(goals[g]) then
-			return Client.ItemCount(Client.HEARTHSTONE) > 0
+			return raw and raw[g] or goals[g], goals[g]
 		end
 	end
-	return false
+end
+
+function Buttons.WantsHearth(view, raw)
+	local goal = Buttons.HearthGoal(view, raw)
+	return goal ~= nil and QoL.HearthMatches(goal) and Client.ItemCount(Client.HEARTHSTONE) > 0
 end
 
 ---------------------------------------------------------------------------
@@ -401,6 +505,9 @@ end
 ---------------------------------------------------------------------------
 
 local names, nameSeen = {}, {}
+-- Each open goal's names, in its own order, and how far each has been taken
+-- (reused).
+local goalNames, goalPos, goalCount = {}, {}, 0
 
 -- A name the button may put after "/targetexact": a string with no control
 -- characters. Names come from guide packs, which anyone can write, and a line
@@ -410,9 +517,9 @@ function Buttons.MacroSafeName(n)
 end
 
 local function addName(n)
-	if not Buttons.MacroSafeName(n) or nameSeen[n] or #names >= MAX_NAMES then return end
-	nameSeen[n] = true
-	names[#names + 1] = n
+	if not Buttons.MacroSafeName(n) then return end
+	local list = goalNames[goalCount]
+	list[#list + 1] = n
 end
 
 local function addDroppers(list)
@@ -423,11 +530,14 @@ local function addDroppers(list)
 	end
 end
 
--- Names for the target button, in guide order (reused list). view, raw:
--- QoL.CurrentStep()'s, when the caller has them.
+-- Names for the target button (reused list): one from each open goal in
+-- guide order, then the next from each, up to MAX_NAMES, so a goal with many
+-- mobs (five creatures drop the Nightsaber Fang) cannot crowd out the goals
+-- after it. view, raw: QoL.CurrentStep()'s, when the caller has them.
 function Buttons.TargetNames(view, raw)
 	wipe(names)
 	wipe(nameSeen)
+	goalCount = 0
 	if not view then view, raw = QoL.CurrentStep() end
 	if not view then return names end
 	local QDB = ns.QuestDB
@@ -437,47 +547,146 @@ function Buttons.TargetNames(view, raw)
 		local gv = goals[g]
 		local rg = raw and raw[g] or gv
 		if QoL.Open(gv) then
-			if gv.t == "kill" then
+			goalCount = goalCount + 1
+			goalNames[goalCount] = wipe(goalNames[goalCount] or {})
+			goalPos[goalCount] = 1
+			if gv.t == "kill" or (gv.t == "talk" and gv.quest) or (gv.t == "use" and (rg.npc or gv.npc)) then
 				-- /targetexact needs the name as the client writes it.
 				local N = ns.Names
-				addName((N and N.Npc(rg.npc or gv.npc)) or rg.target or gv.subject)
-			elseif gv.t == "collect" and qdb then
-				if gv.quest and rg.oi and QDB.GetObjectiveMobs then
-					addDroppers(QDB.GetObjectiveMobs(gv.quest, rg.oi))
-				elseif (gv.item or rg.item) and QDB.GetItemDroppers then
-					addDroppers(QDB.GetItemDroppers(gv.item or rg.item))
+				addName((N and N.Npc(rg.npc or gv.npc)) or rg.npcName or gv.npcName or rg.target or gv.subject)
+			elseif gv.t == "collect" or gv.t == "use" then
+				-- Prefer this goal's farm creatures to world-wide drop tables.
+				local N = ns.Names
+				local npc = gv.npc or rg.npc
+				if npc then addName((N and N.Npc(npc)) or gv.npcName or rg.npcName) end
+				local src = rg.fromNpcs or gv.fromNpcs
+				for i = 1, src and #src or 0 do
+					addName((N and N.Npc(src[i].npc)) or src[i].npcName)
+				end
+				if qdb then
+					if gv.quest and rg.oi and QDB.GetObjectiveMobs then
+						addDroppers(QDB.GetObjectiveMobs(gv.quest, rg.oi))
+					elseif gv.t == "collect" and (gv.item or rg.item) and QDB.GetItemDroppers then
+						addDroppers(QDB.GetItemDroppers(gv.item or rg.item))
+					end
 				end
 			end
+		end
+	end
+	local more = true
+	while more and #names < MAX_NAMES do
+		more = false
+		for i = 1, goalCount do
+			local list, p = goalNames[i], goalPos[i]
+			while list[p] and nameSeen[list[p]] do p = p + 1 end
+			if list[p] and #names < MAX_NAMES then
+				nameSeen[list[p]] = true
+				names[#names + 1] = list[p]
+				p = p + 1
+				more = true
+			end
+			goalPos[i] = p
 		end
 	end
 	return names
 end
 
--- "/targetexact" lines with names[preferred] last, so it wins when present.
--- A name that is not MacroSafeName never becomes a line.
-function Buttons.TargetMacro(list, preferred)
+-- NPCs: "exists" out of combat, not "help": a neutral NPC (Booty Bay,
+-- Gadgetzan) is no unit you can assist, and /cleartarget then /targetexact
+-- have made the target that NPC. In a fight the target is not cleared, so
+-- only one you cannot attack is marked, never the mob you are fighting.
+local MARK_UNIT = { mob = "[@target,harm,nodead]", npc = "[@target,exists,nodead,nocombat][@target,noharm,nodead]" }
+local MARK_KEY = { mob = "qol.markMob", npc = "qol.markNpc" }
+local MARK_DEFAULT = { mob = 8, npc = 1 }
+local OTHER = { mob = "npc", npc = "mob" }
+-- Presses with a cycling mark: one count for both kinds, so when both cycle
+-- an NPC's icon is not the next mob's.
+local presses = 0
+
+-- A mark setting as an icon 1-8, "cycle", or the kind's default.
+local function markSetting(kind)
+	local v = ns.Get(MARK_KEY[kind])
+	if v == "cycle" then return v end
+	v = tonumber(v)
+	return v and v >= 1 and v <= 8 and v == math.floor(v) and v or MARK_DEFAULT[kind]
+end
+
+-- The /tm line for kind ("mob" or "npc"), nil while marking is off. A fixed
+-- icon uses "!", so pressing again never takes it off. "cycle" puts the next
+-- icon on at each press, skipping the one the other kind keeps, with "~": a
+-- unit that already has an icon keeps it. In combat the macro cannot change,
+-- so until the fight ends each press puts on the same icon.
+function Buttons.MarkLine(kind)
+	if not kind or not QoL.On("markTarget") then return nil end
+	local icon = markSetting(kind)
+	if icon ~= "cycle" then return "/tm " .. MARK_UNIT[kind] .. " !" .. icon end
+	local other, icons = markSetting(OTHER[kind]), {}
+	for i = 1, 8 do
+		if i ~= other then icons[#icons + 1] = i end
+	end
+	return "/tm " .. MARK_UNIT[kind] .. " ~" .. icons[presses % #icons + 1]
+end
+
+-- After a press with kind's mark: true when the next press puts on a new icon.
+local function nextMark(kind)
+	if not kind or not QoL.On("markTarget") or markSetting(kind) ~= "cycle" then return false end
+	presses = presses + 1
+	return true
+end
+
+-- The macro for names, tried from names[preferred] on in click order. Out of
+-- combat it starts from nothing ("/cleartarget [nocombat]"), so a target that
+-- is none of the names -- a mob clicked by hand, the quest giver just turned
+-- in to -- cannot stop the chain, and a press that finds no name marks
+-- nothing; in a fight the target is left alone, since clearing it would cut
+-- melee swings and Auto Shot. A plain /targetexact takes the nearest match,
+-- corpse or not, so each line is followed by "/cleartarget [dead]", and every
+-- later name is tried only while nothing is targeted ("[noexists]"): the
+-- first living match is kept. A name that is not MacroSafeName never becomes
+-- a line. mark: a /tm line (Buttons.MarkLine) for the end. Names past
+-- MACRO_LIMIT are dropped from the end; the preferred name and the mark stay.
+-- If even that single entry is too long in bytes, refuse it entirely.
+function Buttons.TargetMacro(list, preferred, mark, allowDead)
 	local n = #list
 	if n == 0 then return nil end
-	local lines = {}
-	for k = 1, n do
-		local idx = (preferred + k - 1) % n + 1
-		if Buttons.MacroSafeName(list[idx]) then lines[#lines + 1] = "/targetexact " .. list[idx] end
+	local order = {}
+	for k = 0, n - 1 do
+		local name = list[(preferred - 1 + k) % n + 1]
+		if Buttons.MacroSafeName(name) then order[#order + 1] = name end
 	end
-	if #lines == 0 then return nil end
-	local text = concat(lines, "\n")
-	while #text > MACRO_LIMIT and #lines > 1 do
-		table.remove(lines, 1)
-		text = concat(lines, "\n")
-	end
+	local count = #order
+	if count == 0 then return nil end
+	local tail = mark and ("\n" .. mark) or ""
+	local text
+	repeat
+		local lines = { "/cleartarget [nocombat]" }
+		for k = 1, count do
+			lines[#lines + 1] = (k == 1 and "/targetexact " or "/targetexact [noexists] ") .. order[k]
+			if not allowDead then lines[#lines + 1] = "/cleartarget [dead]" end
+		end
+		text = concat(lines, "\n") .. tail
+		count = count - 1
+	until #text <= MACRO_LIMIT or count == 0
+	if #text > MACRO_LIMIT then return nil end
 	return text
 end
 
 local target = { list = {}, sig = nil, cycle = 1 }
 
+-- Some quest tools act on a corpse. A use goal must keep that target;
+-- ordinary kill/collect goals still pass over dead creatures.
+function Buttons.TargetAllowsDead(view, raw)
+	for g, gv in ipairs(view and view.goals or {}) do
+		local rg = raw and raw[g] or gv
+		if QoL.Open(gv) and gv.t == "use" and (rg.npc or gv.npc) then return true end
+	end
+	return false
+end
+
 local function applyTarget(b)
 	QoL.Secure("target", function()
 		local list = target.list
-		local text = Buttons.TargetMacro(list, target.cycle)
+		local text = Buttons.TargetMacro(list, target.cycle, Buttons.MarkLine("mob"), target.allowDead)
 		b:SetAttribute("type", text and "macro" or nil)
 		b:SetAttribute("macrotext", text)
 		b.applied = list[target.cycle]
@@ -489,7 +698,33 @@ end
 local function targetTooltip(b, tip)
 	tip:SetText(L["Target"])
 	for i = 1, #target.list do tip:AddLine(target.list[i], 1, 1, 1) end
-	tip:AddLine(L["Click again for the next name. Drag to move."], 0.6, 0.6, 0.6)
+	tip:AddLine(ns.Get("ui.lockHud") and L["Click again for the next name. Shift-drag to move."]
+		or L["Click again for the next name. Drag to move."], 0.6, 0.6, 0.6)
+end
+
+---------------------------------------------------------------------------
+-- Rare button
+---------------------------------------------------------------------------
+
+local rare = { list = {}, sig = nil, cycle = 1 }
+
+local function applyRare(b)
+	QoL.Secure("rare", function()
+		local list = rare.list
+		local text = Buttons.TargetMacro(list, rare.cycle)
+		b:SetAttribute("type", text and "macro" or nil)
+		b:SetAttribute("macrotext", text)
+		b.applied = list[rare.cycle]
+		b.Label:SetText(b.applied or "")
+		if text then b:Show() else b:Hide() end
+	end)
+end
+
+local function rareTooltip(b, tip)
+	tip:SetText(L["Target rare"])
+	for i = 1, #rare.list do tip:AddLine(rare.list[i], 1, 1, 1) end
+	tip:AddLine(ns.Get("ui.lockHud") and L["Click again for the next name. Shift-drag to move."]
+		or L["Click again for the next name. Drag to move."], 0.6, 0.6, 0.6)
 end
 
 ---------------------------------------------------------------------------
@@ -510,11 +745,14 @@ local function stepGoal(view, raw, goals, optional)
 		local isOptional = (rg.optional or gv.optional) and true or false
 		if isOptional == optional and QoL.Open(gv) then
 			local t = gv.t
-			if t == "use" then
+			local starter = t == "accept" and starterItem(gv, rg)
+			if starter then
+				return "item", starter
+			elseif t == "use" then
 				local item = gv.item or rg.item
 				if item and Client.ItemCount(item) > 0 then return "item", item end
 			elseif t == "hearth" then
-				if Client.ItemCount(Client.HEARTHSTONE) > 0 then return "item", Client.HEARTHSTONE end
+				if QoL.HearthMatches(rg) and Client.ItemCount(Client.HEARTHSTONE) > 0 then return "item", Client.HEARTHSTONE end
 			elseif t == "kill" or t == "collect" then
 				-- This goal's own mobs decide; the key then cycles all the step's.
 				if #Buttons.TargetNames({ goals = { gv } }, { rg }) > 0 then return "target", Buttons.TargetNames(view, raw) end
@@ -540,14 +778,16 @@ function Buttons.StepAction(view, raw)
 end
 
 local step = { kind = nil, value = nil, list = {}, sig = nil, cycle = 1 }
+-- The mark each kind of step key press puts on.
+local STEP_MARK = { target = "mob", npc = "npc" }
 
 local function applyStep(b)
 	QoL.Secure("step", function()
 		local text, item
 		if step.kind == "target" then
-			text = Buttons.TargetMacro(step.list, step.cycle)
+			text = Buttons.TargetMacro(step.list, step.cycle, Buttons.MarkLine("mob"), target.allowDead)
 		elseif step.kind == "npc" then
-			text = Buttons.TargetMacro({ step.value }, 1)
+			text = Buttons.TargetMacro({ step.value }, 1, Buttons.MarkLine("npc"))
 		elseif step.kind == "item" then
 			item = "item:" .. step.value
 		end
@@ -561,19 +801,35 @@ end
 -- Wiring
 ---------------------------------------------------------------------------
 
-local itemButton, hearthButton, targetButton, stepButton
+local itemButton, hearthButton, targetButton, rareButton, stepButton
 
 local function refresh()
 	if not itemButton then return end
 	-- One view of the current step for all three buttons.
 	local view, raw = QoL.CurrentStep()
-	applyItem(itemButton, QoL.On("itemButton") and view and Buttons.ChooseQuestItem(view, raw) or nil)
-	applyItem(hearthButton, QoL.On("hearthButton") and view and Buttons.WantsHearth(view) and Client.HEARTHSTONE or nil)
+	local visible = not ns.Hidden()
+	if not visible then view, raw = nil, nil end
+	local item, quest, title
+	if QoL.On("itemButton") and view then item, quest, title = Buttons.ChooseQuestItem(view, raw) end
+	applyItem(itemButton, item, quest, title)
+	local hg, hv = Buttons.HearthGoal(view, raw)
+	local haveHearth = visible and QoL.On("hearthButton") and hg and Client.ItemCount(Client.HEARTHSTONE) > 0
+	local blocked
+	if haveHearth and not QoL.HearthMatches(hg) then
+		local bind = ns.Compat.GetBindLocation()
+		if not bind or bind == "" then bind = L["Unknown"] end
+		blocked = L["Home: %s"]:format(bind) .. "\n" .. L["Go to: %s"]:format(hv.subject or hg.location)
+	end
+	applyItem(hearthButton, haveHearth and Client.HEARTHSTONE or nil, nil, nil, blocked)
 
 	local list = QoL.On("targetButton") and view and Buttons.TargetNames(view, raw) or {}
-	local sig = concat(list, "\n")
+	-- The mark settings are part of both signatures, so changing one re-applies.
+	local mark = QoL.On("markTarget") and (markSetting("mob") .. " " .. markSetting("npc") .. "\n") or ""
+	local allowDead = Buttons.TargetAllowsDead(view, raw)
+	local sig = mark .. tostring(allowDead) .. "\n" .. concat(list, "\n")
 	if sig ~= target.sig then
 		target.sig = sig
+		target.allowDead = allowDead
 		local copy = {}
 		for i = 1, #list do copy[i] = list[i] end
 		target.list = copy
@@ -581,9 +837,24 @@ local function refresh()
 		applyTarget(targetButton)
 	end
 
+	-- Not tied to the step: a rare can turn up on any of them.
+	local R = ns.Rares
+	local rares = visible and QoL.On("rareButton") and R and R.Nearby and R.Nearby() or {}
+	local raresSig = concat(rares, "\n")
+	if raresSig ~= rare.sig then
+		rare.sig = raresSig
+		local copy = {}
+		for i = 1, #rares do
+			if Buttons.MacroSafeName(rares[i]) then copy[#copy + 1] = rares[i] end
+		end
+		rare.list = copy
+		rare.cycle = 1
+		applyRare(rareButton)
+	end
+
 	local kind, value = nil, nil
 	if view then kind, value = Buttons.StepAction(view, raw) end
-	local stepSig = kind == "target" and ("target\n" .. concat(value, "\n")) or (tostring(kind) .. "\n" .. tostring(value))
+	local stepSig = mark .. tostring(allowDead) .. "\n" .. (kind == "target" and ("target\n" .. concat(value, "\n")) or (tostring(kind) .. "\n" .. tostring(value)))
 	if stepSig ~= step.sig then
 		step.sig, step.kind, step.cycle = stepSig, kind, 1
 		local copy = {}
@@ -597,6 +868,8 @@ local function refresh()
 	end
 end
 local refreshSoon = QoL.Coalesce(refresh)
+-- Secure updates are queued by applyItem/applyTarget until combat ends.
+ns.On("SENDAFH_HIDDEN", refreshSoon)
 Buttons.Refresh = refresh
 
 local function repaintItems()
@@ -612,8 +885,8 @@ local function create()
 	holder:SetSize(SIZE, SIZE)
 	holder:SetMovable(true)
 	holder:SetClampedToScreen(true)
-	-- The clamp covers the hearth and target slots too.
-	holder:SetClampRectInsets(0, 0, GAP, -GAP)
+	-- The clamp covers the hearth, target and rare slots too.
+	holder:SetClampRectInsets(0, 0, GAP, -2 * GAP)
 	itemButton = newItemButton("SendaFHQuestItemButton")
 	hearthButton = newItemButton("SendaFHHearthButton")
 	targetButton = newButton("SendaFHTargetButton", targetTooltip)
@@ -623,9 +896,22 @@ local function create()
 	targetButton:HookScript("PostClick", function(self, _, down)
 		if down or self.dragging then return end
 		local n = #target.list
+		if n > 1 then target.cycle = target.cycle % n + 1 end
+		local marked = nextMark("mob")
+		if n > 1 or marked then applyTarget(targetButton) end
+		-- The step key shares the icon cycle.
+		if marked then applyStep(stepButton) end
+	end)
+	rareButton = newButton("SendaFHRareButton", rareTooltip)
+	rareButton.Icon:SetTexture(media("qol-target"))
+	rareButton.Icon:SetTexCoord(0, 1, 0, 1)
+	color(rareButton.Icon, "quest")
+	rareButton:HookScript("PostClick", function(self, _, down)
+		if down or self.dragging then return end
+		local n = #rare.list
 		if n > 1 then
-			target.cycle = target.cycle % n + 1
-			applyTarget(targetButton)
+			rare.cycle = rare.cycle % n + 1
+			applyRare(rareButton)
 		end
 	end)
 	-- The step key: a binding only, never shown.
@@ -635,13 +921,21 @@ local function create()
 	stepButton:HookScript("PostClick", function(self, _, down)
 		if down then return end
 		local n = #step.list
-		if step.kind == "target" and n > 1 then
-			step.cycle = step.cycle % n + 1
-			applyStep(self)
-		end
+		local names = step.kind == "target" and n > 1
+		if names then step.cycle = step.cycle % n + 1 end
+		local marked = nextMark(STEP_MARK[step.kind])
+		if names or marked then applyStep(self) end
+		if marked then applyTarget(targetButton) end
 	end)
-	Buttons.item, Buttons.hearth, Buttons.target, Buttons.step = itemButton, hearthButton, targetButton, stepButton
-	set = { hearthButton, itemButton, targetButton }
+	Buttons.item, Buttons.hearth, Buttons.target, Buttons.rare, Buttons.step = itemButton, hearthButton, targetButton, rareButton, stepButton
+	set = { hearthButton, itemButton, targetButton, rareButton }
+	-- An Above name moves when a button over it comes or goes.
+	local function placeLabels() for i = 1, #set do placeLabel(set[i]) end end
+	for i = 1, #set do
+		set[i]:HookScript("OnShow", placeLabels)
+		set[i]:HookScript("OnHide", placeLabels)
+	end
+	placeLabels()
 	place()
 end
 
@@ -656,18 +950,26 @@ ns.RegisterEvent("BAG_UPDATE_DELAYED", function()
 	refreshSoon()
 end)
 ns.RegisterEvent("QUEST_LOG_UPDATE", refreshSoon)
+ns.RegisterEvent("QUEST_ACCEPTED", refreshSoon)
+ns.RegisterEvent("QUEST_TURNED_IN", refreshSoon)
 ns.RegisterEvent("BAG_UPDATE_COOLDOWN", repaintItems)
 ns.RegisterEvent("UPDATE_BINDINGS", function()
 	if not itemButton then return end
 	refreshHotkey(itemButton)
 	refreshHotkey(hearthButton)
 	refreshHotkey(targetButton)
+	refreshHotkey(rareButton)
 end)
+ns.On("RARE_NEARBY", refreshSoon)
 ns.On("QUESTDB_LOADED", refreshSoon)
+ns.On("QOL_HEARTH_CHANGED", refreshSoon)
 ns.On("SETTING_CHANGED", function(path)
 	if not itemButton or type(path) ~= "string" then return end
 	if path == "qol.buttonScale" or path == "qol" or path == "" then
 		place()
+	end
+	if path == "qol.buttonTextSide" or path == "qol" or path == "" then
+		for i = 1, #set do placeLabel(set[i]) end
 	end
 	if path:sub(1, 4) == "qol." or path == "qol" or path == "" then refreshSoon() end
 end)

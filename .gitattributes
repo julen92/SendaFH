@@ -28,3 +28,6 @@ docs/assets/**/*.svg linguist-generated
 # never by hand (UPSTREAM.json and tests/nav-vendor.test.js check them).
 addon/Polestar_Nav/Routing/** linguist-vendored
 addon/Polestar_Nav/Nav/** linguist-vendored
+
+# Preserve the bytes of the distributed WoW modules on all platforms.
+addon/** -text

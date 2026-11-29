@@ -338,7 +338,7 @@ local function paint()
 end
 
 local function wanted()
-	if not (ns.Get("maps.instances") and ns.Get("maps.instanceDisplay")) then return false end
+	if not (ns.Get("maps.instances") and ns.Get("maps.instanceDisplay")) or ns.Hidden() then return false end
 	if active then return true end
 	local h = Maps.InstanceWindow(entries(), serverTime(), 1, 0)
 	return h > 0
@@ -389,7 +389,7 @@ local function buildFrame()
 	frame:SetScript("OnEnter", function(self)
 		W.Tooltip(self, "ANCHOR_BOTTOMLEFT", L["Instances"], {
 			L["New instances you entered on this account in the last hour. Re-entering an instance you have not reset does not count."],
-			L["/pole instances for runs and raid lockouts."],
+			L["/senda instances for runs and raid lockouts."],
 		})
 	end)
 	frame:SetScript("OnLeave", function(self) W.HideTooltip(self) end)
@@ -397,7 +397,7 @@ local function buildFrame()
 end
 
 ---------------------------------------------------------------------------
--- Slash command: /pole instances [clear]
+-- Slash command: /senda instances [clear]
 ---------------------------------------------------------------------------
 
 local function report()
@@ -475,3 +475,5 @@ ns.OnLogin(function()
 	situation()
 	refreshDisplay()
 end)
+
+ns.On("SENDAFH_HIDDEN", function() refreshDisplay() end)

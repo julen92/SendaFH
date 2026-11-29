@@ -1,0 +1,9 @@
+SendaFH · candidata local de integración de profesiones · 22/10/2026
+
+Base conservada: 0.6.0-beta.8, con las revisiones anteriores.
+12 guías, 570 pasos. Manuales ya aprendidos y dos contadores de Cocina corregidos.
+Dos textos esES/esMX aclarados. 120 recorridos con consumo de materiales.
+98 cargas de partidas. 569 pruebas dirigidas aprobadas y dos omisiones.
+Las simulaciones no equivalen a probar todos los pasos en el servidor.
+Versión sin cambiar. No instalado ni enviado a CurseForge.
+Detalles: Source/docs/REVISION-INTEGRACION-PROFESIONES-2026-10-22.md

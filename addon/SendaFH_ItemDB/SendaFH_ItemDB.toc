@@ -1,9 +1,27 @@
+## Title-deDE: SendaFH Gegenstandsdaten
+## Notes-deDE: Gegenstandswerte für SendaFHs Ausrüstungsratschläge. Wird bei Bedarf geladen.
+## Title-esES: SendaFH: datos de objetos
+## Notes-esES: Estadísticas de objetos para los consejos de equipo de SendaFH. Se carga bajo demanda.
+## Title-esMX: SendaFH: datos de objetos
+## Notes-esMX: Estadísticas de objetos para los consejos de equipo de SendaFH. Se carga bajo demanda.
+## Title-frFR: SendaFH : données d'objets
+## Notes-frFR: Caractéristiques des objets pour les conseils d'équipement de SendaFH. Chargé à la demande.
+## Title-koKR: SendaFH 아이템 데이터
+## Notes-koKR: SendaFH 장비 조언에 쓰는 아이템 능력치. 필요할 때 불러옵니다.
+## Title-ptBR: SendaFH: dados de itens
+## Notes-ptBR: Atributos de itens para as dicas de equipamento do SendaFH. Carregado sob demanda.
+## Title-ruRU: SendaFH: данные предметов
+## Notes-ruRU: Характеристики предметов для советов SendaFH по снаряжению. Загружается по требованию.
+## Title-zhCN: SendaFH 物品数据
+## Notes-zhCN: SendaFH 装备建议所用的物品属性。按需加载。
+## Title-zhTW: SendaFH 物品資料
+## Notes-zhTW: SendaFH 裝備建議所用的物品屬性。按需載入。
 ## Interface: 16001
-## Title: SendaFH | Datos de equipo
-## Notes: Datos para los consejos de equipo, actualizados desde el ZIP oficial de Polestar.
-## Author: Polestar
+## Title: SendaFH Item Data
+## Notes: Item stats for SendaFH's gear advice. Loaded on demand.
+## Author: Forever Hispano
 ## X-License: GPL-3.0-only
-## Version: 0.5.0-beta.1
+## Version: 0.6.6
 ## Category: Quests
 ## LoadOnDemand: 1
 ## Dependencies: SendaFH

@@ -36,7 +36,7 @@ local function build()
 	if frame then return frame end
 	local W, T = ns.Widgets, ns.Theme
 	if not (W and W.Text and Minimap) then return nil end
-	frame = CreateFrame("Frame", "SendaFHMinimapCoords", Minimap)
+	frame = ns.CreateFrameUnder("Frame", "SendaFHMinimapCoords", Minimap)
 	frame:SetSize(72, 14)
 	frame:SetPoint("BOTTOM", Minimap, "BOTTOM", 0, 10)
 	frame:SetFrameLevel((Minimap:GetFrameLevel() or 1) + 5)
@@ -55,7 +55,7 @@ local function build()
 end
 
 function Maps.RefreshMinimapCoords()
-	if ns.Get("maps.minimapCoords") then
+	if ns.Get("maps.minimapCoords") and not ns.Hidden() then
 		if not build() then return end
 		frame:Show()
 		update(true)
@@ -70,3 +70,5 @@ ns.On("SETTING_CHANGED", function(path)
 end)
 
 ns.OnLogin(Maps.RefreshMinimapCoords)
+
+ns.On("SENDAFH_HIDDEN", function() Maps.RefreshMinimapCoords() end)

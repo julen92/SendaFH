@@ -62,6 +62,15 @@ local function listMatches(list, value, norm)
 end
 Guides.ListMatches = listMatches
 
+-- Quest identity from the compiler stays separate from the author's `only`
+-- lists. A guide's preferred race is not a quest's actual requirement.
+local QUEST_RACE_BITS = { human=1, orc=2, dwarf=4, nightelf=8, undead=16, tauren=32, gnome=64, troll=128 }
+local QUEST_CLASS_BITS = { WARRIOR=1, PALADIN=2, HUNTER=4, ROGUE=8, PRIEST=16, SHAMAN=64, MAGE=128, WARLOCK=256, DRUID=1024 }
+local QUEST_SKYBORNE_BITS = { Alliance=1, Horde=2 }
+local function maskMatches(mask, bit)
+	return mask == nil or bit == nil or math.floor(mask / bit) % 2 == 1
+end
+
 -- only = { classes = {...}, races = {...}, factions = {...} }; player =
 -- Compat.GetPlayerInfo(). AND across keys, OR within.
 function Guides.Matches(only, player)
@@ -69,13 +78,43 @@ function Guides.Matches(only, player)
 	return listMatches(only.classes, player.class)
 		and listMatches(only.races, player.race, normRace)
 		and listMatches(only.factions, player.faction)
+		and maskMatches(only.questRaces, QUEST_RACE_BITS[normRace(player.race)])
+		and maskMatches(only.questRaceHigh, normRace(player.race) == "skyborne" and QUEST_SKYBORNE_BITS[player.faction] or nil)
+		and maskMatches(only.questClasses, QUEST_CLASS_BITS[player.class])
+end
+
+local function hasApplicableGoals(g, player)
+	-- The picker passes lightweight headers. Look behind them before offering
+	-- a class guide whose entire route is restricted to other characters.
+	-- Only identity conditions count: completed quests, level and inventory
+	-- must never make a valid guide disappear from the library.
+	local full = g.steps and g or guides[g.id]
+	if not full or not full.steps then return true end -- unregistered preview
+	for _, step in ipairs(full.steps) do
+		if Guides.Matches(step.only, player) then
+			for _, goal in ipairs(step.goals) do
+				if Guides.Matches(goal.only, player) then return true end
+			end
+		end
+	end
+	return false
 end
 
 local function guideMatches(g, player)
 	if g.faction and player.faction and g.faction:lower() ~= player.faction:lower() then return false end
-	return listMatches(g.races, player.race, normRace) and listMatches(g.classes, player.class)
+	if not (listMatches(g.races, player.race, normRace) and listMatches(g.classes, player.class)) then return false end
+	return hasApplicableGoals(g, player)
 end
 Guides.GuideMatches = guideMatches
+
+-- Manual browsing permits another starting zone of the player's faction.
+-- Automatic suggestions keep guideMatches, so visiting the library does not
+-- replace the native start. Class/reputation guides retain their restrictions.
+function Guides.BrowseMatches(g, player)
+	if g.category ~= "Leveling" or not g.races or #g.races == 0 then return guideMatches(g, player) end
+	if g.faction and player.faction and g.faction:lower() ~= player.faction:lower() then return false end
+	return hasApplicableGoals(g, player)
+end
 
 -- Candidate NPCs (`candidates` on a goal): faction "A" | "H" | "AH" (nil:
 -- anyone), optional races/classes lists.
@@ -99,12 +138,8 @@ local RUN_SPEED = 7 -- yards per second
 local CROSS_CONTINENT = 3600 -- seconds
 ns.TRAVEL_CROSS_CONTINENT = CROSS_CONTINENT
 
-function ns.TravelCost(from, to)
-	local nav = ns.Nav
-	if nav and nav.EstimateTravel then
-		local ok, s = pcall(nav.EstimateTravel, from, to)
-		if ok and type(s) == "number" then return s end
-	end
+-- A cheap direct world-distance estimate: never touches the route planner.
+local function directTravelCost(from, to)
 	local C = ns.Compat
 	local c1, x1, y1 = C.MapToWorld(from.map, from.x, from.y, from.f)
 	local c2, x2, y2 = C.MapToWorld(to.map, to.x, to.y, to.f)
@@ -112,6 +147,16 @@ function ns.TravelCost(from, to)
 	if c1 ~= c2 then return CROSS_CONTINENT end
 	local dx, dy = x2 - x1, y2 - y1
 	return (dx * dx + dy * dy) ^ 0.5 / RUN_SPEED
+end
+ns.DirectTravelCost = directTravelCost
+
+function ns.TravelCost(from, to)
+	local nav = ns.Nav
+	if nav and nav.EstimateTravel then
+		local ok, s = pcall(nav.EstimateTravel, from, to)
+		if ok and type(s) == "number" then return s end
+	end
+	return directTravelCost(from, to)
 end
 
 -- The player's live position as a travel point, or nil (instance, loading).
@@ -133,6 +178,14 @@ local REQUIRED = {
 	accept = { quest = isNum, title = isStr },
 	turnin = { quest = isNum, title = isStr },
 	complete = { quest = isNum, title = isStr },
+ abandon = { quest = isNum, title = isStr },
+ destroy = { item = isNum, itemName = isStr },
+ money = { money = isNum },
+ task = { text = isStr },
+ wait = { seconds = isNum },
+ enter = { location = isStr },
+ die = { location = isStr, map = isNum, x = isNum, y = isNum },
+ cast = { spell = isNum, spellName = isStr },
 	kill = { target = isStr },
 	collect = { item = isNum, itemName = isStr },
 	["goto"] = { map = isNum, x = isNum, y = isNum },
@@ -167,10 +220,24 @@ for verb, rules in pairs(REQUIRED) do
 	REQUIRED_ORDER[verb] = fields
 end
 
+-- The key lists the checks below walk, at file scope: as literals inside the
+-- loops they were one throwaway table per goal, per step and per guide, and
+-- registering the 220 guides walks about 12,000 goals (#60). One table, so the
+-- chunk stays well inside Lua 5.1's cap on locals.
+local KEYS = {
+	only = { "classes", "races", "factions" },
+	onlyMasks = { "questRaces", "questRaceHigh", "questClasses" },
+	goalNumbers = { "skillLine", "untilSkill", "yellow", "grey", "grind", "craftYield", "criteria", "level", "profLine", "profRank", "lvl" },
+	goalRanks = { "rank", "qlvl" },
+	rewardLists = { "items", "choices" },
+	guideMaps = { "names", "written" },
+	guideLists = { "races", "classes", "nextChoices", "pros", "cons", "keywords" },
+}
+
 local function checkOnly(only)
 	if only == nil then return true end
 	if type(only) ~= "table" then return false end
-	for _, key in ipairs({ "classes", "races", "factions" }) do
+	for _, key in ipairs(KEYS.only) do
 		local list = only[key]
 		if list ~= nil then
 			if type(list) ~= "table" then return false end
@@ -178,6 +245,91 @@ local function checkOnly(only)
 				if type(list[i]) ~= "string" then return false end
 			end
 		end
+	end
+	for _, key in ipairs(KEYS.onlyMasks) do
+		local n = only[key]
+		if n ~= nil and (type(n) ~= "number" or n ~= n or n < 0 or n > (key == "questRaceHigh" and 3 or 4294967295) or n % 1 ~= 0) then return false end
+	end
+	return true
+end
+
+-- A step's `when` (format 4): predicates, each { k, neg?, ... } by kind
+-- (docs/PACK_FORMAT.md, "Format 4"); Engine.lua (Own.whenFails) reads them.
+local WHEN_OPS = { ["<"] = true, ["<="] = true, [">"] = true, [">="] = true }
+local WHEN_QUEST = { complete = true, turnedin = true, available = true, group = true }
+local WHEN_PLACE = { zone = true, subzone = true, bound = true }
+-- A point inside a level (format 4): the share of it done, strictly between 0 and 1.
+local function isFrac(v) return isNum(v) and v > 0 and v < 1 end
+local function positiveID(v) return isNum(v) and v > 0 and v <= 9007199254740991 and v % 1 == 0 end
+local function checkWhen(list)
+	if list == nil then return true end
+	if type(list) ~= "table" or #list == 0 then return false end
+	for i = 1, #list do
+		local p = list[i]
+		if type(p) ~= "table" then return false end
+		local k = p.k
+		if p.neg ~= nil and type(p.neg) ~= "boolean" then return false end
+		if k == "level" then
+			if not (WHEN_OPS[p.op] and isNum(p.n)) then return false end
+			if p.frac ~= nil and not isFrac(p.frac) then return false end
+		elseif k == "money" then
+			if p.neg ~= nil then return false end
+			if not (WHEN_OPS[p.op] and isNum(p.n) and p.n >= 0 and p.n <= 9007199254740991 and p.n % 1 == 0) then return false end
+		elseif k == "onquest" then
+			if type(p.q) ~= "table" or #p.q == 0 then return false end
+			for j = 1, #p.q do
+				if not positiveID(p.q[j]) then return false end
+			end
+		elseif WHEN_QUEST[k] then
+			if not positiveID(p.q) then return false end
+		elseif k == "has" or k == "upgrade" then
+			if not positiveID(p.item) then return false end
+		elseif k == "dungeon" then
+			if not (isStr(p.name) and (p.map == nil or positiveID(p.map))) then return false end
+		elseif k == "done" then
+			-- A step label (format 5); validate checks it names a step of the guide.
+			if not isStr(p.label) then return false end
+		elseif k == "skill" then
+			-- A profession by name, with its skill line when the compiler knew it (format 5).
+			if not (isStr(p.name) and positiveID(p.n) and (p.skillLine == nil or positiveID(p.skillLine))) then return false end
+		elseif k == "cooldown" then
+			-- One item or one spell (format 5).
+			if not ((positiveID(p.item) and p.spell == nil) or (positiveID(p.spell) and p.item == nil)) then return false end
+        elseif k == "taxi" then
+            if not (isStr(p.name) and (p.node == nil or positiveID(p.node))) then return false end
+		elseif k == "rep" then
+			if not (positiveID(p.faction) and positiveID(p.standing) and p.standing <= 8
+				and (p.points == nil or positiveID(p.points))) then return false end
+		elseif k == "knows" then
+			-- A spell id (format 5).
+			if not positiveID(p.spell) then return false end
+		elseif not (WHEN_PLACE[k] and isStr(p.name)) then
+			return false
+		end
+	end
+	return true
+end
+
+-- A step's picture (docs/PACK_FORMAT.md, step `image`): { file, w?, h? },
+-- `file` a path inside the pack's addon folder: folders and a name of
+-- letters, digits, `_` and `-` separated by `\` or `/`, then `.tga`, `.blp`
+-- or no extension (the compiler's rule, tools/lib/dsl/images.js).
+local function checkImage(image)
+	if image == nil then return true end
+	if type(image) ~= "table" or not isStr(image.file) then return false end
+	for _, key in ipairs({ "w", "h" }) do
+		local v = image[key]
+		if v ~= nil and not (isNum(v) and v > 0) then return false end
+	end
+	local file = image.file
+	local ext = file:match("%.(%w+)$")
+	if ext then
+		ext = ext:lower()
+		if ext ~= "tga" and ext ~= "blp" then return false end
+		file = file:sub(1, #file - #ext - 1)
+	end
+	for part in (file:gsub("/", "\\") .. "\\"):gmatch("(.-)\\") do
+		if not part:find("^[%w_%-]+$") then return false end
 	end
 	return true
 end
@@ -199,9 +351,23 @@ local function checkGoal(goal)
 	if goal.r ~= nil and not (isNum(goal.r) and goal.r > 0) then return "bad radius" end
 	if goal.oi ~= nil and not (isNum(goal.oi) and goal.oi >= 1) then return "bad objective index" end
 	if goal.count ~= nil and not isNum(goal.count) then return "bad count" end
+	if goal.productItem ~= nil or goal.productQuest ~= nil then
+		if goal.t ~= "collect" or goal.quest or not positiveID(goal.item)
+			or not positiveID(goal.productItem) or not positiveID(goal.productQuest) or goal.productItem == goal.item then
+			return "bad quest material conversion"
+		end
+	end
+	if goal.lvl ~= nil and not (isNum(goal.lvl) and goal.lvl >= 1 and goal.lvl <= 255 and goal.lvl % 1 == 0) then return "bad mob level" end
+ if goal.t == "wait" and not (goal.seconds >= 1 and goal.seconds <= 3600 and goal.seconds % 1 == 0) then return "bad seconds" end
+ if goal.t == "money" and not (goal.money > 0 and goal.money < math.huge and goal.money % 1 == 0) then return "bad money" end
+ if goal.t == "abandon" and not (goal.quest > 0 and goal.quest < math.huge and goal.quest % 1 == 0) then return "bad quest" end
+	if goal.bagItem ~= nil and not (goal.bagItem == true and goal.t == "collect" and positiveID(goal.quest) and positiveID(goal.item) and (goal.count == nil or positiveID(goal.count))) then return "bad bag item objective" end
+ if goal.t == "destroy" and not (goal.item > 0 and goal.item < math.huge and goal.item % 1 == 0) then return "bad item" end
+ if goal.t == "cast" and not (goal.spell > 0 and goal.spell < math.huge and goal.spell % 1 == 0) then return "bad spell" end
 	if goal.text ~= nil and type(goal.text) ~= "string" then return "bad text" end
 	if goal.t == "rep" and (goal.standing < 1 or goal.standing > 8) then return "standing outside 1-8" end
-	for _, key in ipairs({ "skillLine", "untilSkill", "criteria", "level", "profLine", "profRank" }) do
+	if goal.t == "level" and goal.frac ~= nil and not isFrac(goal.frac) then return "bad frac" end
+	for _, key in ipairs(KEYS.goalNumbers) do
 		if goal[key] ~= nil and not isNum(goal[key]) then return "bad " .. key end
 	end
 	if goal.profName ~= nil and not isStr(goal.profName) then return "bad profName" end
@@ -226,33 +392,48 @@ local function checkGoal(goal)
 		end
 	end
 	-- Spawn areas: centres in the goal's own map and frame, so they need its map.
-	if goal.spots ~= nil then
-		if type(goal.spots) ~= "table" or #goal.spots == 0 or not isNum(goal.map) then return "bad spots" end
-		for i = 1, #goal.spots do
-			local s = goal.spots[i]
+	local spots, packed = rawget(goal, "spots"), rawget(goal, "spotsPacked")
+	if packed ~= nil then
+		if not ns.PackedSpots then return "bad spots" end
+		local mt = getmetatable(goal)
+		local valid, count = ns.PackedSpots.Valid(packed)
+		if (mt ~= nil and mt ~= ns.PackedSpots.Meta) or (spots ~= nil and mt ~= ns.PackedSpots.Meta) or not valid or not isNum(goal.map) then return "bad spots" end
+		if not ns.PackedSpots.ValidLevels(goal.spotLevels, count) then return "bad spot levels" end
+	elseif spots ~= nil then
+		if type(spots) ~= "table" or #spots == 0 or not isNum(goal.map) then return "bad spots" end
+		for i = 1, #spots do
+			local s = spots[i]
 			if type(s) ~= "table" or not (isNum(s.x) and isNum(s.y) and isNum(s.r) and s.r >= 0) or (s.alt ~= nil and s.alt ~= true) then return "bad spot " .. i end
+			if s.lvl ~= nil and not (isNum(s.lvl) and s.lvl >= 1 and s.lvl <= 255 and s.lvl % 1 == 0) then return "bad spot level " .. i end
 		end
 	end
-	if goal.spread ~= nil and not (goal.spread == true and goal.spots ~= nil) then return "bad spread" end
-	-- A collect's dominant source: its name (and a second's), kind, rank and faction.
+	if goal.spotLevels ~= nil and packed == nil then return "bad spot levels" end
+	if goal.spread ~= nil and not (goal.spread == true and (spots ~= nil or packed ~= nil)) then return "bad spread" end
+	-- A collect's dominant source: its name (and a second's), their ids, kind, rank and faction.
 	if goal.from ~= nil and not isStr(goal.from) then return "bad from" end
 	if goal.fromAlso ~= nil and not isStr(goal.fromAlso) then return "bad fromAlso" end
+	if goal.fromId ~= nil and not isNum(goal.fromId) then return "bad fromId" end
+	if goal.fromAlsoId ~= nil and not isNum(goal.fromAlsoId) then return "bad fromAlsoId" end
 	if goal.fromKind ~= nil and goal.fromKind ~= "npc" and goal.fromKind ~= "object" then return "bad fromKind" end
 	if goal.fromRank ~= nil and not isNum(goal.fromRank) then return "bad fromRank" end
 	if goal.fromFaction ~= nil and goal.fromFaction ~= "A" and goal.fromFaction ~= "H" and goal.fromFaction ~= "AH" then
 		return "bad fromFaction"
 	end
-	for _, key in ipairs({ "rank", "qlvl" }) do
+	for _, key in ipairs(KEYS.goalRanks) do
 		if goal[key] ~= nil and not isNum(goal[key]) and not isStr(goal[key]) then return "bad " .. key end
 	end
 	if goal.pre ~= nil and type(goal.pre) ~= "table" then return "bad pre" end
+	if goal.crumbs ~= nil then
+		if type(goal.crumbs) ~= "table" then return "bad crumbs" end
+		for _, id in ipairs(goal.crumbs) do if not positiveID(id) then return "bad crumbs" end end
+	end
 	if goal.preAll ~= nil and type(goal.preAll) ~= "table" then return "bad preAll" end
 	if goal.closedBy ~= nil and type(goal.closedBy) ~= "table" then return "bad closedBy" end
 	if goal.rewards ~= nil then
 		local r = goal.rewards
 		if type(r) ~= "table" then return "bad rewards" end
 		if (r.xp ~= nil and not isNum(r.xp)) or (r.money ~= nil and not isNum(r.money)) then return "bad rewards" end
-		for _, key in ipairs({ "items", "choices" }) do
+		for _, key in ipairs(KEYS.rewardLists) do
 			local list = r[key]
 			if list ~= nil then
 				if type(list) ~= "table" then return "bad rewards" end
@@ -267,11 +448,25 @@ local function checkGoal(goal)
 	return nil
 end
 
+-- Inline and separately registered legs use the same bounded numeric carrier.
+local function validLeg(s)
+	return type(s) == "string" and #s > 0 and #s <= 65536 and not s:find("[^A-Za-z0-9+/]")
+end
+local bakedLegs = {}
+local NO_WHEN = {} -- immutable empty iterator, shared across validation
+
 local function validate(def)
 	if type(def) ~= "table" then return "guide is not a table" end
 	if not isStr(def.id) then return "missing id" end
 	if not isStr(def.title) then return "missing title" end
 	if type(def.steps) ~= "table" or #def.steps == 0 then return "no steps" end
+	if def.legsGrid ~= nil and not isStr(def.legsGrid) then return "bad legsGrid" end
+	if def.legs ~= nil then
+		if type(def.legs) ~= "table" then return "bad legs" end
+		for step, leg in pairs(def.legs) do
+			if type(step) ~= "number" or step % 1 ~= 0 or step < 1 or step > #def.steps or not validLeg(leg) then return "bad legs" end
+		end
+	end
 	if def.minLevel ~= nil and not isNum(def.minLevel) then return "bad minLevel" end
 	if def.maxLevel ~= nil and not isNum(def.maxLevel) then return "bad maxLevel" end
 	if def.next ~= nil and not isStr(def.next) then return "bad next" end
@@ -294,7 +489,16 @@ local function validate(def)
 		end
 	end
 	if def.why ~= nil and not isStr(def.why) then return "bad why" end
-	for _, key in ipairs({ "races", "classes", "nextChoices", "pros", "cons", "keywords" }) do
+	for _, key in ipairs(KEYS.guideMaps) do
+		local map = def[key]
+		if map ~= nil then
+			if type(map) ~= "table" then return "bad " .. key end
+			for k, v in pairs(map) do
+				if not (isStr(k) and isStr(v)) then return "bad " .. key end
+			end
+		end
+	end
+	for _, key in ipairs(KEYS.guideLists) do
 		local list = def[key]
 		if list ~= nil then
 			if type(list) ~= "table" then return "bad " .. key end
@@ -303,15 +507,75 @@ local function validate(def)
 			end
 		end
 	end
+	-- nextWhen (format 4): an option of nextChoices -> its predicates, as a
+	-- step's `when`; Engine.lua (Own.optionHolds) reads them at the hand-off.
+	if def.nextWhen ~= nil then
+		if type(def.nextWhen) ~= "table" or type(def.nextChoices) ~= "table" then return "bad nextWhen" end
+		for id, list in pairs(def.nextWhen) do
+			local listed = false
+			for i = 1, #def.nextChoices do
+				if def.nextChoices[i] == id then listed = true end
+			end
+			if not (listed and list ~= nil and checkWhen(list)) then return "bad nextWhen" end
+            for _, p in ipairs(list) do if p.k == "done" or p.k == "group" then return "bad nextWhen" end end
+		end
+	end
+	-- A step's `label` (format 4) names it, once per guide; `along` is true or
+	-- the label of a later step (docs/PACK_FORMAT.md, "Format 4").
+	if def.sections ~= nil then
+		if type(def.sections) ~= "table" then return "bad sections" end
+		for i, sec in ipairs(def.sections) do
+			if type(sec) ~= "table" or not (isStr(sec.skill) or isNum(sec.skillLine))
+				or not isNum(sec.from) or not isNum(sec.to) or sec.from < 0 or sec.to > 1000 or sec.from >= sec.to then return "bad section " .. i end
+		end
+	end
+	local labelAt = {}
 	for s, step in ipairs(def.steps) do
 		if type(step) ~= "table" then return ("step %d is not a table"):format(s) end
+		if step.section ~= nil and (not isNum(step.section) or step.section % 1 ~= 0 or not def.sections or not def.sections[step.section]) then return ("step %d: bad section"):format(s) end
 		if type(step.goals) ~= "table" or #step.goals == 0 then return ("step %d has no goals"):format(s) end
 		if not checkOnly(step.only) then return ("step %d: bad only"):format(s) end
+		if not checkWhen(step.when) then return ("step %d: bad when"):format(s) end
+		if step.label ~= nil then
+			if not isStr(step.label) then return ("step %d: bad label"):format(s) end
+			if labelAt[step.label] then return ("step %d: duplicate label %s"):format(s, step.label) end
+			labelAt[step.label] = s
+		end
+		if not checkImage(step.image) then return ("step %d: bad image"):format(s) end
 		for g, goal in ipairs(step.goals) do
 			local err = checkGoal(goal)
 			if err then return ("step %d goal %d: %s"):format(s, g, err) end
 		end
 	end
+	for s, step in ipairs(def.steps) do
+        for _, p in ipairs(step.when or NO_WHEN) do
+            if p.k == "done" and not labelAt[p.label] then return ("step %d: bad done label"):format(s) end
+        end
+        if step.skipto ~= nil then
+            if type(step.skipto) ~= "table" or #step.skipto == 0 then return ("step %d: bad skipto"):format(s) end
+            for _, jump in ipairs(step.skipto) do
+                if type(jump) ~= "table" or not isStr(jump.to) or (labelAt[jump.to] or 0) <= s
+                    or type(jump.when) ~= "table" or not checkWhen({jump.when}) or jump.when.k == "group"
+                    or (jump.when.k == "done" and not labelAt[jump.when.label]) then return ("step %d: bad skipto"):format(s) end
+            end
+        end
+		local along = step.along
+		if along ~= nil and along ~= true and not (isStr(along) and (labelAt[along] or 0) > s) then
+			return ("step %d: bad along"):format(s)
+		end
+	end
+    local active, visited = {}, {}
+    local function visit(i)
+        if active[i] then return false end
+        if visited[i] then return true end
+        visited[i], active[i] = true, true
+        for _, p in ipairs(def.steps[i].when or NO_WHEN) do
+            if p.k == "done" and not visit(labelAt[p.label]) then return false end
+        end
+        active[i] = nil
+        return true
+    end
+    for i = 1, #def.steps do if not visit(i) then return "cyclic done conditions" end end
 	return nil
 end
 Guides.Validate = validate
@@ -324,26 +588,37 @@ Guides.Validate = validate
 ---------------------------------------------------------------------------
 
 -- Every format SendaFH has shipped (docs/PACK_FORMAT.md, "Versioning").
-Guides.FORMATS = { [1] = true, [2] = true }
-Guides.RESERVED = { guides = true, forever = true, lookup = true, draft = true, sendafh = true }
+Guides.FORMATS = { [1] = true, [2] = true, [3] = true, [4] = true, [5] = true, [6] = true, [7] = true, [8] = true, [9] = true, [10] = true }
+Guides.RESERVED = { guides = true, forever = true, lookup = true, draft = true, sendafh = true, imported = true }
 local OFFICIAL_ADDON = "SendaFH_Guides"
+-- The 0.6.3 standalone Frost guide already saved progress under this id.
+Guides.frostAoEImportId = "forever-hispano/mago-escarcha-aoe"
 local REQUIRED_META = { "addon", "title", "author", "version", "license" }
 local OPTIONAL_META = { "website", "source", "notes" }
 
 local find = string.find
 
 -- Does pack `packId` own guide id `guideId`? Ours (`guides`) owns forever/
--- and draft/, the internal `lookup` pack lookup/, every other pack `<id>/`.
+-- and draft/, the internal `lookup` pack lookup/, the `imported` pack (guides
+-- pasted on the Import page, Core/Import.lua) every `<author>/` that is a
+-- valid pack id no one reserved, every other pack `<id>/`.
 function Guides.OwnsId(packId, guideId)
 	if type(packId) ~= "string" or type(guideId) ~= "string" then return false end
-	if packId == "guides" then return guideId:sub(1, 8) == "forever/" or guideId:sub(1, 6) == "draft/" end
+	if packId == "guides" then
+		return guideId:sub(1, 8) == "forever/" or guideId:sub(1, 6) == "draft/" or guideId == Guides.frostAoEImportId
+	end
 	if packId == "lookup" then return guideId:sub(1, 7) == "lookup/" end
+	if packId == "imported" then
+		local prefix = guideId:match("^([a-z0-9][a-z0-9%-]*)/.")
+		return prefix ~= nil and #prefix >= 2 and #prefix <= 32 and not Guides.RESERVED[prefix]
+	end
 	return guideId:sub(1, #packId + 1) == packId .. "/"
 end
 local ownsId = Guides.OwnsId
 
 local function prefixOf(packId)
 	if packId == "guides" then return "forever/, draft/" end
+	if packId == "imported" then return "<author>/" end
 	return packId .. "/"
 end
 
@@ -405,6 +680,8 @@ local function newRecord(meta, addon)
 		r.title = L["SendaFH Guides"]
 		r.notes = L["Leveling, profession, reputation and collectible guides for SendaFH."]
 	end
+	-- The English of the texts its texts addon translates (GuideTexts.PackText).
+	r.english = { title = type(meta.title) == "string" and meta.title or nil, notes = type(meta.notes) == "string" and meta.notes or nil }
 	records[#records + 1] = r
 	return r
 end
@@ -423,7 +700,7 @@ end
 -- its files register next under that id are dropped, never given to the
 -- holder. Cleared when that addon's files are done (ADDON_LOADED).
 local loadingRefused = nil
-ns.RegisterEvent("ADDON_LOADED", function() loadingRefused = nil end)
+local loaded = {} -- addon name -> true once its files are done (ADDON_LOADED)
 
 -- Counts a guide dropped with refused record r in r's problem.
 local function dropGuide(r, id)
@@ -452,7 +729,17 @@ function ns.RegisterPack(meta)
 		r.status = "on"
 		return true
 	end
-	-- Every other pack, refused ones included, is listed on the Guide packs page.
+	-- The guides pasted on the Import page (Core/Import.lua), registered as
+	-- its file loads, before any pack can: listed in the guide menu as
+	-- "Imported", never on the Community guides page, never suggested.
+	if id == "imported" and meta.imported and not packs[id] then
+		local r = newRecord(meta, nil)
+		r.imported = true
+		packs[id] = r
+		r.status = "on"
+		return true
+	end
+	-- Every other pack, refused ones included, is listed on the Community guides page.
 	local addon = meta.addon
 	local r = newRecord(meta, addon)
 	loadingRefused = nil
@@ -535,18 +822,40 @@ function ns.RegisterGuide(def)
 		problem(r, "guide-refused", message, id)
 		return false, message
 	end
+	-- An imported guide shares no prefix rule with the packs: an id another
+	-- pack's guide already holds stays that pack's, whichever came second.
+	local held = guides[id]
+	if held and held.pack ~= packId then
+		local message = (L["Guide %s was refused: %s already holds that id."]):format(escape(id), escape(tostring(held.pack)))
+		problem(r, "guide-refused", message, id)
+		return false, message
+	end
 	local err = validate(def)
 	if err then
 		problem(r, "guide-refused", (L["Guide %s was refused: %s."]):format(escape(id), escape(err)), id)
 		return false, err
 	end
-	if ns.LocalizeGuide then ns.LocalizeGuide(def) end
+	-- A step's picture is a file in the pack's addon folder: its texture path
+	-- from the addon that registered the pack. A pack without an addon
+	-- folder (imported guides, Lookup's) has no files, so shows none.
+	for _, step in ipairs(def.steps) do
+		local image = step.image
+		if image then
+			image.texture = r.addon and ("Interface\\AddOns\\" .. r.addon .. "\\" .. (image.file:gsub("/", "\\"))) or nil
+		end
+	end
+	-- The texts in the client's language (GuideTexts), then escaped like the
+	-- rest. While the pack's files load its names stay English: the pack's
+	-- ADDON_LOADED brings its texts addon and the names in.
+	ns.GuideTexts.Prepare(def, not (r.addon and not loaded[r.addon]))
 	escapeTree(def, {}, ID_KEYS)
+	if ns.PackedSpots then ns.PackedSpots.Attach(def.steps) end
 	if not guides[id] then
 		order[#order + 1] = id
 		r.guides[#r.guides + 1] = id
 		r.guideCount = #r.guides
 	end
+	bakedLegs[id] = nil -- a replaced guide cannot retain its previous geometry
 	guides[id] = def
 	local h = {}
 	for k, v in pairs(def) do
@@ -556,6 +865,53 @@ function ns.RegisterGuide(def)
 	headers[id] = h
 	return true
 end
+
+-- Race-part carrier (format 7), loaded by GuideParts after its guide tables.
+function ns.RegisterLegs(packId, grid, list)
+	local r = packs[packId]
+	if not r or not accepted(r) or (loadingRefused and loadingRefused.id == packId)
+		or type(grid) ~= "string" or grid == "" or type(list) ~= "table" then return end
+	local mine = ns.Compat.GetPlayerFaction and ns.Compat.GetPlayerFaction()
+	mine = type(mine) == "string" and mine:lower() or nil
+	for id, steps in pairs(list) do
+		local g = guides[id]
+		local side = g and type(g.faction) == "string" and g.faction:lower()
+		if g and g.pack == packId and ownsId(packId, id) and type(steps) == "table"
+			and (not side or side == "both" or side == "neutral" or side == mine) then
+			local kept = {}
+			for step, leg in pairs(steps) do
+				if type(step) == "number" and step % 1 == 0 and step >= 1 and step <= #g.steps and validLeg(leg) then kept[step] = leg end
+			end
+			if next(kept) then
+				bakedLegs[id] = kept
+				ns.Fire("GUIDE_LEGS_CHANGED", id)
+			end
+		end
+	end
+end
+
+function Guides.Legs(id) return bakedLegs[id] end
+
+-- A pack can retire only its own ids, after registration. Treat the list
+-- atomically: a foreign or malformed id cannot leave a partial migration.
+local retired = {}
+function ns.RetireGuides(packId, list)
+	local r = type(packId) == "string" and packs[packId]
+	if not r or not accepted(r) or r.internal or r.imported or (r.format or 0) < 9
+		or (loadingRefused and loadingRefused.id == packId) or type(list) ~= "table" then return false end
+	local count = 0
+	for k, id in pairs(list) do
+		count = count + 1
+		if count > 1024 or type(k) ~= "number" or k % 1 ~= 0 or k < 1 or k > #list
+			or type(id) ~= "string" or #id > 256 or not id:match("^[a-z0-9_/%-]+$")
+			or id:sub(1,1) == "/" or id:sub(-1) == "/" or id:find("//",1,true) or not ownsId(packId, id) then return false end
+	end
+	if count ~= #list then return false end
+	for _, id in ipairs(list) do retired[id] = packId end
+	return true
+end
+
+function Guides.IsRetired(id) return type(id) == "string" and retired[id] ~= nil end
 
 -- { era = { [uiMapID] = { c, left, right, top, bottom } } }; merges. packId
 -- nil is SendaFH itself (its data addons, class trainers). Frames of
@@ -663,12 +1019,12 @@ function Guides.Pack(id)
 	return nil
 end
 
--- Every pack record but internal ones (registered and installed, refused
--- ones too): ours first, then by title.
+-- Every pack record but internal ones and the imported guides (registered
+-- and installed, refused ones too): ours first, then by title.
 function Guides.Packs()
 	local out = {}
 	for i = 1, #records do
-		if not records[i].internal then out[#out + 1] = syncStatus(records[i]) end
+		if not (records[i].internal or records[i].imported) then out[#out + 1] = syncStatus(records[i]) end
 	end
 	table.sort(out, function(a, b)
 		if a.official ~= b.official then return a.official end
@@ -680,7 +1036,7 @@ function Guides.Packs()
 	return out
 end
 
--- Problems over every listed pack (the Guide packs page's dot).
+-- Problems over every listed pack (the Community guides page's dot).
 function Guides.ProblemCount()
 	local n = 0
 	for _, r in ipairs(Guides.Packs()) do n = n + #r.problems end
@@ -723,12 +1079,14 @@ local function noGuides(r)
 end
 
 -- A pack that never registered, from its TOC and the client's state. The
--- compiler writes its Title as "SendaFH Pack: <title>" for the AddOns list;
+-- compiler writes its Title as "SendaFH Community: <title>" for the AddOns
+-- list (community addons built before that say "SendaFH Pack: <title>");
 -- here it reads as the pack's own title, as a registered pack's does.
 -- Priority: too-new > disabled > not-loaded > broken.
 local function fromToc(r, name, reason, enabled)
 	local title = meta(name, "Title")
-	r.title = escape(title and title:gsub("^SendaFH Pack: ", "") or name)
+	if title then title = title:gsub("^SendaFH Community: ", ""):gsub("^SendaFH Pack: ", "") end
+	r.title = escape(title or name)
 	for key, field in pairs({ author = "Author", version = "Version", license = "X-License", website = "X-Website" }) do
 		local v = meta(name, field)
 		r[key] = v and escape(v) or nil
@@ -754,7 +1112,10 @@ end
 function Guides.ScanInstalled()
 	local A = C_AddOns
 	if not (A and A.GetNumAddOns and A.GetAddOnInfo and A.GetAddOnMetadata and A.IsAddOnLoaded) then return end
-	local player = UnitName and UnitName("player") or nil
+	-- The character as the client's own AddOn list names it (its GUID): a
+	-- name alone is not one character on Forever, whose names carry a surname.
+	local C = ns.Compat
+	local player = C.Readable(UnitGUID and UnitGUID("player")) or C.Readable(UnitName and UnitName("player")) or nil
 	for i = 1, A.GetNumAddOns() do
 		local name, _, _, _, reason = A.GetAddOnInfo(i)
 		local id = type(name) == "string" and meta(name, "X-Polestar-Pack") or nil
@@ -765,7 +1126,7 @@ function Guides.ScanInstalled()
 					forget(installed[name])
 					installed[name] = nil
 				end
-				if accepted(r) and r.guideCount == 0 then noGuides(r) end
+				if accepted(r) and r.guideCount == 0 and not (ns.GuideParts and ns.GuideParts.Has(r)) then noGuides(r) end
 			else
 				r = installed[name]
 				if not r then
@@ -784,6 +1145,71 @@ function Guides.ScanInstalled()
 end
 
 ---------------------------------------------------------------------------
+-- Texts in the client's language (GuideTexts): once a pack's files are in,
+-- its texts addon loads and its guides take the translations and the names;
+-- again when the names pack lands late (NAMES_LOADED) or a texts addon
+-- refused in combat loads after it.
+---------------------------------------------------------------------------
+
+local GuideTexts = ns.GuideTexts
+local loggedIn = false
+
+local function relocalise(packId)
+	local changed = false
+	for id, def in pairs(guides) do
+		if (packId == nil or def.pack == packId) and GuideTexts.Refresh(def) then
+			changed = true
+			local h = headers[id]
+			if h then
+				for _, k in ipairs(GuideTexts.GUIDE_FIELDS) do h[k] = def[k] end
+			end
+		end
+	end
+	for _, r in ipairs(records) do
+		if (packId == nil or r.id == packId) and r.english then
+			if r.english.title then r.title = escape(GuideTexts.PackText(r.id, r.english.title)) end
+			if r.english.notes then r.notes = escape(GuideTexts.PackText(r.id, r.english.notes)) end
+		end
+	end
+	if changed and loggedIn then ns.Fire("GUIDES_REGISTERED") end
+end
+
+ns.RegisterEvent("ADDON_LOADED", function(_, name)
+	loadingRefused = nil
+	if type(name) ~= "string" then return end
+	loaded[name] = true
+	if ns.GuideParts then ns.GuideParts.AddonLoaded(name) end
+	for _, r in ipairs(records) do
+		if r.addon == name and accepted(r) then
+			if ns.Names.Localised() then
+				GuideTexts.Load(name)
+				relocalise(r.id)
+			end
+			-- A main pack may arrive after login without any deferred parts.
+			-- Its final file can declare retired IDs; restore saved tabs only
+			-- after all of its guides have registered, in every client locale.
+			if loggedIn then
+				ns.Fire("GUIDES_REGISTERED")
+				ns.Fire("PACKS_CHANGED", r.id)
+			end
+		end
+	end
+end)
+
+ns.On("NAMES_LOADED", function() relocalise(nil) end)
+
+ns.RegisterEvent("PLAYER_REGEN_ENABLED", function()
+	if ns.GuideParts then ns.GuideParts.Retry() end
+	for _, addon in ipairs(GuideTexts.Pending()) do
+		if GuideTexts.Load(addon) == "loaded" then
+			for _, r in ipairs(records) do
+				if r.addon == addon and accepted(r) then relocalise(r.id) end
+			end
+		end
+	end
+end)
+
+---------------------------------------------------------------------------
 -- Queries (guides of hidden packs are left out)
 ---------------------------------------------------------------------------
 
@@ -791,6 +1217,11 @@ function Guides.Get(id)
 	local g = id and guides[id]
 	if g and visible(g) then return g end
 	return nil
+end
+
+function Guides.HasBundledFrost()
+	local guide = guides[Guides.frostAoEImportId]
+	return guide and guide.pack == "guides"
 end
 
 function Guides.List()
@@ -823,16 +1254,18 @@ local function guideStart(g)
 end
 Guides.Start = guideStart
 
--- Shown guides whose route choice (`nextChoices`) offers `id`, in
+-- Shown guides whose route choice (`nextChoices`) offers `id` now (an
+-- option with `when` only while it holds: Engine.RouteOffered), in
 -- registration order.
 function Guides.OfferedBy(id)
 	local out = {}
+	local E = ns.Engine
 	for i = 1, #order do
 		local g = guides[order[i]]
 		if g.nextChoices and visible(g) then
 			for _, c in ipairs(g.nextChoices) do
 				if c == id then
-					out[#out + 1] = g
+					if not (E and E.RouteOffered) or E.RouteOffered(g.id, id) then out[#out + 1] = g end
 					break
 				end
 			end
@@ -854,11 +1287,11 @@ end
 local function canSuggest(id)
 	if id == "guides" then return true end
 	local r = type(id) == "string" and packs[id]
-	return r and not r.internal and packVisible(r) and hasLeveling(r) or false
+	return r and not r.internal and not r.imported and packVisible(r) and hasLeveling(r) or false
 end
 
 -- The packs suggestions can come from, ours ("guides") first, then the
--- others as Guides.Packs orders them (the Guide packs page's choices).
+-- others as Guides.Packs orders them (the Community guides page's choices).
 function Guides.SuggestSources()
 	local out = { "guides" }
 	for _, r in ipairs(Guides.Packs()) do
@@ -948,7 +1381,86 @@ function Guides.Suggest()
 	return Guides.Suggestions()[1]
 end
 
+-- These chapter splits have an exact successor. A high-level character
+-- reopening an old starting chapter must not be sent to an unrelated zone
+-- by the normal level/location suggestion. Never migrate until its own
+-- matching part is loaded; the engine retains the original saved state.
+local racialSuccessors = {
+	["forever/alliance/dwarf-gnome/01-dun-morogh"] = {
+		Dwarf = "forever/alliance/dwarf/01-dun-morogh",
+		Gnome = "forever/alliance/gnome/01-dun-morogh",
+	},
+	["forever/horde/orc-troll/01-durotar"] = {
+		Orc = "forever/horde/orc/01-durotar",
+		Troll = "forever/horde/troll/01-durotar",
+	},
+	["forever/horde/orc-troll/02-the-barrens"] = {
+		Orc = "forever/horde/orc/02-the-barrens",
+		Troll = "forever/horde/troll/02-the-barrens",
+	},
+}
+
+function Guides.Successor(id)
+	local packId = type(id) == "string" and retired[id]
+	local r = packId and packs[packId]
+	-- Hidden originals still exist: switching a pack off is not retirement.
+	if not r or guides[id] or not packVisible(r) then return nil end
+	if ns.GuideParts and not ns.GuideParts.ReadyForPlayer(r) then return nil end
+	local p = ns.Compat.GetPlayerInfo()
+	if not p.race or not p.class or (p.faction ~= "Alliance" and p.faction ~= "Horde") then return nil end
+	local split = packId == "guides" and racialSuccessors[id]
+	if split then
+		local target = split[p.race]
+		local g = target and Guides.Get(target)
+		if g then return g.pack == packId and guideMatches(g, p) and target or nil end
+		-- A later route revision can retire the racial successor as well.
+		-- Only an explicit retirement permits the normal suggestion here;
+		-- a missing/disabled chapter still waits for its own part to load.
+		if not target or retired[target] ~= packId then return nil end
+	end
+	local fitting, best = rank(packId, p, ns.PlayerPoint(), ns.Compat.GetZoneText())
+	return fitting[1] or best
+end
+
+-- Drops an imported guide from the registry (Import.Delete); a guide of any
+-- other pack stays. Fire PACKS_CHANGED("imported") after. -> bool
+function Guides.DropImported(id)
+	local g = type(id) == "string" and guides[id]
+	if not (g and g.pack == "imported") then return false end
+	guides[id], headers[id] = nil, nil
+	for i = #order, 1, -1 do
+		if order[i] == id then table.remove(order, i) end
+	end
+	local r = packs.imported
+	for i = #r.guides, 1, -1 do
+		if r.guides[i] == id then table.remove(r.guides, i) end
+	end
+	r.guideCount = #r.guides
+	return true
+end
+
+-- The leveling guide a new character of the player's race and class starts
+-- with: the suggestion at level 1, from the suggestion source (ours where it
+-- has none). The catch-up opens it when no guide is open and goes through
+-- the guides from there to where the player is (Engine, login).
+function Guides.FirstGuide()
+	local p = {}
+	for k, v in pairs(ns.Compat.GetPlayerInfo()) do p[k] = v end
+	p.level = 1
+	local source = Guides.SuggestSource()
+	local fitting = rank(source, p, nil, nil)
+	if #fitting == 0 and source ~= "guides" then fitting = rank("guides", p, nil, nil) end
+	return fitting[1]
+end
+
 ns.OnLogin(function()
+	loggedIn = true
+	if ns.GuideParts then ns.GuideParts.Retry() end
+	if ns.GuideParts then ns.GuideParts.LoadSaved() end
 	Guides.ScanInstalled()
+	-- The imported guides, now that every community addon has registered and
+	-- every installed one is listed (an addon keeps its ids: Import.Load
+	-- leaves out an imported guide under an addon's id).
+	if ns.Import then ns.Import.Load() end
 	ns.Fire("GUIDES_REGISTERED")
 end)

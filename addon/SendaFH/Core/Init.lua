@@ -9,16 +9,20 @@
 
 local ADDON, ns = ...
 SendaFH = ns
--- Compatibility API for third-party guide packs.
-Polestar = ns
+-- The public namespace belongs to this addon. Shared metadata remains readable
+-- for imported guide packs, but another addon's global must never be replaced.
 
 ns.name = ADDON
 ns.version = (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(ADDON, "Version")) or "dev"
--- The release stage, the one place it is set: shown as a chip beside the
--- version (the shell sidebar, About). nil once SendaFH is released.
-ns.stage = "Beta"
-ns.sendaVersion = "0.5.0-beta.1"
-ns.upstreamVersion = "0.2.5-test.1"
+-- Derive the displayed stage from the installed version. A stable build
+-- must not keep a hard-coded Beta chip or an older SendaFH version.
+local prerelease = ns.version:match("^%d+%.%d+%.%d+%-([%a]+)")
+ns.stage = prerelease and (prerelease:lower() == "rc" and "RC" or "Beta") or (ns.version == "dev" and "Beta" or nil)
+ns.sendaVersion = ns.version
+-- Historical base and latest selectively integrated upstream patch.
+ns.upstreamVersion = "0.3.5"
+ns.upstreamPatchVersion = "0.4.3.1"
+ns.review = C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(ADDON, "X-SendaFH-Review") or nil
 -- The leveling routes are planned and played in the simulator but not yet
 -- followed through the live game: the welcome (UI/Welcome.lua) says so on
 -- its own page while this is true. The owner turns it off once they have
@@ -36,6 +40,7 @@ end
 
 -- The SendaFH Discord's invite: where players report problems (UI/Report.lua).
 ns.DiscordURL = "https://discord.gg/qkW5Y8yzk6"
+ns.IssueURL = "https://github.com/julen92/SendaFH/issues/new"
 
 local pcall, type, pairs, select, tostring = pcall, type, pairs, select, tostring
 
@@ -54,9 +59,19 @@ function ns.LC(context, text)
 	return rawget(L, context .. ": " .. text) or text
 end
 
+local OWN_QUOTES = { '"', "\226\128\156", "\226\128\157", "\226\128\158", "\194\171", "\194\187", "\227\128\140", "\227\128\141", "\227\128\142", "\227\128\143" }
+function ns.Quoted(name)
+	if type(name) ~= "string" or name == "" then return name end
+	for _, q in ipairs(OWN_QUOTES) do
+		if name:find(q, 1, true) then return name end
+	end
+	return ns.LC("quote marks", "\226\128\156%s\226\128\157"):format(name)
+end
+
+
 -- The interface's translations made with AI (tools/lib/i18n/locales.js,
 -- status "ai"; tests/i18n.test.js keeps the two lists equal).
-ns.AI_LOCALES = { esES = true, esMX = true, koKR = true, ptBR = true, ruRU = true, zhCN = true, zhTW = true }
+ns.AI_LOCALES = { koKR = true, ptBR = true, ruRU = true, zhCN = true, zhTW = true }
 
 -- True when this client reads an AI-made translation: its locale is one of
 -- AI_LOCALES and its file filled L. Options' About then says so.
@@ -119,21 +134,93 @@ end
 
 -- The errors SendaFH caught this session, for the report a player copies
 -- (UI/Report.lua): each message's first line with how often it came, oldest
--- first, the last few kept.
+-- first, the last few kept. seq, shared with the blocked calls below, says
+-- which came last, so the report lists the newest few of both.
+local DEBUG_LINES = 200
+local debugLog, debugNext, debugCount = {}, 1, 0
+function ns.Log(text)
+	debugLog[debugNext] = date("%H:%M:%S ") .. tostring(text)
+	debugNext = debugNext % DEBUG_LINES + 1
+	if debugCount < DEBUG_LINES then debugCount = debugCount + 1 end
+end
+-- The last n lines (all kept by default), oldest first.
+function ns.DebugLog(n)
+	n = math.min(n or debugCount, debugCount)
+	local out = {}
+	for i = n, 1, -1 do
+		out[#out + 1] = debugLog[(debugNext - i - 1) % DEBUG_LINES + 1]
+	end
+	return out
+end
+
 local MAX_ERRORS = 5
 local errors = {}
+local seq = 0
 function ns.NoteError(err)
 	local msg = tostring(err):match("^[^\n]*")
+	seq = seq + 1
 	for i = 1, #errors do
 		if errors[i].msg == msg then
-			errors[i].count = errors[i].count + 1
+			errors[i].count, errors[i].seq = errors[i].count + 1, seq
 			return
 		end
 	end
 	if #errors >= MAX_ERRORS then table.remove(errors, 1) end
-	errors[#errors + 1] = { msg = msg, count = 1 }
+	errors[#errors + 1] = { msg = msg, count = 1, seq = seq }
 end
 function ns.Errors() return errors end
+
+-- The protected calls the game blocked from SendaFH this session
+-- (ADDON_ACTION_BLOCKED, ADDON_ACTION_FORBIDDEN: the addon blamed, then the
+-- function), for the report: taint is no Lua error, so without these a
+-- report on a broken gamepad or button reads "Errors: none". The last few,
+-- oldest first, each with the SendaFH addon blamed, how often and when it
+-- last came. Only our own addons count: another author's "SendaFH_..."
+-- folder (SendaFH_Mob_Markers, #1123) is not ours. `where` is the first line
+-- of our code under the blocked call (the event fires inside it), since the
+-- game names a namespaced or anonymous frame's function only "UNKNOWN()".
+local MAX_BLOCKED = 5
+local blocked = {}
+local function ownAddon(addon)
+	if addon == ADDON then return true end
+	if not addon:find("^SendaFH_") then return false end
+	-- Bundled modules also need attribution when metadata is unavailable.
+	if addon == "SendaFH_Nav" or addon == "SendaFH_QuestDB" or addon == "SendaFH_ItemDB" or addon == "SendaFH_Recorder" or addon == "SendaFH_Travel" or addon == "SendaFH_Gamepad" or addon == "SendaFH_Codex" or addon == "SendaFH_NavMesh"
+		or addon == "SendaFH_Guides" or addon:find("^SendaFH_Guides_") or addon:find("^SendaFH_Names_") then return true end
+	local get = C_AddOns and C_AddOns.GetAddOnMetadata
+	local author = get and get(addon, "Author")
+	return type(author) == "string" and (author == "Forever Hispano" or author == "SendaFH" or author:find("^SendaFH;") ~= nil)
+end
+local function blockedSite()
+	if type(debugstack) ~= "function" then return nil end
+	local stack = debugstack(2, 40, 0) or ""
+	for path, line in stack:gmatch("AddOns[/\\](SendaFH[%w_]*[/\\][^:\"%]\n]-%.lua)\"?%]?:(%d+)") do
+		local rel = path:gsub("\\", "/")
+		-- This handler and the event dispatch in this file.
+		if rel ~= ADDON .. "/Core/Init.lua" then return rel .. ":" .. line end
+	end
+	return nil
+end
+function ns.NoteBlocked(addon, fn)
+	if type(addon) ~= "string" or not ownAddon(addon) then return end
+	fn = tostring(fn or "?")
+	local where = blockedSite()
+	local at = date("%H:%M:%S")
+	ns.Log("blocked: " .. addon .. " " .. fn .. (where and (" at " .. where) or ""))
+	seq = seq + 1
+	for i = 1, #blocked do
+		local e = blocked[i]
+		if e.addon == addon and e.fn == fn and e.where == where then
+			table.remove(blocked, i)
+			e.count, e.at, e.seq = e.count + 1, at, seq
+			blocked[#blocked + 1] = e
+			return
+		end
+	end
+	if #blocked >= MAX_BLOCKED then table.remove(blocked, 1) end
+	blocked[#blocked + 1] = { addon = addon, fn = fn, where = where, count = 1, at = at, seq = seq }
+end
+function ns.Blocked() return blocked end
 
 -- Run a callback; report its error without stopping the caller's loop.
 local function call(fn, ...)
@@ -144,6 +231,176 @@ local function call(fn, ...)
 	end
 end
 ns.SafeCall = call
+function ns.Safe(fn)
+	return function(...) return call(fn, ...) end
+end
+function ns.After(seconds, fn) return C_Timer.After(seconds, ns.Safe(fn)) end
+function ns.NewTicker(seconds, fn, n) return C_Timer.NewTicker(seconds, ns.Safe(fn), n) end
+function ns.NewTimer(seconds, fn) return C_Timer.NewTimer(seconds, ns.Safe(fn)) end
+
+-- A frame of SendaFH's that goes under the game's own UI (the world map's
+-- canvas, the minimap, a quest reward or talent button): made with no parent,
+-- then set under it. The gamepad interface hooks CreateFrame and, when the
+-- parent is inside one of its open panels (the world map, the quest frame,
+-- the talents...), rebuilds that panel's button list inside the caller's
+-- code: called from SendaFH, the panel is left tainted and the next gamepad
+-- action there is blocked. SetParent is not hooked. Every SendaFH frame
+-- whose parent is a game frame, or is under one, is made through this.
+function ns.CreateFrameUnder(kind, name, parent, template)
+	local f = CreateFrame(kind, name, nil, template)
+	if parent then f:SetParent(parent) end
+	return f
+end
+
+-- Forever's Gamepad interface style (Options, Gamepad, Enable Gamepad UI).
+-- Its navigation (Blizzard_GamepadSmartNavigation, FrameControlsManager)
+-- opens, closes and focuses the game's windows, popups, menus and chat box
+-- from Blizzard's code, and in the same execution makes protected calls
+-- (SetPreferredGamepadInteractTarget, RunBinding). When addon code runs in
+-- that flow (a slash command the chat box calls before it closes, a menu or
+-- popup shown, a window closed, a hook on a button it focuses), the calls
+-- are blocked, and the "AddOn blocked" popup's own gamepad handling blocks
+-- the next one, until the client freezes. With it on, SendaFH keeps to its
+-- own windows: every reach into the game's UI asks ns.GamepadUI() first
+-- (the list: docs/ARCHITECTURE.md, "Gamepad interface"; the test:
+-- tests/gamepad-ui.test.js). The style is read once, as the addon loads:
+-- the client reloads the UI when it changes, and the slash commands are
+-- registered then. C_InputInterfaceStyle is the answer: the CVar
+-- InputDeviceInterfaceStyle can stay "1" (Gamepad) on a client playing with
+-- the keyboard and mouse, so it is read only on a client without the API.
+local function readGamepadUI()
+	local E = Enum and Enum.InputDeviceInterfaceType
+	if not (E and E.Gamepad) then return false end
+	local S = C_InputInterfaceStyle
+	if S and S.GetCurrentStyle then return S.GetCurrentStyle() == E.Gamepad end
+	local get = (C_CVar and C_CVar.GetCVar) or GetCVar
+	return get and tonumber(get("InputDeviceInterfaceStyle")) == E.Gamepad or false
+end
+local gamepadUI = readGamepadUI()
+function ns.GamepadUI() return gamepadUI end
+
+-- Hiding SendaFH (docs/ARCHITECTURE.md, "Hiding SendaFH"): one switch per
+-- character (the minimap button's click, the addon compartment, the
+-- SENDAFH_HIDE binding, /sendafh hide), kept through a /reload in
+-- SendaFHCharDB.hidden. While it holds nothing of SendaFH shows and its
+-- sounds are silent; the engine, party sync and the Recorder run on. With
+-- "Keep the arrow when hidden" (SendaFHCharDB.hideKeepsArrow) the arrow,
+-- its travel button and its arrival chime stay (SendaFH.ArrowHidden).
+--
+-- SendaFH's frames on UIParent hang off one layer of its own,
+-- SendaFH.UIParent (SendaFHUIParent: the screen's size, at UIParent's
+-- frame level), made with it as their parent and anchored to UIParent as
+-- before. Hiding is the layer's Hide(): each window, card and toast keeps
+-- its own shown state and comes back as it was, and their OnUpdate scripts
+-- stop. Not under it: the secure buttons (a protected child would make the
+-- layer protected in a fight; each goes with ns.GuideShown, changed out of
+-- combat), the arrow (hiding may keep it), and the ways back (the minimap
+-- and floating buttons, the menu they open). The maps' frames hide with
+-- their view (Nav/MapCanvas.lua); the minimap's drawings, the marks on the
+-- game's frames and the tooltip lines ask SendaFH.Hidden() and redraw on
+-- SENDAFH_HIDDEN.
+---------------------------------------------------------------------------
+
+local layer = CreateFrame("Frame", "SendaFHUIParent", UIParent)
+layer:SetAllPoints(UIParent)
+layer:SetFrameLevel(UIParent:GetFrameLevel())
+ns.UIParent = layer
+
+local hidden, keepArrow = false, false
+
+function ns.Hidden() return hidden end
+function ns.HideKeepsArrow() return keepArrow end
+-- Whether hiding takes the arrow now (its travel button and arrival chime with it).
+function ns.ArrowHidden() return hidden and not keepArrow end
+
+local function underLayer(f)
+	while f do
+		if f == layer then return true end
+		f = f.GetParent and f:GetParent()
+	end
+	return false
+end
+
+-- A SendaFH window that Escape closes: listed in UISpecialFrames, which
+-- the gamepad interface's menus also read and close, so not with it on
+-- (the window's own close button, and B where it takes the gamepad). While
+-- SendaFH is hidden, the windows under its layer leave the list: the
+-- client's CloseSpecialWindows hides a listed window that IsShown, seen or
+-- not, so Escape would close one out of sight instead of opening the menu.
+local escapes, escapeOut = {}, {}
+function ns.CloseOnEscape(name)
+	if gamepadUI or not (UISpecialFrames and name) then return end
+	escapes[name] = true
+	if hidden and underLayer(_G[name]) then
+		escapeOut[name] = true
+		return
+	end
+	tinsert(UISpecialFrames, name)
+end
+
+local function applyLayer()
+	layer:SetShown(not hidden)
+	local list = not gamepadUI and UISpecialFrames
+	if not list then return end
+	if hidden then
+		for i = #list, 1, -1 do
+			local name = list[i]
+			if escapes[name] and underLayer(_G[name]) then
+				table.remove(list, i)
+				escapeOut[name] = true
+			end
+		end
+	else
+		for name in pairs(escapeOut) do
+			tinsert(list, name)
+			escapeOut[name] = nil
+		end
+	end
+end
+
+-- Hide (true) or show everything SendaFH shows. SENDAFH_HIDDEN(hidden)
+-- says it changed, GUIDE_SHOWN what goes with the guide (ns.GuideShown).
+function ns.SetHidden(on)
+	on = on and true or false
+	if on == hidden then return end
+	local guide = ns.GuideShown()
+	hidden = on
+	ns.CharState().hidden = on or nil
+	applyLayer()
+	ns.Fire("SENDAFH_HIDDEN", on)
+	if ns.GuideShown() ~= guide then ns.Fire("GUIDE_SHOWN", not guide) end
+end
+
+function ns.ToggleHidden() ns.SetHidden(not hidden) end
+
+-- "Keep the arrow when hidden": while hidden, takes effect at once.
+function ns.SetHideKeepsArrow(on)
+	on = on and true or false
+	if on == keepArrow then return end
+	keepArrow = on
+	ns.CharState().hideKeepsArrow = on or nil
+	if hidden then ns.Fire("SENDAFH_HIDDEN", true) end
+end
+
+-- The character's saved state, as the addon loads (ADDON_LOADED).
+local function loadHidden()
+	local s = ns.CharState()
+	hidden, keepArrow = s.hidden == true, s.hideKeepsArrow == true
+	if hidden then applyLayer() end
+end
+
+-- SendaFH's sounds, each tied to something it shows, go through these:
+-- silent while SendaFH is hidden, an `arrow` sound (the arrival chime)
+-- while hiding takes the arrow. -> the client's answer, false when silent
+function ns.PlaySound(kit, channel, arrow)
+	if not PlaySound or (arrow and ns.ArrowHidden()) or (not arrow and hidden) then return false end
+	return PlaySound(kit, channel)
+end
+
+function ns.PlaySoundFile(file, channel, arrow)
+	if not PlaySoundFile or (arrow and ns.ArrowHidden()) or (not arrow and hidden) then return false end
+	return PlaySoundFile(file, channel)
+end
 
 local function compact(list)
 	local j = 0
@@ -295,11 +552,13 @@ local function lookup(root, keys)
 	return node
 end
 
+local madeDB -- distinguish an early temporary database from saved account settings
 local function DB()
 	local db = SendaFHDB
 	if type(db) ~= "table" then
 		db = { schema = 1 }
 		SendaFHDB = db
+		madeDB = db
 	end
 	if type(db.settings) ~= "table" then db.settings = {} end
 	return db
@@ -341,6 +600,28 @@ function ns.Set(path, value)
 	ns.Fire("SETTING_CHANGED", path, ns.Get(path))
 end
 
+function ns.DragLocked()
+	return ns.Get("ui.lockHud") and not ns.Compat.IsShiftKeyDown() and true or false
+end
+
+-- The guide window's on/off (ui.shown): the action buttons, the party panel
+-- and the rare and transport alerts go with it, the arrow only with
+-- nav.hideArrowWithGuide on (Nav.HiddenWithGuide). An instance hide
+-- (ui.instance "hide") takes them too; a combat hide leaves them.
+local awayInside = false
+function ns.GuideShown()
+	return not hidden and ns.Get("ui.shown") ~= false and not awayInside
+end
+
+-- UI/GuideFrame.lua: whether the window is waiting out an instance. A change
+-- fires GUIDE_SHOWN, for what goes and comes back with the guide.
+function ns.SetGuideAwayInside(away)
+	away = away and true or false
+	if away == awayInside then return end
+	awayInside = away
+	ns.Fire("GUIDE_SHOWN", ns.GuideShown())
+end
+
 -- Forget stored values for one section (or all), back to defaults.
 function ns.ResetSettings(section)
 	local settings = DB().settings
@@ -361,13 +642,22 @@ function ns.CharState()
 	if s.schema == nil then s.schema = 1 end
 	if type(s.manual) ~= "table" then s.manual = {} end
 	if type(s.skipped) ~= "table" then s.skipped = {} end
+	-- Persist format-4 conditional outcomes; old saves gain an empty table.
+	if type(s.when) ~= "table" then s.when = {} end
 	if type(s.flags) ~= "table" then s.flags = {} end
+	if type(s.guideEnds) ~= "table" then s.guideEnds = {} end
+    if type(s.dungeons) ~= "table" then s.dungeons = {} end
+    if type(s.groupQuests) ~= "table" then s.groupQuests = {} end
+	if s.lostQuests ~= nil and type(s.lostQuests) ~= "table" then s.lostQuests = nil end
+	if type(s.pinnedQuests) ~= "table" then s.pinnedQuests = {} end
 	return s
 end
 
 -- A character SendaFH had never seen: no saved SendaFHCharDB when the addon
 -- loaded. A /reload loads the saved table again, so it reads false after one.
 local newCharacter = false
+local newAccount = false
+function ns.IsNewAccount() return newAccount end
 
 function ns.IsNewCharacter()
 	return newCharacter
@@ -393,9 +683,11 @@ function ns.IsLoggedIn() return loggedIn end
 local function onAddonLoaded(_, name)
 	if name ~= ADDON then return end
 	ns.UnregisterEvent("ADDON_LOADED", onAddonLoaded)
+	newAccount = type(SendaFHDB) ~= "table" or SendaFHDB == madeDB
 	DB()
 	newCharacter = type(SendaFHCharDB) ~= "table"
 	ns.CharState()
+	loadHidden()
 	initialized = true
 	local queue = initQueue
 	initQueue = nil
@@ -411,6 +703,9 @@ local function onLogin()
 end
 
 ns.RegisterEvent("ADDON_LOADED", onAddonLoaded)
+local function onBlocked(_, addon, fn) ns.NoteBlocked(addon, fn) end
+ns.RegisterEvent("ADDON_ACTION_BLOCKED", onBlocked)
+ns.RegisterEvent("ADDON_ACTION_FORBIDDEN", onBlocked)
 ns.RegisterEvent("PLAYER_LOGIN", onLogin)
 
 ---------------------------------------------------------------------------
@@ -432,7 +727,10 @@ function ns.Debug(...)
 end
 
 ---------------------------------------------------------------------------
--- Slash commands: /sendafh and /pole
+-- Slash commands: /sendafh and /senda. Not with the gamepad interface: the
+-- chat box calls a command's function and then closes itself in that
+-- function's taint, which blocks the gamepad's actions (ns.GamepadUI).
+-- The minimap button and the key bindings open SendaFH then.
 ---------------------------------------------------------------------------
 
 local commands, commandOrder = {}, {}
@@ -451,14 +749,10 @@ local function showHelp()
 	end
 end
 
-SLASH_SENDAFH1 = "/sendafh"
-SLASH_SENDAFH2 = "/pole"
-SLASH_SENDAFH3 = "/senda"
-SLASH_SENDAFH4 = "/fhsenda"
-SLASH_SENDAFH5 = "/polestar"
-SlashCmdList.SENDAFH = function(msg)
+function ns.RunCommand(msg)
 	local name, rest = (msg or ""):match("^%s*(%S*)%s*(.-)%s*$")
 	if name == "" then
+		if hidden then ns.SetHidden(false); return end
 		ns.Fire("TOGGLE_FRAME")
 		return
 	end
@@ -475,4 +769,10 @@ SlashCmdList.SENDAFH = function(msg)
 		return
 	end
 	call(c.fn, rest)
+end
+if not gamepadUI then
+	SLASH_SENDAFH1 = "/sendafh"
+	SLASH_SENDAFH2 = "/fhsenda"
+	SLASH_SENDAFH3 = "/senda"
+	SlashCmdList.SENDAFH = ns.RunCommand
 end

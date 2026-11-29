@@ -17,6 +17,35 @@ concurrency:
   group: sendafh-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  beta:
+    name: Installable beta, navigation and saved progress
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Lua 5.1 and its Python test binding
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q lua5.1
+          python -m pip install lupa==2.8
+      - name: Build the installable and unpack it for the tests
+        run: |
+          python tools/package-senda.py dist
+          python -m zipfile -e dist/SendaFH-0.6.6.zip "$RUNNER_TEMP/senda-current"
+      - name: Check guides, class sets and navigation from the ZIP
+        run: |
+          lua5.1 tests/maintenance-066.lua "$RUNNER_TEMP/senda-current"
+          python tests/maintenance/walk.py "$RUNNER_TEMP/senda-current"
+      - name: Restore progress written with the published 0.6.5 revision 3 routes
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl --fail --location --retry 3 --output senda-r3.zip https://mediafilez.forgecdn.net/files/9829/714/SendaFH-0.6.5-r3.zip
+          echo '9f4e90f8fb0f2f1c207117a37c511c2f581a93600a9c11cc52f9e0b72541f381  senda-r3.zip' | sha256sum -c
+          python -m zipfile -e senda-r3.zip senda-r3
+          cd "$GITHUB_WORKSPACE"
+          lua5.1 tests/maintenance/progress.lua "$RUNNER_TEMP/senda-current" "$RUNNER_TEMP/senda-r3"
   test:
     name: Spanish locales, modules and guides
     runs-on: ubuntu-latest

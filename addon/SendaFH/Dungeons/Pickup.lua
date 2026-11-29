@@ -8,12 +8,16 @@
 --       plan = { dungeon, take = { { quest, rec, giver, pre = { rec, ... } } }, carried = { quest, ... },
 --         done = n, later = n }
 --       take: quests that apply (faction, race, class), not done, not in the log,
+--       not closed for good (one of the page's `closedBy` done or in the log:
+--       a breadcrumb whose quest is taken, as Klockmort's Essentials once
+--       Essential Artificials is; counted in `done`),
 --       open now or by the dungeon's lowest level, picked up outside from a
 --       giver (not from an item, not inside), not a follow-up of another quest
 --       of this page; pre: the open prerequisites, in the order they are done
 --       (all of `pre`, one of `preAny`: Lookup.QuestChain).
 --       carried: the page's quests already in the log. giver: a point
---       { kind, id, name, map, x, y, f }.
+--       { kind, id, name, map, x, y, f }. Each accept carries the page's
+--       `closedBy`, so the Engine passes it once taken on the way.
 --   Dungeons.PickupGuide(key) -> def | nil, reason   -- "nothing" when there is nothing to take
 --   Dungeons.PickUp(key) -> guideId | nil, reason    -- builds, registers and opens it in a new tab
 --   Dungeons.GiverTarget(key, questId) -> point, label, firstTitle, turnIn | nil
@@ -60,6 +64,15 @@ local function LK() return ns.Lookup end
 local function done(id) return ns.Compat.IsQuestCompleted(id) and true or false end
 local function inLog(id) return ns.Compat.IsOnQuest(id) and true or false end
 
+-- Whether a page quest is closed for good: a quest its `closedBy` names (the
+-- one a breadcrumb leads to, one of its exclusive group) is done or in the log.
+local function closed(pq)
+	for _, by in ipairs(type(pq.closedBy) == "table" and pq.closedBy or {}) do
+		if done(by) or inLog(by) then return true end
+	end
+	return false
+end
+
 local function located(p)
 	return type(p) == "table" and p.map ~= nil and p.x ~= nil and p.y ~= nil
 end
@@ -68,7 +81,7 @@ end
 local function endPoint(e)
 	if not (e and e.spawn) then return nil end
 	local s = e.spawn
-	return { kind = e.npc and "npc" or "object", id = e.npc or e.object, name = e.name, map = s.map, x = s.x, y = s.y, f = s.f }
+	return { kind = e.npc and "npc" or "object", id = e.npc or e.object, name = e.name, map = s.map, x = s.x, y = s.y, z = s.z, f = s.f }
 end
 
 -- Whether an NPC point is one the character may talk to (Lookup.SideOK on
@@ -88,7 +101,7 @@ function Dungeons.Giver(pq, from, rec)
 	if st and st.item and st.item[1] then return nil end
 	local p = Lk.PlayerInfo()
 	local page = s and (s.kind == "npc" or s.kind == "object") and s.id and located(s) and sideOK(s, p)
-		and { kind = s.kind, id = s.id, name = s.name, map = s.map, x = s.x, y = s.y, f = s.f } or nil
+		and { kind = s.kind, id = s.id, name = s.name, map = s.map, x = s.x, y = s.y, z = s.z, f = s.f } or nil
 	local givers = st and (#(st.npc or {}) + #(st.object or {})) or 0
 	if page and givers <= 1 then return page end
 	if givers > 0 then
@@ -109,16 +122,60 @@ end
 
 local NOT_YOURS = { faction = true, race = true, class = true }
 
--- Why a page quest is not for this character (faction, race, class) | nil.
-local function notYours(pq, rec, p)
-	if rec then
-		local why = LK().QuestBlock(rec, p)
-		if NOT_YOURS[why] then return why end
-	elseif pq.faction and p.code and pq.faction ~= p.code then
-		return "faction"
+-- A page quest's side when neither the Codex nor the quest database knows
+-- it: that of the quests of this page it leads to (its `closedBy`, the page
+-- quests whose chain names it) when they are all one side's. In Search of
+-- Thaelrid leads only to the Alliance's Blackfathom Villainy (#1026).
+local function ledSide(key, pq)
+	local Lk, C = LK(), ns.Codex
+	local side
+	local function by(id)
+		local q = Dungeons.Quest(key, id)
+		local r = C.Quest(id)
+		local s = (r and Lk.QuestSide(r)) or (q and q.faction)
+		if s == "AH" or (side and s and s ~= side) then side = false end
+		if side ~= false and s then side = s end
 	end
+	for _, id in ipairs(type(pq.closedBy) == "table" and pq.closedBy or {}) do by(id) end
+	for _, q in ipairs(Dungeons.Quests(key)) do
+		for _, id in ipairs(q.chain or {}) do
+			if id == pq.id then by(q.id) end
+		end
+	end
+	return side or nil
+end
+
+-- Why a page quest is not for this character (faction, race, class) | nil.
+-- The character's own faction decides, never the page's filter.
+local function notYours(key, pq, rec, p)
+	local Lk = LK()
+	if rec then
+		local why = Lk.QuestBlock(rec, p)
+		if NOT_YOURS[why] then return why end
+	end
+	local side = (rec and Lk.QuestSide(rec)) or pq.faction or ledSide(key, pq)
+	if not Lk.SideOK(side, p) then return "faction" end
 	if not hasClass(pq.classes, p.class) then return "class" end
 	return nil
+end
+
+local function journalPrerequisites(key, quest, player, from)
+	local pre = {}
+	for _, id in ipairs(quest.chain or {}) do
+		if not done(id) then
+			local row = Dungeons.Quest(key, id)
+			if not row or not LK().SideOK(row.faction, player)
+				or (row.minLevel or 1) > (player.level or 1)
+				or (row.start and row.start.inside) then return pre, true end
+			local giver = Dungeons.Giver(row, from)
+			local finish = row.finish
+			if (not giver and not inLog(id)) or not located(finish)
+				or (not finish.id and not finish.inside) then return pre, true end
+			pre[#pre + 1] = { journal = row, id = id, giver = giver, finish = finish }
+			if finish.inside then return pre, true end
+		end
+	end
+	return pre, false
 end
 
 function Dungeons.PickupPlan(key)
@@ -126,37 +183,67 @@ function Dungeons.PickupPlan(key)
 	if not d then return nil, "unknown" end
 	local Lk, C = LK(), ns.Codex
 	if not (Lk and Lk.QuestChain and C) then return nil, "missing" end
+	-- The quest database knows the sides a Codex built before a correction
+	-- lacks (Lookup.QuestSide); it loads only while a quest feature wants it.
+	local Q = ns.QuestDB
+	if Q and Q.Load and not Q.IsLoaded() then Q.Load() end
 	local p = Lk.PlayerInfo()
 	local from = ns.PlayerPoint()
 	local reach = max(p.level or 1, d.minLevel or 1)
 	local quests = Dungeons.Quests(key)
 	local onPage = {}
-	for _, q in ipairs(quests) do onPage[q.id] = true end
+	for _, q in ipairs(quests) do onPage[q.id] = q end
 	local plan = { dungeon = d, take = {}, carried = {}, done = 0, later = 0 }
 	for _, pq in ipairs(quests) do
 		local rec = C.Quest(pq.id)
-		if not notYours(pq, rec, p) then
+		if not notYours(key, pq, rec, p) then
 			if done(pq.id) then
 				plan.done = plan.done + 1
 			elseif inLog(pq.id) then
 				plan.carried[#plan.carried + 1] = pq
-			elseif ((rec and rec.minLevel) or pq.minLevel or 1) > reach then
+			elseif not Lk.SetQuestAvailable(rec, p) then
+				plan.later = plan.later + 1
+			elseif closed(pq) then
+				plan.done = plan.done + 1
+			elseif ((rec and rec.minLevel) or pq.minLevel or 1) > reach or (rec and Lk.QuestBlock(rec, p) == "profession") then
 				plan.later = plan.later + 1
 			else
 				local giver = Dungeons.Giver(pq, from, rec)
-				local pre, ok = {}, giver ~= nil
+				local pre, ok, wait = {}, giver ~= nil, false
+				-- Some launch quests have a verified journal chain before the
+				-- general quest database has a record. Never skip that gate.
+				if type(pq.chain) == "table" and #pq.chain > 0 and (not ok or not rec) then
+					pre, wait = journalPrerequisites(key, pq, p, from)
+					if wait or not ok then giver = nil end
+				end
 				if ok and rec then
 					local chain, truncated = Lk.QuestChain(pq.id, p)
 					for i = 1, #chain - 1 do
 						local r = chain[i]
 						-- A follow-up of another quest here is taken after the run;
 						-- a prerequisite this character can never take blocks it.
-						if onPage[r.id] or NOT_YOURS[Lk.QuestBlock(r, p)] then ok = false end
+						local page = onPage[r.id]
+						-- Outdoor courier quests listed on the dungeon page are preparation,
+						-- not work inside the instance. Finish them before collecting the next quest.
+						local courier = page and not page.inside and page.start and not page.start.inside
+							and page.finish and not page.finish.inside and not page.objective
+							and type(r.objectives) == "table" and #r.objectives == 0
+							and page.start.kind == "npc" and page.finish.kind == "npc"
+							and page.start.id ~= page.finish.id
+							and Dungeons.Giver(page, from, r) and endPoint(Lk.QuestEnd(r["end"], from, p))
+						if (page and not courier) or NOT_YOURS[Lk.QuestBlock(r, p)] then ok = false end
+						if (r.minLevel or 1) > reach or Lk.QuestBlock(r, p) == "profession" then wait = true end
 						pre[#pre + 1] = r
 					end
 					pre.truncated = truncated
 				end
-				if ok then plan.take[#plan.take + 1] = { quest = pq, rec = rec, giver = giver, pre = pre } end
+				if #pre > 0 and not giver then
+					plan.take[#plan.take + 1] = { quest = pq, pre = pre }
+				elseif wait then
+					plan.later = plan.later + 1
+				elseif ok then
+					plan.take[#plan.take + 1] = { quest = pq, rec = rec, giver = giver, pre = pre }
+				end
 			end
 		end
 	end
@@ -182,7 +269,8 @@ end
 
 local function acceptGoal(pq, rec, g)
 	local goal = { t = "accept", quest = pq.id, title = pq.title or (rec and rec.title),
-		map = g.map, x = g.x, y = g.y, f = g.f, minLevel = (rec and rec.minLevel) or pq.minLevel }
+		map = g.map, x = g.x, y = g.y, z = g.z, f = g.f, minLevel = (rec and rec.minLevel) or pq.minLevel,
+		closedBy = type(pq.closedBy) == "table" and pq.closedBy or nil }
 	if g.kind == "object" then
 		goal.object, goal.objName = g.id, g.name
 	else
@@ -331,6 +419,8 @@ end
 local function stopsOf(plan, from)
 	local Lk = LK()
 	local stops, byKey = {}, {}
+	local prerequisites = {}
+	for _, t in ipairs(plan.take) do for _, r in ipairs(t.pre) do prerequisites[r.id] = true end end
 	local function add(s)
 		stops[#stops + 1] = s
 		byKey[s.key] = #stops
@@ -342,8 +432,8 @@ local function stopsOf(plan, from)
 		for _, r in ipairs(t.pre) do
 			local k = "q" .. r.id
 			if not byKey[k] then
-				local start = endPoint(Lk.QuestEnd(r.start, from))
-				local finish = endPoint(Lk.QuestEnd(r["end"], start or from))
+				local start = r.journal and r.giver or endPoint(Lk.QuestEnd(r.start, from))
+				local finish = r.finish or endPoint(Lk.QuestEnd(r["end"], start or from))
 				add({ key = k, rec = r, inP = start, outP = finish or start, deps = {}, truncated = t.pre.truncated })
 			end
 			local s = stops[byKey[k]]
@@ -356,7 +446,8 @@ local function stopsOf(plan, from)
 			deps[#deps + 1] = k
 		end
 		table.sort(deps)
-		local g = t.giver
+		local g = not prerequisites[t.quest.id] and t.giver
+		if g then
 		local gk = "g" .. g.kind .. g.id
 		local k = #deps > 0 and (gk .. "<" .. table.concat(deps, ",")) or gk
 		local s = stops[byKey[k] or 0]
@@ -366,6 +457,7 @@ local function stopsOf(plan, from)
 			s = add({ key = k, giverKey = gk, giver = g, inP = g, outP = g, deps = idx, accepts = {} })
 		end
 		s.accepts[#s.accepts + 1] = t
+		end
 	end
 	return stops
 end
@@ -410,7 +502,7 @@ local function route(key, plan)
 	local from = ns.PlayerPoint()
 	local stops = stopsOf(plan, from)
 	local e = plan.dungeon.entrance
-	local finish = located(e) and { map = e.map, x = e.x, y = e.y, f = e.f == "e" and "e" or nil } or nil
+	local finish = located(e) and { map = e.map, x = e.x, y = e.y, z = e.z, f = e.f == "e" and "e" or nil } or nil
 	local order = Dungeons.OrderStops(stops, from, finish, "dungeonPickup", key)
 	local steps, pos, lastGiver = {}, from, nil
 	for _, i in ipairs(order) do
@@ -425,7 +517,28 @@ local function route(key, plan)
 			for _, t in ipairs(s.accepts) do step.goals[#step.goals + 1] = acceptGoal(t.quest, t.rec, s.giver) end
 			lastGiver = s.giverKey
 		else
-			local step = Lk.QuestStep(s.rec, s.inP or pos)
+			local step
+			if s.rec.journal then
+				local row = s.rec.journal
+				local goals = {}
+				if s.rec.giver and not inLog(row.id) then goals[#goals + 1] = acceptGoal(row, nil, s.rec.giver) end
+				if row.pickupObjective then
+					local objective = { t = "complete", quest = row.id, title = row.title }
+					for k, v in pairs(row.pickupObjective) do objective[k] = v end
+					goals[#goals + 1] = objective
+				end
+				local finish = s.rec.finish
+				local goal = acceptGoal(row, nil, finish)
+				goal.t = finish.inside and "goto" or "turnin"
+				if goal.t == "goto" then
+					goal = { t = "goto", stop = "dungeon", text = L["Enter"] .. " " .. plan.dungeon.name,
+						map = finish.map, x = finish.x, y = finish.y, z = finish.z, f = finish.f }
+				end
+				goals[#goals + 1] = goal
+				step = { title = row.title, goals = goals, note = Dungeons.ObjectiveText(row) }
+			else
+				step = Lk.QuestStep(s.rec, s.inP or pos)
+			end
 			if s.truncated and #s.deps == 0 then
 				step.note = L["Earlier quests of this chain are not listed."]
 			end
@@ -448,9 +561,14 @@ function Dungeons.PickupGuide(key)
 	for _, pq in ipairs(plan.carried) do
 		last.goals[#last.goals + 1] = { t = "note", text = format(L["In your log already: %s"], pq.title or "") }
 	end
+	for _, warning in ipairs(d.pickupWarnings or {}) do
+		if not done(warning.quest) and not inLog(warning.quest) then
+			last.goals[#last.goals + 1] = { t = "note", text = warning.text }
+		end
+	end
 	local e = d.entrance
 	if located(e) then
-		last.goals[#last.goals + 1] = { t = "goto", text = L["Enter"] .. " " .. d.name, map = e.map, x = e.x, y = e.y, f = e.f == "e" and "e" or nil }
+		last.goals[#last.goals + 1] = { t = "goto", stop = "dungeon", text = L["Enter"] .. " " .. d.name, map = e.map, x = e.x, y = e.y, z = e.z, f = e.f == "e" and "e" or nil }
 	end
 	-- The hand-in half (Dungeons/Handin.lua) is built after the run, from the
 	-- quests then finished; this guide's own end offers it too (UI/GuideFrame).

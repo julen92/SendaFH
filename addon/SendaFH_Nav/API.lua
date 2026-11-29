@@ -1,32 +1,33 @@
--- SendaFH_Nav's handoff to SendaFH: the global SendaFH_NavEngine is Shortest
--- Path Forever's Path table (Routing/), which SendaFH's Nav keeps as
--- ns.Nav.Path. Its calls are upstream's: Find(map, from, to, callback,
--- waterWalking), FindCost, FindMany, Cancel(job), Busy(), with points in
--- UnitPosition's frame (x north, y west, z optional) and map the instance map
--- ID (0 Eastern Kingdoms, 1 Kalimdor, 2991 Zephras Isle). The maps of 0 and 1
--- are SendaFH's own (`nav pack`, PACK.json: 128 cells a tile, 4.17 yd), 2991
--- is his. The engine reads only SendaFHPathData, our own copy of the maps,
--- never an installed Shortest Path Forever's tables (its engine evicts
--- decoded entries while ours may be searching them). Added here:
+-- SendaFH_Nav's handoff to SendaFH: the global SendaFH_NavEngine is the
+-- walking router's Path table (Routing/, SendaFH's router, started from
+-- Shortest Path Forever v1.16.0 by Cillian Berragan), which SendaFH's Nav
+-- keeps as ns.Nav.Path. Its calls are Shortest Path Forever's: Find(map, from,
+-- to, callback, opts), FindCost, FindMany, Cancel(job), Busy(), where opts is
+-- the waterWalking flag or { waterWalking, profile } (Routing/Path.lua), with
+-- points in UnitPosition's frame (x north, y west, z optional) and map the
+-- instance map ID (0 Eastern Kingdoms, 1 Kalimdor, 2991 Zephras Isle). The
+-- maps are SendaFH's own (`nav pack`, PACK.json: maps format 2, 128 cells a
+-- tile, 4.17 yd). The engine reads only SendaFHPathData, our own copy
+-- of the maps, never an installed Shortest Path Forever's tables (its engine
+-- evicts decoded entries while ours may be searching them). Added here:
 --
 --   Path.Available(map) -> true when walking routes can be found on that map
+--   Path.Sight(map, x1, y1, z1, x2, y2, z2, profile) -> can a player walk
+--     straight from one point to the other (Routing/PathGrid.lua; decoded
+--     clusters only, nil otherwise): the arrow beside its path (Nav/Follow.lua)
 --
--- Memory ceilings (docs/ARCHITECTURE.md, "In-game walking routes"): his are
--- 24 MB of decoded grids and 4 MB of decoded graph, sized for his 8 yd cells.
--- Our 4.17 yd cells hold 3.7 times as many cells a tile: by the engine's own
--- accounting a cluster decodes to 3.3 MB on average (his: 1.0 MB): Razor
--- Hill to the Valley of Strength (through Orgrimmar, 4 clusters) decodes
--- 28.5 MB of grids, a 7,700 yd walk from the Crossroads to Tanaris 46.4 MB
--- in 17 clusters with 4.9 MB of graph; a continent's whole graph decodes to
--- 4.2 MB (Eastern Kingdoms) and 4.9 MB (Kalimdor). So 48 MB of grids holds
--- such a walk without evicting a cluster mid-search, and 6 MB of graph a
--- continent's whole graph. Both are ceilings: Idle drops the decoded grids
--- when no search is queued.
+-- Memory ceilings (docs/ARCHITECTURE.md, "In-game walking routes").
+-- Decoded grids use compact byte strings; this candidate retains Senda's
+-- reviewed format-2 terrain, split into continent addons loaded on demand.
+-- Cache limits: 8 MB grids, 16 MB active graph, 1 MB graph at rest.
+-- Grids expire after 60 idle seconds, scratch buffers after 15 seconds.
+-- These are configured limits, not measurements of the live client heap.
 local _, ns = ...
 local Path = ns.Path
 
-Path.cacheKB = 48 * 1024
-Path.graphKB = 6 * 1024
+Path.cacheKB = 8 * 1024
+Path.graphKB = 16 * 1024
+Path.graphRestKB = 1024
 
 function Path.Available(map)
 	return map ~= nil and Path.HasData(map)
@@ -38,12 +39,14 @@ end
 -- C_EncodingUtil's DecodeBase64 or DecompressString (the engine would raise
 -- a Lua error decoding the first cluster). Path.HasData is then false for
 -- that map and SendaFH's arrow points straight. A part's bytes are not
--- checked here: the shipped files are pinned by sha256.
+-- checked here: the shipped files are pinned by sha256. A map whose parts ship in
+-- their own load-on-demand addon (D.part, formats 2 or 5) is checked the same
+-- way once that addon loads (Routing/PathGrid.lua EnsurePart).
 local enc = C_EncodingUtil
 local decodes = type(enc) == "table" and type(enc.DecodeBase64) == "function" and type(enc.DecompressString) == "function"
 for map, D in pairs(type(SendaFHPathData) == "table" and SendaFHPathData or {}) do
 	local whole = decodes and type(D) == "table"
-	if whole and type(D.packed) == "table" and type(D.counts) == "table" then
+	if whole and not D.part and type(D.packed) == "table" and type(D.counts) == "table" then
 		for field, want in pairs(D.counts) do
 			local n = 0
 			for _ in pairs(D.packed[field] or {}) do

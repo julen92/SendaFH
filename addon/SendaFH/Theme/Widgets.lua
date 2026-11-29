@@ -26,6 +26,11 @@ local WHITE = Theme.Media("white")
 
 W.ROW_H = 40
 
+-- A setting row's height in the skin in use (Halo 34, Blizzard 28).
+function W.RowH()
+	return Theme.Metric("row", W.ROW_H)
+end
+
 ---------------------------------------------------------------------------
 -- Theme-following paint
 ---------------------------------------------------------------------------
@@ -249,26 +254,66 @@ W.Hover = hoverTexture
 
 -- A glyph-only button: the glyph sits in the dim text colour and brightens
 -- under the cursor; a press nudges it down a pixel, like a key going in.
+-- The framed square a Blizzard icon button sits in, on the buttons that ask
+-- for it (b.psFramed; DIRECTION_A_BLIZZARD.md §3): "icon" #3A2C14 to #1A1309
+-- with a #8A6A2A edge, "red" (the small square buttons, ‹ ›) #8A1C10 to
+-- #420B05 with a #C79C3E edge. Hidden in the other skins.
+local FRAMES = {
+	icon = { top = { 0.227, 0.173, 0.078 }, bottom = { 0.102, 0.075, 0.035 }, edge = { 0.541, 0.416, 0.165 } },
+	red = { top = { 0.541, 0.11, 0.063 }, bottom = { 0.259, 0.043, 0.02 }, edge = { 0.78, 0.612, 0.243 } },
+}
+local function iconFrame(b)
+	-- The game's looks draw their own plates, page arrows and close button.
+	Theme.KitIconButton(b)
+	local spec = FRAMES[rawget(b, "psFramed") or ""]
+	local bliz = Theme.SkinKey() == "hearth" and spec ~= nil
+	local f = rawget(b, "psFrame")
+	if not f and bliz then
+		f = b:CreateTexture(nil, "BACKGROUND", nil, -6)
+		f:SetTexture(WHITE)
+		f:SetAllPoints(b)
+		b.psFrame = f
+	end
+	if not f then return end
+	f:SetShown(bliz)
+	if bliz then
+		local t, bo, e = spec.top, spec.bottom, spec.edge
+		if f.SetGradient and CreateColor then
+			f:SetGradient("VERTICAL", CreateColor(bo[1], bo[2], bo[3], 1), CreateColor(t[1], t[2], t[3], 1))
+		else
+			f:SetVertexColor(t[1], t[2], t[3], 1)
+		end
+		Theme.Border(b, e[1], e[2], e[3], 1)
+	elseif b.psBorder then
+		for i = 1, 4 do b.psBorder[i]:Hide() end
+	end
+end
+
 function W.IconButton(parent, icon, size, tip, onClick, glyphSize)
 	local b = CreateFrame("Button", nil, parent)
 	size = size or 22
 	b:SetSize(size, size)
 	hoverTexture(b)
 	local g = b:CreateTexture(nil, "ARTWORK")
-	g:SetTexture(Theme.Media(icon))
+	b.psIconName = icon
+	g:SetTexture(Theme.Media(Theme.Icon(icon)))
 	local gs = glyphSize or floor(size * 0.6 + 0.5)
 	g:SetSize(gs, gs)
 	g:SetPoint("CENTER", b, "CENTER", 0, 0)
 	b.Icon = g
-	W.Color(g, "textDim")
+	W.Color(g, "icon")
 	b.psTip = tip
+	W.Painter(b, function(self)
+		self.Icon:SetTexture(Theme.Media(Theme.Icon(self.psIconName)))
+		iconFrame(self)
+	end)
 	b:SetScript("OnEnter", function(self)
-		if self:IsEnabled() then W.Color(self.Icon, self.psActive and "accent" or "text") end
+		if self:IsEnabled() then W.Color(self.Icon, self.psActive and "accent" or "iconHover") end
 		simpleTip(self)
 		if self.psOnEnter then self.psOnEnter(self) end
 	end)
 	b:SetScript("OnLeave", function(self)
-		W.Color(self.Icon, self.psActive and "accent" or "textDim", self:IsEnabled() and 1 or 0.35)
+		W.Color(self.Icon, self.psActive and "accent" or "icon", self:IsEnabled() and 1 or 0.35)
 		hideTip(self)
 		if self.psOnLeave then self.psOnLeave(self) end
 	end)
@@ -279,23 +324,31 @@ function W.IconButton(parent, icon, size, tip, onClick, glyphSize)
 end
 
 function W.SetIcon(b, icon)
-	b.Icon:SetTexture(Theme.Media(icon))
+	b.psIconName = icon
+	b.Icon:SetTexture(Theme.Media(Theme.Icon(icon)))
+end
+
+-- Ask for Blizzard's framed square on an icon button ("icon" or "red").
+function W.SetFramed(b, kind)
+	b.psFramed = kind
+	iconFrame(b)
 end
 
 -- Mark an icon button as "on" (accent glyph) or dim it when disabled.
 function W.SetIconState(b, active, enabled)
 	b.psActive = active and true or false
 	if enabled == false then b:Disable() else b:Enable() end
-	W.Color(b.Icon, b.psActive and "accent" or "textDim", b:IsEnabled() and 1 or 0.35)
+	W.Color(b.Icon, b.psActive and "accent" or "icon", b:IsEnabled() and 1 or 0.35)
 end
 
 -- A text button. opts: { primary = true, ghost = true, danger = true,
--- width = n, icon = name, height = n }.
+-- width = n, icon = name, height = n, name = globalName, template = template }.
 function W.Button(parent, text, onClick, opts)
 	opts = opts or {}
-	local b = CreateFrame("Button", nil, parent)
-	b:SetHeight(opts.height or 28)
-	local label = W.Text(b, "label", opts.danger and "danger" or "text")
+	local b = CreateFrame("Button", opts.name, parent, opts.template)
+	b.psHeight = opts.height
+	b:SetHeight(opts.height or Theme.Metric("buttonH", 28))
+	local label = W.Text(b, "label", opts.danger and "danger" or "buttonText")
 	label:SetPoint("CENTER", b, "CENTER", 0, 0)
 	b.Label = label
 	if opts.icon then
@@ -309,10 +362,23 @@ function W.Button(parent, text, onClick, opts)
 	if opts.ghost then
 		hoverTexture(b)
 	else
+		b.psTextButton = true
 		Theme.Skin(b, "button")
 	end
 	W.Painter(b, function(self)
 		local icon = rawget(self, "Icon")
+		if not self.psHeight then self:SetHeight(Theme.Metric("buttonH", 28)) end
+		-- Hearth's primary buttons, and every text button in the game's looks.
+		local bliz = Theme.GameSkin() and (self.psPrimary or Theme.Kit() ~= nil)
+		if bliz and not self.psGhost then
+			-- The game's red button, as the others: an edge of its own would read
+			-- as the gamepad's selection.
+			W.Color(self.Label, "buttonText")
+			if self.psBorder then for i = 1, 4 do self.psBorder[i]:Hide() end end
+			if icon then icon:SetVertexColor(Theme.Color("buttonText")) end
+			Theme.SetShadow(self.Label, true)
+			return
+		end
 		if self.psPrimary then
 			local d = self.psSkin
 			local r, g, bb = Theme.Accent()
@@ -346,7 +412,7 @@ function W.SetButtonText(b, text)
 		b.Icon:SetPoint("RIGHT", b.Label, "LEFT", -6, 0)
 	end
 	b.Label:SetPoint("CENTER", b, "CENTER", b.psLabelX or 0, 0)
-	b:SetWidth(b.psFixedWidth or max(72, floor(w + iconW + 32 + 0.5)))
+	b:SetWidth(b.psFixedWidth or max(72, floor(w + iconW + 2 * Theme.Metric("buttonPad", 16) + 0.5)))
 end
 
 -- A link: an address shown as text in the accent, no box. Under the cursor
@@ -522,6 +588,7 @@ end
 
 local bound = {} -- path -> { control, ... }
 local dependents = {} -- path -> { control, ... }
+local stateBound = setmetatable({}, { __mode = "k" }) -- per-character choices with their own getters/setters
 
 local function track(map, path, control)
 	local list = map[path]
@@ -536,7 +603,7 @@ end
 function W.Bind(control, path, depends)
 	control.psPath = path
 	control.psDepends = depends
-	track(bound, path, control)
+	if path then track(bound, path, control) else stateBound[control] = true end
 	if depends then track(dependents, depends, control) end
 	control:Refresh()
 	return control
@@ -568,9 +635,11 @@ end
 
 function W.RefreshAll()
 	for _, list in pairs(bound) do refreshList(list) end
+	for control in pairs(stateBound) do control:Refresh() end
 end
 
 ns.On("SETTING_CHANGED", function(path)
+	for control in pairs(stateBound) do control:Refresh() end
 	path = path or ""
 	if path == "" or not path:find(".", 1, true) then
 		-- A section (or everything) was reset.
@@ -589,16 +658,38 @@ end)
 
 Theme.OnChanged(W.RefreshAll)
 
--- A grid row: label left (truncates against the control), a faint hairline
--- underneath, the description as the row's tooltip.
+-- fn() after the font changes (ui.font, EllesmereUI's font): text that
+-- sized its row, column or control measures differently, so a window shown
+-- lays itself out again. Colour and look changes do not call it.
+local fontHandlers, fontKey = {}, nil
+local function currentFont()
+	local path, _, flags = Theme.FontSpec("body")
+	return tostring(path) .. "|" .. tostring(flags)
+end
+function W.OnFontChanged(fn)
+	fontHandlers[#fontHandlers + 1] = fn
+end
+Theme.OnChanged(function()
+	local key = currentFont()
+	if key == fontKey then return end
+	fontKey = key
+	for _, fn in ipairs(fontHandlers) do fn() end
+end)
+
+-- A grid row: label left, bound by the control and wrapping onto more lines
+-- rather than cut, a faint hairline underneath, the description as the
+-- row's tooltip. W.LayoutRow sizes it.
 local function settingRow(parent, label, desc)
 	local row = CreateFrame("Button", nil, parent)
-	row:SetHeight(W.ROW_H)
+	row:SetHeight(W.RowH())
 	hoverTexture(row, 0.6)
 	row.Rule = W.Divider(row, false, 0.6)
 	row.Rule:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 0, 0)
 	row.Rule:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", 0, 0)
-	row.Label = W.Text(row, "body", "text")
+	-- A setting's label: the text colour, gold in the game's looks (the
+	-- Settings panel's GameFontNormal).
+	row.Label = W.Text(row, "body", "rowLabel")
+	row.Label:SetWordWrap(true)
 	row.Label:SetText(label)
 	row.Label:SetPoint("LEFT", row, "LEFT", 12, 0)
 	row.psLabel, row.psDesc = label, desc
@@ -608,9 +699,34 @@ local function settingRow(parent, label, desc)
 	return row
 end
 
--- Bound the label on the left of a row's control.
-local function fitLabel(row, control)
+-- Bound the label on the left of a row's control. span(row, width) -> the
+-- width the control takes from the row's right edge, its 12px inset and the
+-- 10px gap before the label included; it may size the control to fit.
+local function fitLabel(row, control, span)
 	row.Label:SetPoint("RIGHT", control, "LEFT", -10, 0)
+	row.psSpan = span
+end
+
+-- A font string's text width, unbound by its anchors or width (with `text`
+-- set first when given).
+local function textWidth(fs, text)
+	if text then fs:SetText(text) end
+	if fs.GetUnboundedStringWidth then return fs:GetUnboundedStringWidth() end
+	return fs:GetStringWidth()
+end
+W.TextWidth = textWidth
+
+-- Size a settings row (toggle, slider, dropdown, swatch, info) to `width`:
+-- its control takes what its text needs, the label the rest, on as many
+-- lines as it needs; the row grows past ROW_H when they do not fit in it.
+-- -> the row's height
+function W.LayoutRow(row, width)
+	row:SetWidth(width)
+	local span = row.psSpan and row.psSpan(row, width) or 22
+	row.Label:SetWidth(max(1, width - 12 - span))
+	local h = max(W.ROW_H, math.ceil(row.Label:GetStringHeight()) + 16)
+	row:SetHeight(h)
+	return h
 end
 
 local function dimRow(row, enabled)
@@ -634,10 +750,50 @@ local function toggleValue(self)
 	return ns.Get(self.psPath) and true or false
 end
 
+local CHECK_UP, CHECK_ON = "Interface\\Buttons\\UI-CheckBox-Up", "Interface\\Buttons\\UI-CheckBox-Check"
+
+-- The game's check box in place of the switch: true when it drew one
+-- (Hearth the vanilla box, the game's looks their kit's).
+local function gameCheck(self, on)
+	local game, kit = Theme.GameSkin(), Theme.Kit()
+	local bliz = game and not kit
+	local box = rawget(self, "psGameBox")
+	if bliz and not box then
+		box = self.Track:GetParent():CreateTexture(nil, "ARTWORK")
+		box:SetTexture(CHECK_UP)
+		box:SetSize(24, 24)
+		box:SetPoint("CENTER", self.Track, "CENTER", 0, 0)
+		local check = self.Track:GetParent():CreateTexture(nil, "OVERLAY")
+		check:SetTexture(CHECK_ON)
+		check:SetAllPoints(box)
+		box.Check = check
+		self.psGameBox = box
+	end
+	for i = 1, #self.Track.parts do self.Track.parts[i]:SetShown(not game) end
+	self.Knob:SetShown(not game)
+	if box then
+		box:SetShown(bliz)
+		box.Check:SetShown(bliz and on)
+	end
+	if kit then
+		Theme.KitCheck(self, self.Track:GetParent(), self.Track, on)
+	else
+		Theme.KitHide(self, "toggle")
+		Theme.KitHide(self, "toggleCheck")
+	end
+	return game
+end
+
 local function toggleRefresh(self)
 	local on = toggleValue(self)
 	local enabled = W.Enabled(self)
+	if self.SetHeight and self.psRow then self:SetHeight(W.RowH()) end
 	dimRow(self, enabled)
+	if gameCheck(self, on) then
+		self.psOn = on
+		self.checked = on
+		return
+	end
 	if on then
 		local r, g, b = Theme.Accent()
 		self.Track:SetColor(r, g, b, 1)
@@ -660,21 +816,33 @@ end
 
 -- opts.get() / opts.set(value) stand in for reading and writing the path when
 -- one switch stands for several settings (set(nil) on right-click: defaults).
+-- opts.gear = { tip, onClick }: a gear before the switch that opens the
+-- setting's own options (the route lines' style).
+local GEAR, GEAR_GAP = 22, 6
 function W.Toggle(parent, label, path, desc, depends, opts)
 	local row = settingRow(parent, label, desc)
+	row.psRow = true
 	row.Track = pill(row, TOGGLE_W, TOGGLE_H)
 	row.psGet, row.psSet = opts and opts.get, opts and opts.set
 	row.Track:SetPoint("RIGHT", row, "RIGHT", -12, 0)
 	row.Knob = row.Track:CreateTexture(nil, "OVERLAY")
 	row.Knob:SetTexture(Theme.Media("circle"))
 	row.Knob:SetSize(KNOB, KNOB)
-	fitLabel(row, row.Track)
+	local gear = opts and opts.gear
+	if gear then
+		row.Gear = W.IconButton(row, "gear", GEAR, gear.tip, function() gear.onClick() end)
+		row.Gear:SetPoint("RIGHT", row.Track, "LEFT", -GEAR_GAP, 0)
+		fitLabel(row, row.Gear, function() return 12 + TOGGLE_W + GEAR_GAP + GEAR + 10 end)
+	else
+		fitLabel(row, row.Track, function() return 12 + TOGGLE_W + 10 end)
+	end
 	-- Left-click flips it; right-click puts the setting back to its default.
 	row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 	row:SetScript("OnClick", function(self, button)
 		if not W.Enabled(self) then return end
 		if self.psSet then
 			if button == "RightButton" then self.psSet(nil) else self.psSet(not toggleValue(self)) end
+			self:Refresh()
 		elseif button == "RightButton" then
 			ns.Set(self.psPath, nil)
 		else
@@ -714,7 +882,7 @@ end
 -- fill and a round thumb, its value right of it. Wheel steps it.
 ---------------------------------------------------------------------------
 
-local SLIDER_W, VALUE_W = 112, 44
+local SLIDER_W, SLIDER_MIN, VALUE_W = 112, 64, 44
 
 local function roundTo(v, stepSize)
 	return floor(v / stepSize + 0.5) * stepSize
@@ -726,26 +894,86 @@ local function sliderText(self, v)
 	return string.format(fmt or "%.2f", v)
 end
 
+local SLIDER_THUMB = "Interface\\Buttons\\UI-SliderBar-Button-Horizontal"
+
 local function sliderPaint(self, value)
 	local s = self.Slider
 	local lo, hi = s:GetMinMaxValues()
 	local v = value or s:GetValue()
-	local w = SLIDER_W
+	local w = self.psTrackW or Theme.Metric("sliderW", SLIDER_W)
 	local frac = hi > lo and (v - lo) / (hi - lo) or 0
 	self.Fill:SetWidth(max(0.01, w * frac))
 	self.Value:SetText(sliderText(self, v))
 end
 
+local function sliderValue(self)
+	if self.psGet then return self.psGet() end
+	return ns.Get(self.psPath)
+end
+
+local function sliderWrite(self, value)
+	if self.psSet then
+		self.psSet(value)
+		self:Refresh()
+	else
+		ns.Set(self.psPath, value)
+	end
+end
+
 local function sliderRefresh(self)
-	local v = ns.Get(self.psPath)
+	local v = sliderValue(self)
 	if type(v) ~= "number" then v = self.psMin end
 	self.psRefreshing = true
 	self.Slider:SetValue(v)
 	self.psRefreshing = false
 	dimRow(self, W.Enabled(self))
-	self.Fill:SetVertexColor(Theme.Accent())
-	self.Thumb:SetVertexColor(Theme.Color("text"))
+	W.SkinSlider(self)
 	sliderPaint(self)
+end
+
+-- A slider's parts in the skin in use (rows and the guide window's own).
+function W.SkinSlider(self)
+	local bliz = Theme.SkinKey() == "hearth"
+	local s = self.Slider
+	if self.psRow then
+		self:SetHeight(W.RowH())
+		s:SetWidth(Theme.Metric("sliderW", SLIDER_W))
+		self.Value:SetWidth(Theme.Metric("valueW", VALUE_W))
+	end
+	self.Thumb:SetTexCoord(0, 1, 0, 1)
+	-- A row's label ends short of the slider: further in the game's looks,
+	-- where the back stepper stands left of the track.
+	local kitDrawn = Theme.KitSlider(self, s, self.Thumb)
+	if self.psRow and self.Label then self.Label:SetPoint("RIGHT", s, "LEFT", kitDrawn and -20 or -10, 0) end
+	if kitDrawn then
+		-- The game's looks: their own track and thumb, the value in gold.
+		self.Track:Hide()
+		self.Fill:Hide()
+		if s.psBorder then for i = 1, 4 do s.psBorder[i]:Hide() end end
+		if self.Value then W.Color(self.Value, "accent") end
+		return
+	end
+	self.Track:Show()
+	if bliz then
+		self.Track:SetHeight(8)
+		self.Track:SetVertexColor(0, 0, 0, 1)
+		Theme.Border(s, 0.42, 0.42, 0.42, 1)
+		self.Fill:Hide()
+		self.Thumb:SetTexture(SLIDER_THUMB)
+		self.Thumb:SetSize(32, 32)
+		self.Thumb:SetVertexColor(1, 1, 1, 1)
+		if self.Value then W.Color(self.Value, "accent") end
+	else
+		self.Track:SetHeight(2)
+		self.Track:SetVertexColor(Theme.Wash("track"))
+		if s.psBorder then for i = 1, 4 do s.psBorder[i]:Hide() end end
+		self.Fill:Show()
+		self.Fill:SetVertexColor(Theme.Accent())
+		self.Thumb:SetTexture(Theme.Media("circle"))
+		self.Thumb:SetSize(12, 12)
+		self.Thumb:SetVertexColor(Theme.Color("text"))
+		if self.Value then W.Color(self.Value, "textDim") end
+	end
 end
 
 -- The track, fill and thumb of a slider, on `owner`.
@@ -776,10 +1004,30 @@ local function sliderParts(owner, parent, width)
 	return s
 end
 
+-- A slider row's control: the value as wide as its widest end ("60
+-- minutes"), the track giving up to SLIDER_W - SLIDER_MIN of its width to a
+-- label that needs it.
+local function sliderSpan(row, width)
+	local v = row.Value
+	local shown = v:GetText()
+	local need = max(textWidth(v, sliderText(row, row.psMin)), textWidth(v, sliderText(row, row.psMax)))
+	v:SetText(shown or "")
+	local valueW = max(VALUE_W, math.ceil(need))
+	v:SetWidth(valueW)
+	local fixed = 12 + valueW + 8 + 10
+	local trackW = max(SLIDER_MIN, min(SLIDER_W, width - 12 - fixed - math.ceil(textWidth(row.Label))))
+	row.Slider:SetWidth(trackW)
+	row.psTrackW = trackW
+	sliderPaint(row)
+	return fixed + trackW
+end
+
 -- opts.release: write the value when the drag ends, not on every step (a
 -- setting that rescales the window the slider sits in).
 function W.Slider(parent, label, path, lo, hi, stepSize, fmt, desc, depends, opts)
 	local row = settingRow(parent, label, desc)
+	row.psRow = true
+	row.psGet, row.psSet = opts and opts.get, opts and opts.set
 	row.psMin, row.psMax, row.psStep, row.psFormat = lo, hi, stepSize, fmt
 	row.Value = W.Text(row, "number", "textDim")
 	row.Value:SetJustifyH("RIGHT")
@@ -789,30 +1037,30 @@ function W.Slider(parent, label, path, lo, hi, stepSize, fmt, desc, depends, opt
 	s:SetPoint("RIGHT", row.Value, "LEFT", -8, 0)
 	s:SetMinMaxValues(lo, hi)
 	s:SetValueStep(stepSize)
-	fitLabel(row, s)
+	fitLabel(row, s, sliderSpan)
 	s:SetScript("OnValueChanged", function(_, value, userInput)
 		value = roundTo(value, stepSize)
 		sliderPaint(row, value)
-		if userInput and not row.psRefreshing and W.Enabled(row) and ns.Get(row.psPath) ~= value then
-			if opts and opts.release then row.psPending = value else ns.Set(row.psPath, value) end
+		if userInput and not row.psRefreshing and W.Enabled(row) and sliderValue(row) ~= value then
+			if opts and opts.release then row.psPending = value else sliderWrite(row, value) end
 		end
 	end)
 	s:SetScript("OnMouseUp", function()
 		if row.psPending ~= nil then
 			local v = row.psPending
 			row.psPending = nil
-			ns.Set(row.psPath, v)
+			sliderWrite(row, v)
 		end
 	end)
 	s:SetScript("OnMouseWheel", function(_, delta)
 		if not W.Enabled(row) then return end
-		local v = roundTo((ns.Get(row.psPath) or lo) + delta * stepSize, stepSize)
-		ns.Set(row.psPath, min(hi, max(lo, v)))
+		local v = roundTo((sliderValue(row) or lo) + delta * stepSize, stepSize)
+		sliderWrite(row, min(hi, max(lo, v)))
 	end)
 	-- Right-click puts the setting back to its default.
 	row:RegisterForClicks("RightButtonUp")
 	row:SetScript("OnClick", function(self, button)
-		if button == "RightButton" and W.Enabled(self) then ns.Set(self.psPath, nil) end
+		if button == "RightButton" and W.Enabled(self) then sliderWrite(self, nil) end
 	end)
 	row:SetScript("OnEnter", rowEnter)
 	row:SetScript("OnLeave", hideTip)
@@ -866,7 +1114,23 @@ local function buildMenu()
 	menu.seps = {}
 	menu:SetScript("OnHide", function() catcher:Hide() end)
 	menu:Hide()
-	if UISpecialFrames then tinsert(UISpecialFrames, "SendaFHMenu") end
+	ns.CloseOnEscape("SendaFHMenu")
+	-- A gamepad (UI/Gamepad.lua) picks a row, starting on the current choice; B closes.
+	if ns.Gamepad and ns.Gamepad.Register then
+		ns.Gamepad.Register(menu, {
+			rows = function()
+				local out = {}
+				for _, r in ipairs(menu.rows) do
+					if r:IsShown() and not (r.psItem and r.psItem.disabled) then out[#out + 1] = r end
+				end
+				return out
+			end,
+			initial = function(rows)
+				for i, r in ipairs(rows) do if r.psItem and r.psItem.checked then return i end end
+			end,
+			back = function() W.HideMenu() end,
+		})
+	end
 end
 
 local function menuRow(i)
@@ -896,7 +1160,8 @@ end
 function W.ShowMenu(anchor, items, opts)
 	if not menu then buildMenu() end
 	opts = opts or {}
-	local y, width, nrow, nsep = -MENU_PAD, opts.minWidth or 176, 0, 0
+	local pad, rowH = Theme.Metric("menuPad", MENU_PAD), Theme.Metric("menuRow", MENU_ROW)
+	local y, width, nrow, nsep = -pad, opts.minWidth or Theme.Metric(opts.wide and "servicesWidth" or "menuWidth", 176), 0, 0
 	local anyIcon = false
 	for i = 1, #items do if items[i].icon then anyIcon = true end end
 	for i = 1, #menu.rows do menu.rows[i]:Hide() end
@@ -920,11 +1185,12 @@ function W.ShowMenu(anchor, items, opts)
 			local row = menuRow(nrow)
 			row.psItem = item
 			row.psArmed = nil
+			row.Text.psLiteralText = item.literalText == true
 			row.Text:SetText(item.text)
 			row.Text:SetPoint("LEFT", row, "LEFT", anyIcon and 32 or 12, 0)
 			W.Color(row.Text, item.color or "text", item.disabled and 0.45 or 1)
 			if item.icon then
-				row.Icon:SetTexture(Theme.Media(item.icon))
+				row.Icon:SetTexture(Theme.Media(Theme.Icon(item.icon)))
 				W.Color(row.Icon, item.color or "textDim", item.disabled and 0.45 or 1)
 				row.Icon:Show()
 			else
@@ -933,14 +1199,15 @@ function W.ShowMenu(anchor, items, opts)
 			row.Check:SetShown(item.checked and true or false)
 			W.Color(row.Check, "accent")
 			row:ClearAllPoints()
+			row:SetHeight(rowH)
 			row:SetPoint("TOPLEFT", menu, "TOPLEFT", 1, y)
 			row:SetPoint("TOPRIGHT", menu, "TOPRIGHT", -1, y)
 			row:Show()
 			width = max(width, row.Text:GetStringWidth() + (anyIcon and 32 or 12) + 36)
-			y = y - MENU_ROW
+			y = y - rowH
 		end
 	end
-	menu:SetSize(floor(width + 0.5), -y + MENU_PAD)
+	menu:SetSize(floor(width + 0.5), -y + pad)
 	menu:ClearAllPoints()
 	menu.psOwner = anchor
 	local point, relPoint = opts.point or "TOPRIGHT", opts.relPoint or "BOTTOMRIGHT"
@@ -969,7 +1236,7 @@ end
 -- following it).
 ---------------------------------------------------------------------------
 
-local DROPDOWN_W = 150
+local DROPDOWN_W, DROPDOWN_MIN = 150, 72
 
 local function choicesOf(row)
 	local c = row.psChoices
@@ -989,8 +1256,26 @@ local function choiceText(choices, v)
 	return tostring(v == nil and "" or v)
 end
 
+local DROPDOWN_ARROW = "Interface\\ChatFrame\\UI-ChatIcon-ScrollDown-Up"
+
 local function dropdownRefresh(self)
 	self.Button.Label:SetText(choiceText(choicesOf(self), valueOf(self)))
+	self:SetHeight(W.RowH())
+	local b = self.Button
+	b:SetSize(Theme.Metric("dropdownW", DROPDOWN_W), Theme.Metric("dropdownH", 28))
+	local bliz = Theme.GameSkin()
+	local size = bliz and 22 or Theme.Metric("chevron", 12)
+	b.Arrow:SetTexture(bliz and DROPDOWN_ARROW or Theme.Media("chevron-down"))
+	b.Arrow:SetTexCoord(0, 1, 0, 1)
+	b.Arrow:SetAlpha(1)
+	-- The Settings panel's dropdown centres its value.
+	b.Label:SetJustifyH((Theme.Kit() and Theme.Kit().dropdown) and "CENTER" or "LEFT")
+	b.Arrow:SetSize(size, size)
+	-- The game's looks: their own arrow button.
+	Theme.KitDropArrow(b.Arrow)
+	b.Arrow:ClearAllPoints()
+	b.Arrow:SetPoint("RIGHT", b, "RIGHT", bliz and (Theme.Kit() and -3 or 0) or -Theme.Metric("chevronInset", 9), 0)
+	if bliz then W.Uncolor(b.Arrow); b.Arrow:SetVertexColor(1, 1, 1, 1) else W.Color(b.Arrow, "textDim") end
 	dimRow(self, W.Enabled(self))
 end
 
@@ -1002,21 +1287,53 @@ local function openChoices(self)
 	local list = choicesOf(row)
 	for i = 1, #list do
 		local c = list[i]
-		items[i] = { text = c.text, checked = c.value == cur, onClick = function()
-			if row.psSet then row.psSet(c.value) else ns.Set(row.psPath, c.value) end
+		items[i] = { text = c.text, literalText = row.psLiteralText, checked = c.value == cur, onClick = function()
+			if row.psSet then row.psSet(c.value); row:Refresh() else ns.Set(row.psPath, c.value) end
 		end }
 	end
 	W.ShowMenu(self, items, { minWidth = self:GetWidth() })
 end
 
+-- The widest word of a row's label: the least it can wrap to uncut.
+local function widestWord(row)
+	local w = 0
+	for word in (row.psLabel or ""):gmatch("%S+") do w = max(w, textWidth(row.Label, word)) end
+	row.Label:SetText(row.psLabel)
+	return w
+end
+
+-- A dropdown row's control: as wide as its longest choice, DROPDOWN_W at
+-- least, but never so wide that the label loses room for its widest word
+-- (the label then wraps between words, never inside one): the box gives
+-- way first, down to DROPDOWN_MIN.
+local function dropdownSpan(row, width)
+	local b = row.Button
+	local shown = b.Label:GetText()
+	local need = 0
+	for _, c in ipairs(choicesOf(row)) do need = max(need, textWidth(b.Label, c.text)) end
+	b.Label:SetText(shown or "")
+	local desired = max(DROPDOWN_W, math.ceil(need) + 36)
+	local room = width - 12 - 10 - 12 - math.ceil(widestWord(row))
+	local bw = max(DROPDOWN_MIN, min(desired, room))
+	b:SetWidth(bw)
+	return 12 + bw + 10
+end
+
 function W.Dropdown(parent, label, path, choices, desc, depends, opts)
 	local row = settingRow(parent, label, desc)
 	row.psChoices = choices
+	row.psLiteralText = opts and opts.literalText == true
 	row.psGet, row.psSet = opts and opts.get, opts and opts.set
 	local b = CreateFrame("Button", nil, row)
 	b:SetSize(DROPDOWN_W, 28)
 	b:SetPoint("RIGHT", row, "RIGHT", -12, 0)
 	b.Label = W.Text(b, "label", "text")
+	b.Label.psLiteralText = row.psLiteralText
+	-- Where the box gave way to the label, the choice takes a second line
+	-- (two 12px lines fit its 28px); set on every refresh, so the cold-start
+	-- blank of a max-lines string (W.Text) does not stick.
+	b.Label:SetWordWrap(true)
+	b.Label:SetMaxLines(2)
 	b.Label:SetPoint("LEFT", b, "LEFT", 10, 0)
 	b.Label:SetPoint("RIGHT", b, "RIGHT", -26, 0)
 	b.Arrow = b:CreateTexture(nil, "ARTWORK")
@@ -1028,12 +1345,15 @@ function W.Dropdown(parent, label, path, choices, desc, depends, opts)
 	b.psRow = row
 	b:SetScript("OnClick", openChoices)
 	row.Button = b
-	fitLabel(row, b)
+	fitLabel(row, b, dropdownSpan)
 	-- Right-click on the row puts the setting back to its default.
 	row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 	row:SetScript("OnClick", function(_, button)
 		if button == "RightButton" then
-			if W.Enabled(row) then W.HideMenu(); ns.Set(path, nil) end
+			if W.Enabled(row) then
+                W.HideMenu()
+                if row.psSet then row.psSet(nil); row:Refresh() else ns.Set(path, nil) end
+            end
 			return
 		end
 		openChoices(b)
@@ -1110,7 +1430,7 @@ function W.Swatch(parent, label, path, desc, opts)
 	row.Chip = fillTex
 	row.Note = W.Text(row, "small", "textMuted")
 	row.Note:SetPoint("RIGHT", chip, "LEFT", -8, 0)
-	fitLabel(row, row.Note)
+	fitLabel(row, row.Note, function(self) return 12 + 34 + 8 + math.ceil(textWidth(self.Note)) + 10 end)
 	row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 	row:SetScript("OnClick", function(self, button)
 		if not W.Enabled(self) then return end
@@ -1131,32 +1451,37 @@ function W.InfoRow(parent, label, desc)
 	row.Value = W.Text(row, "label", "textDim")
 	row.Value:SetJustifyH("RIGHT")
 	row.Value:SetPoint("RIGHT", row, "RIGHT", -12, 0)
-	fitLabel(row, row.Value)
+	fitLabel(row, row.Value, function(self) return 12 + math.ceil(textWidth(self.Value)) + 10 end)
 	row:SetScript("OnEnter", rowEnter)
 	row:SetScript("OnLeave", hideTip)
 	return row
 end
 
 ---------------------------------------------------------------------------
--- Action tile: icon, title and a one-line description; for consequential
--- actions (reset all, reset positions). confirm = a second click acts.
+-- Action tile: icon, title and a description; for consequential actions
+-- (reset all, reset positions). confirm = a second click acts. Title and
+-- description wrap; W.LayoutTile sizes the tile to them.
 ---------------------------------------------------------------------------
+
+local TILE_H, TILE_PAD = 60, 13
 
 function W.ActionTile(parent, icon, title, desc, onClick, opts)
 	opts = opts or {}
 	local b = CreateFrame("Button", nil, parent)
-	b:SetHeight(60)
-	Theme.Skin(b, "button")
+	b:SetHeight(TILE_H)
+	Theme.Skin(b, "tile")
 	b.Icon = b:CreateTexture(nil, "ARTWORK")
 	b.Icon:SetTexture(Theme.Media(icon))
 	b.Icon:SetSize(18, 18)
 	b.Icon:SetPoint("LEFT", b, "LEFT", 16, 0)
 	W.Color(b.Icon, opts.danger and "danger" or "accent")
 	b.Title = W.Text(b, "body", "text")
-	b.Title:SetPoint("TOPLEFT", b, "TOPLEFT", 48, -13)
-	b.Title:SetPoint("TOPRIGHT", b, "TOPRIGHT", -12, -13)
+	b.Title:SetWordWrap(true)
+	b.Title:SetPoint("TOPLEFT", b, "TOPLEFT", 48, -TILE_PAD)
+	b.Title:SetPoint("TOPRIGHT", b, "TOPRIGHT", -12, -TILE_PAD)
 	b.Title:SetText(title)
 	b.Desc = W.Text(b, "small", "textMuted")
+	b.Desc:SetWordWrap(true)
 	b.Desc:SetPoint("TOPLEFT", b.Title, "BOTTOMLEFT", 0, -5)
 	b.Desc:SetPoint("TOPRIGHT", b.Title, "BOTTOMRIGHT", 0, -5)
 	b.Desc:SetText(desc or "")
@@ -1171,6 +1496,26 @@ function W.ActionTile(parent, icon, title, desc, onClick, opts)
 		b:SetScript("OnClick", onClick)
 	end
 	return b
+end
+
+-- Size an action tile to `width`, as tall as its title and description
+-- need (the title's "Click again to confirm" too), at least TILE_H. -> height
+function W.LayoutTile(b, width)
+	b:SetWidth(width)
+	local tw = max(1, width - 48 - 12)
+	b.Title:SetWidth(tw)
+	b.Desc:SetWidth(tw)
+	local titleH = b.Title:GetStringHeight()
+	if b.psConfirmText then
+		local shown = b.Title:GetText()
+		b.Title:SetText(L["Click again to confirm"])
+		titleH = max(titleH, b.Title:GetStringHeight())
+		b.Title:SetText(shown)
+	end
+	local descH = (b.Desc:GetText() or "") ~= "" and (5 + b.Desc:GetStringHeight()) or 0
+	local h = max(TILE_H, math.ceil(TILE_PAD + titleH + descH + TILE_PAD))
+	b:SetHeight(h)
+	return h
 end
 
 ---------------------------------------------------------------------------
@@ -1304,10 +1649,14 @@ local function scrollUpdate(sf)
 		return
 	end
 	bar:Show()
-	local h = max(24, view * view / content)
+	-- A game look's scroll bar keeps its arrow buttons at the ends
+	-- (bar.psInset, Theme/GameSkins.lua): the thumb runs between them.
+	local inset = bar.psInset or 0
+	local track = max(1, view - 2 * inset)
+	local h = max(24, track * view / content)
 	bar.Thumb:SetHeight(h)
 	bar.Thumb:ClearAllPoints()
-	bar.Thumb:SetPoint("TOPRIGHT", bar, "TOPRIGHT", 0, -(view - h) * (cur / range))
+	bar.Thumb:SetPoint("TOPRIGHT", bar, "TOPRIGHT", 0, -(inset + (track - h) * (cur / range)))
 end
 
 local function scrollDrag(bar)
@@ -1317,9 +1666,10 @@ local function scrollDrag(bar)
 	local view = sf.psView or sf:GetHeight()
 	local range = max(0, (sf.psContent or 0) - view)
 	local h = bar.Thumb:GetHeight()
-	if view - h <= 0 then return end
+	local track = view - 2 * (bar.psInset or 0)
+	if track - h <= 0 then return end
 	local dy = (bar.psStartY - y / scale)
-	sf:SetVerticalScroll(min(range, max(0, bar.psStartScroll + dy * range / (view - h))))
+	sf:SetVerticalScroll(min(range, max(0, bar.psStartScroll + dy * range / (track - h))))
 	scrollUpdate(sf)
 end
 
@@ -1353,8 +1703,9 @@ function W.Scroll(parent)
 	bar:SetScript("OnMouseUp", function(self) self:SetScript("OnUpdate", nil) end)
 	-- Escape can hide the window mid-drag, before any mouse-up arrives.
 	bar:SetScript("OnHide", function(self) self:SetScript("OnUpdate", nil) end)
-	bar:SetScript("OnEnter", function(self) self.Thumb:SetWidth(4) end)
-	bar:SetScript("OnLeave", function(self) self.Thumb:SetWidth(2) end)
+	-- The house thumb widens under the cursor; a game look's keeps its art.
+	bar:SetScript("OnEnter", function(self) if not Theme.Kit() then self.Thumb:SetWidth(4) end end)
+	bar:SetScript("OnLeave", function(self) if not Theme.Kit() then self.Thumb:SetWidth(2) end end)
 	bar:Hide()
 	sf.Bar = bar
 	Theme.Skin(bar, "scrollbar")
@@ -1378,7 +1729,7 @@ end
 -- The shell
 ---------------------------------------------------------------------------
 
-local SHELL = {
+local HOUSE_SHELL = {
 	width = 1000, height = 700, sidebar = 236, header = 112, tabs = 40, footer = 56, pad = 28,
 	side = 24, -- the sidebar's left edge
 	top = 152, -- header + tab band: where navigation and content begin
@@ -1386,6 +1737,22 @@ local SHELL = {
 	brand = 69, -- a hub's brand block ends here: the rail's hairline starts below it
 	foot = 23, -- the version line's bottom, level with the rail's foot label
 }
+-- The shell's sizes follow the skin (Theme.Metric; DIRECTION_B_HALO.md §3:
+-- 930 x 690, a 200 sidebar, 32 tabs, the body 28 from the edge, a 56 foot).
+-- A window takes them as it is built: one built before a skin change keeps
+-- its sizes until the interface reloads.
+local SHELL_METRIC = { width = "shellW", height = "shellH", sidebar = "shellSidebar", header = "shellHeader",
+	tabs = "shellTabs", footer = "shellFooter", pad = "shellPad" }
+local SHELL = setmetatable({}, {
+	__index = function(_, k)
+		if k == "top" then
+			return Theme.Metric("shellHeader", HOUSE_SHELL.header) + Theme.Metric("shellTabs", HOUSE_SHELL.tabs)
+		end
+		local m = SHELL_METRIC[k]
+		if m then return Theme.Metric(m, HOUSE_SHELL[k]) end
+		return HOUSE_SHELL[k]
+	end,
+})
 W.SHELL = SHELL
 
 -- SendaFH's memory in KB (nil when the client hides it), for About.
@@ -1435,6 +1802,11 @@ local function navButton(f, i)
 	b.Icon:SetSize(16, 16)
 	b.Icon:SetPoint("LEFT", b, "LEFT", SHELL.side, 0)
 	b.Label = W.Text(b, "body", "textDim")
+	-- Two lines at most: both fit the 40px row (13px type); past that it is
+	-- cut. Its text is set on every ShellNav, so the cold-start blank of a
+	-- max-lines string (W.Text) does not stick.
+	b.Label:SetWordWrap(true)
+	b.Label:SetMaxLines(2)
 	b.Label:SetPoint("LEFT", b.Icon, "RIGHT", 12, 0)
 	b.Count = W.Text(b, "number", "textMuted")
 	b.Count:SetJustifyH("RIGHT")
@@ -1463,7 +1835,6 @@ end
 -- many rows there are: past that line the list scrolls (wheel, thumb) and
 -- the active row is scrolled into view.
 local NAV_ROW = 40
-local NAV_COUNT_W = 32 -- room kept right of a row's label for its count or dot
 function W.ShellNav(f, items, active, onSelect)
 	f.psOnNav = onSelect
 	local sf = f.NavScroll
@@ -1481,14 +1852,19 @@ function W.ShellNav(f, items, active, onSelect)
 		if item.dot then b.Count:Hide() end
 		b.Selected:SetShown(on)
 		b.Bar:SetShown(on)
-		W.Color(b.Label, on and "text" or (empty and "textMuted" or "textDim"))
+		-- The game's looks mark the row with their own selection art.
+		if Theme.KitRowLit(b, on, "navLit", 10) then
+			b.Selected:Hide()
+			b.Bar:Hide()
+		end
+		W.Color(b.Label, on and "text" or (empty and "textMuted" or "navRest"))
 		W.Color(b.Icon, on and "accent" or (empty and "textMuted" or "textDim"))
 		b:SetAlpha((empty and not on) and 0.55 or 1)
 		b.psEmpty = empty
 		b.psHeading = item.heading and true or false
 		b.Icon:SetShown(not item.heading)
-		-- The label ends short of the count (or dot) so a long one is cut
-		-- with an ellipsis rather than running under it or off the sidebar.
+		-- The label ends short of the count (or dot), as wide as that is, and
+		-- takes a second line rather than run under it or off the sidebar.
 		b.Label:ClearAllPoints()
 		if item.heading then
 			b.Label:SetPoint("LEFT", b, "LEFT", SHELL.side, 0)
@@ -1497,8 +1873,9 @@ function W.ShellNav(f, items, active, onSelect)
 			b:SetAlpha(1)
 			b:Disable()
 		else
+			local reserve = b.Dot:IsShown() and 6 + 8 or b.Count:IsShown() and math.ceil(textWidth(b.Count)) + 8 or 0
 			b.Label:SetPoint("LEFT", b.Icon, "RIGHT", 12, 0)
-			b.Label:SetPoint("RIGHT", b, "RIGHT", -(SHELL.side + NAV_COUNT_W), 0)
+			b.Label:SetPoint("RIGHT", b, "RIGHT", -(SHELL.side + reserve), 0)
 			b:Enable()
 		end
 		b:ClearAllPoints()
@@ -1510,7 +1887,7 @@ function W.ShellNav(f, items, active, onSelect)
 	end
 	for i = #items + 1, #f.navButtons do f.navButtons[i]:Hide() end
 	local view = W.ShellNavHeight(f)
-	sf.Child:SetWidth(SHELL.sidebar - 1)
+	sf.Child:SetWidth((f.psSidebar or SHELL.sidebar) - 1)
 	W.SetScrollContent(sf, y, view)
 	if activeY then
 		local cur = sf:GetVerticalScroll()
@@ -1549,13 +1926,17 @@ local function layoutBody(f)
 	f.Content:ClearAllPoints()
 	f.Content:SetPoint("TOPLEFT", tabs and f.TabRow or f.Header, "BOTTOMLEFT", 0, 0)
 	f.Content:SetPoint("BOTTOMRIGHT", f.Footer, foot and "TOPRIGHT" or "BOTTOMRIGHT", 0, 0)
-	f.psViewH = f:GetHeight() - SHELL.header - (tabs and SHELL.tabs or 0) - (foot and SHELL.footer or 0)
+	f.psViewH = f:GetHeight() - SHELL.header - (tabs and f.TabRow:GetHeight() or 0) - (foot and SHELL.footer or 0)
 end
 
 -- tabs: { { key, label }, ... } or nil (no tab row; the body moves up). A
 -- single tab is no choice: its row is left out too.
-function W.ShellTabs(f, tabs, active, onSelect)
+-- opts.filters: right-aligned buttons sharing the band. They move below
+-- the tabs when the two groups cannot fit, never covering another click area.
+-- opts.width is the logical width fallback for clients without anchored sizes.
+function W.ShellTabs(f, tabs, active, onSelect, opts)
 	f.psOnTab = onSelect
+	f.psTabLayout = { tabs = tabs, active = active, onSelect = onSelect, opts = opts, keepRow = f.psKeepTabRow }
 	local n = tabs and #tabs or 0
 	if n == 1 and not f.psKeepOneTab then n = 0 end
 	local x = SHELL.pad - 12
@@ -1563,16 +1944,65 @@ function W.ShellTabs(f, tabs, active, onSelect)
 		local t = shellTab(f, i)
 		t.psKey = tabs[i].key
 		t.Label:SetText(tabs[i].label)
-		t:SetWidth(floor(t.Label:GetStringWidth() + 24 + 0.5))
 		local on = tabs[i].key == active
 		Theme.SetTabSelected(t, on)
-		W.Color(t.Label, on and "text" or "textDim")
+		-- The game's looks: MinimalTabTemplate, its small label on the art,
+		-- the tab 40 wider than it; the house tab 24 wider, its label centred.
+		local kit = Theme.KitTab(t, on, t.Label)
+		if not kit then
+			t.Label:ClearAllPoints()
+			t.Label:SetPoint("CENTER", t, "CENTER", 0, 0)
+		end
+		Theme.Font(t.Label, kit and "small" or "label")
+		t:SetWidth(floor(t.Label:GetStringWidth() + (kit and 40 or 24) + 0.5))
+		W.Color(t.Label, on and "text" or (kit and "tabRest" or "textDim"))
 		t:ClearAllPoints()
 		t:SetPoint("BOTTOMLEFT", f.TabRow, "BOTTOMLEFT", x, 0)
 		t:Show()
 		x = x + t:GetWidth() + 4
 	end
 	for i = n + 1, #f.tabButtons do f.tabButtons[i]:Hide() end
+	local height = SHELL.tabs
+	local filters = opts and opts.filters
+	if filters and #filters > 0 then
+		local inset, gap = SHELL.pad - 12, 12
+		local width = f.TabRow:GetWidth()
+		if width <= 0 then width = opts.width or (f.BodyWidth + SHELL.pad * 2) end
+		local room = max(1, width - inset * 2)
+		local filterW = 0
+		for i, b in ipairs(filters) do
+			Theme.Font(b.Label, "small")
+			b:SetWidth(floor(b.Label:GetStringWidth() + 20 + 0.5))
+			b:SetHeight(max(24, b.Label:GetStringHeight() + 8))
+			filterW = filterW + b:GetWidth() + (i > 1 and 2 or 0)
+		end
+		local split = n > 0 and x - inset - 4 + gap + filterW > room
+		local row, used = 0, 0
+		for i = 1, n do
+			local t = f.tabButtons[i]
+			if used > 0 and used + t:GetWidth() > room then row, used = row + 1, 0 end
+			t:SetHeight(SHELL.tabs)
+			t:ClearAllPoints()
+			t:SetPoint("TOPLEFT", f.TabRow, "TOPLEFT", inset + used, -row * SHELL.tabs)
+			used = used + t:GetWidth() + 4
+		end
+		local tabRows = n > 0 and row + 1 or 0
+		local filterTop = split and tabRows * SHELL.tabs or 0
+		local filterRow = 0
+		local filterH = SHELL.tabs
+		for _, b in ipairs(filters) do filterH = max(filterH, b:GetHeight() + 8) end
+		used = 0
+		for i = #filters, 1, -1 do
+			local b = filters[i]
+			if used > 0 and used + b:GetWidth() > room then filterRow, used = filterRow + 1, 0 end
+			b:ClearAllPoints()
+			b:SetPoint("TOPRIGHT", f.TabRow, "TOPRIGHT", -inset - used,
+				-filterTop - filterRow * filterH - (filterH - b:GetHeight()) / 2)
+			used = used + b:GetWidth() + 2
+		end
+		height = max(tabRows * SHELL.tabs, filterTop + (filterRow + 1) * filterH)
+	end
+	f.TabRow:SetHeight(height)
 	f.TabRow:SetShown(n > 0 or f.psKeepTabRow and true or false)
 	layoutBody(f)
 end
@@ -1671,6 +2101,7 @@ end
 -- across both columns at 152 where navigation and content begin. Left edges:
 -- 24 in the sidebar, 32 in the main column.
 --
+-- opts.sidebar: the sidebar's width (SHELL.sidebar by default).
 -- opts.rail: a section rail (SHELL.rail wide) left of the sidebar, for a
 -- hub of several sections (W.ShellRail); the emblem moves into it and the
 -- window grows by the rail's width.
@@ -1678,8 +2109,9 @@ function W.Shell(name, opts)
 	opts = opts or {}
 	local RAIL = opts.rail and SHELL.rail or 0
 	local Wd, Hd = opts.width or (SHELL.width + RAIL), opts.height or SHELL.height
-	local SB = SHELL.sidebar
-	local f = CreateFrame("Frame", name, UIParent)
+	local SB = opts.sidebar or SHELL.sidebar
+	local f = CreateFrame("Frame", name, ns.UIParent)
+	f.psSidebar = SB
 	f:SetSize(Wd, Hd)
 	f:SetPoint("CENTER", UIParent, "CENTER", 0, 20)
 	f:SetFrameStrata("HIGH")
@@ -1750,12 +2182,13 @@ function W.Shell(name, opts)
 		-- 12px of air between the emblem's ink and the wordmark's.
 		textX = SHELL.side + EMBLEM_INK_W + 12
 	end
-	f.Wordmark = W.Tex(side, "ARTWORK", "wordmark-small", "text")
-	f.Wordmark:SetSize(256, 32)
-	f.Wordmark:SetPoint("TOPLEFT", side, "TOPLEFT", textX - WORD_INK, -WORD_TOP)
-	f.Tagline = W.Text(side, "small", "textDim")
-	f.Tagline:SetPoint("TOPLEFT", side, "TOPLEFT", textX, -(WORD_TOP + 30))
-	f.Tagline:SetText(L["A community project"])
+ -- Compact lockup uses the same full-colour logo as the GitHub cover.
+ f.Wordmark = side:CreateTexture(nil, "ARTWORK")
+ f.Wordmark:SetTexture("Interface\\AddOns\\SendaFH\\Media\\UI\\sendafh-lockup")
+ f.Wordmark:SetSize(SB-SHELL.side*2,(SB-SHELL.side*2)*160/512)
+ f.Wordmark:SetPoint("TOPLEFT",side,"TOPLEFT",SHELL.side,-10)
+ f.Tagline=W.Text(side,"small","textDim")
+ f.Tagline:Hide()
 	local searchTop = SHELL.header - 30
 	f.Search = W.SearchBox(side, opts.searchPlaceholder or L["Search"], opts.onSearch)
 	f.Search:SetPoint("TOPLEFT", side, "TOPLEFT", SHELL.side, -searchTop)
@@ -1793,9 +2226,11 @@ function W.Shell(name, opts)
 	f.Band:SetAllPoints(head)
 	f.Band:SetTexCoord(Theme.BandCoords(Wd - RAIL - SB - 2, SHELL.header))
 	W.Fill(head, "panel")
- local mast = W.Text(head, "caption", "accent")
- mast:SetPoint("TOPLEFT", head, "TOPLEFT", SHELL.pad, -12)
- mast:SetText("SENDA / FOREVER HISPANO")
+ local mast=head:CreateTexture(nil,"ARTWORK")
+ mast:SetTexture("Interface\\AddOns\\SendaFH\\Media\\UI\\forever-hispano")
+ mast:SetSize(44,44)
+ mast:SetPoint("TOPLEFT",head,"TOPLEFT",SHELL.pad,-20)
+ f.ForeverLogo=mast
  local stripe = head:CreateTexture(nil, "ARTWORK")
  stripe:SetTexture(WHITE)
  stripe:SetPoint("BOTTOMLEFT", head, "BOTTOMLEFT", 0, 0)
@@ -1803,7 +2238,7 @@ function W.Shell(name, opts)
  stripe:SetHeight(2)
  W.Color(stripe, "accent")
  f.Title = W.Text(head, "hero", "text")
-	f.Title:SetPoint("TOPLEFT", head, "TOPLEFT", SHELL.pad, -32)
+	f.Title:SetPoint("TOPLEFT", head, "TOPLEFT", SHELL.pad+58, -32)
 	-- Clear of the close button (28px, 12px in, 12px gap): a long title (a
 	-- guide pack's) ends in an ellipsis.
 	f.Title:SetPoint("TOPRIGHT", head, "TOPRIGHT", -(12 + 28 + 12), -32)
@@ -1817,6 +2252,12 @@ function W.Shell(name, opts)
 	f.Subtitle:SetSpacing(2)
 	f.Close = W.IconButton(head, "close", 28, L["Close"], function() f:Hide() end, 14)
 	f.Close:SetPoint("TOPRIGHT", head, "TOPRIGHT", -12, -12)
+	-- The game's looks put the close button on the window frame's corner.
+	f.Close:SetShown(not Theme.Kit())
+	Theme.OnChanged(function() f.Close:SetShown(not Theme.Kit()) end)
+	-- The window frame's own close button (the game's looks) stands for this
+	-- one: paint again now that it exists.
+	Theme.Repaint(f)
 
 	-- Tab row: tabs sit on its bottom hairline.
 	f.TabRow = CreateFrame("Frame", nil, main)
@@ -1855,6 +2296,17 @@ function W.Shell(name, opts)
 	-- Refit the subtitle in a new font.
 	W.Painter(f.Subtitle, function(fs) fitLines(fs, f.psSubtitle or "", SUBTITLE_LINES) end)
 	W.ShellTabs(f, nil)
+	-- A skin can change tab art/padding even when the font face stays the
+	-- same. Refit both groups after every look change, including hidden hubs.
+	Theme.OnChanged(function()
+		local spec = f.psTabLayout
+		if spec then
+			local keep = f.psKeepTabRow
+			f.psKeepTabRow = spec.keepRow
+			W.ShellTabs(f, spec.tabs, spec.active, spec.onSelect, spec.opts)
+			f.psKeepTabRow = keep
+		end
+	end)
 
 	if opts.scalePath then
 		local function applyScale() f:SetScale(ns.Get(opts.scalePath) or 1) end
@@ -1869,7 +2321,7 @@ function W.Shell(name, opts)
 		Anim.To(self, "alpha", 0, 1, Anim.FAST, "out")
 	end)
 	f:HookScript("OnHide", function() W.HideMenu() end)
-	if UISpecialFrames and name then tinsert(UISpecialFrames, name) end
+	ns.CloseOnEscape(name)
 	return f
 end
 
@@ -1916,11 +2368,40 @@ local function railButton(f, i)
 	return b
 end
 
+-- The rail as wide as its widest label needs, SHELL.rail at least
+-- ("Lookup" is "Nachschlagen" in German); the window grows by as much, so the
+-- sidebar and the content keep their widths.
+local function fitRail(f, items, bottom)
+	local probe = rawget(f, "psRailProbe")
+	if not probe then
+		probe = W.Text(f.Rail, "caption", "textDim")
+		probe:Hide()
+		f.psRailProbe = probe
+	end
+	local need = 0
+	for _, list in ipairs({ items, bottom or {} }) do
+		for _, item in ipairs(list) do need = max(need, textWidth(probe, item.label or "")) end
+	end
+	local rail = max(SHELL.rail, math.ceil(need) + 8)
+	local grow = rail - f.psRail
+	if grow == 0 then return end
+	f.psRail = rail
+	f.Rail:SetWidth(rail)
+	f.Sidebar:SetPoint("TOPLEFT", f, "TOPLEFT", 1 + rail, -1)
+	f.Sidebar:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 1 + rail, 1)
+	f:SetWidth(f:GetWidth() + grow)
+	for _, b in ipairs(f.railButtons) do
+		b:SetWidth(rail)
+		b.Label:SetWidth(rail - 4)
+	end
+end
+
 -- items: { { key, label, icon, tip }, ... } stacked from the content line
 -- down; bottom: the same, stacked up from the rail's foot (Options). The
 -- active key is marked. -> the number of top items that fit.
 function W.ShellRail(f, items, bottom, active, onSelect)
 	if not rawget(f, "Rail") then return 0 end
+	fitRail(f, items, bottom)
 	local n = 0
 	local bottomRow, topRow = 56, RAIL_ROW
 	local function place(item, i, y, fromBottom)
@@ -1971,7 +2452,7 @@ function W.ShellTitle(f, title, subtitle)
 	f.Title:SetText(title or "")
 	f.psSubtitle = subtitle or ""
 	-- The main column's width between its pads (a hub's narrower column too).
-	f.Subtitle:SetWidth(f.BodyWidth)
+	f.Subtitle:SetWidth(math.max(0,f.BodyWidth-58))
 	fitLines(f.Subtitle, f.psSubtitle, SUBTITLE_LINES)
 	f.Subtitle:SetShown(subtitle ~= nil and subtitle ~= "")
 end
@@ -2021,7 +2502,8 @@ local registry = {} -- { spec, ... } in registration order
 local registryListeners = {}
 W.OptionsRegistry = registry
 
-local CONTROL_KINDS = { toggle = true, slider = true, dropdown = true, color = true, button = true }
+-- binding: a key binding row (UI/GamepadGuide.lua): { kind = "binding", action = "SENDAFH_NEXT", label, help }.
+local CONTROL_KINDS = { toggle = true, slider = true, dropdown = true, color = true, button = true, binding = true }
 
 -- spec = { page, key, icon, order, tab, section, controls = { { kind, key, label, help, ... } } }
 -- page is the title as shown, key (optional) the page's stable key.
@@ -2035,8 +2517,12 @@ function ns.RegisterOptions(spec)
 		if type(c) ~= "table" or not CONTROL_KINDS[c.kind] then
 			return false, ("RegisterOptions(%s): control %d has unknown kind %s"):format(spec.page, i, tostring(c and c.kind))
 		end
-		if c.kind ~= "button" and type(c.key) ~= "string" then
+		local state = (c.kind == "toggle" or c.kind == "dropdown" or c.kind == "slider") and c.key == nil and type(c.get) == "function" and type(c.set) == "function"
+        if c.kind ~= "button" and c.kind ~= "binding" and not state and type(c.key) ~= "string" then
 			return false, ("RegisterOptions(%s): control %d needs a settings key"):format(spec.page, i)
+		end
+		if c.kind == "binding" and type(c.action) ~= "string" then
+			return false, ("RegisterOptions(%s): binding %d needs an action"):format(spec.page, i)
 		end
 		if c.kind == "button" and type(c.onClick) ~= "function" then
 			return false, ("RegisterOptions(%s): button %d needs onClick"):format(spec.page, i)
@@ -2055,3 +2541,5 @@ function W.OnOptionsRegistered(fn)
 	registryListeners[#registryListeners + 1] = fn
 	for i = 1, #registry do fn(registry[i]) end
 end
+
+ns.On("SENDAFH_HIDDEN", function() W.HideMenu(); W.HideTooltip() end)

@@ -7,9 +7,9 @@
 -- at its last step), rebuilt after /reload.
 --
 --   Dungeons.HandinPlan(key) -> plan | nil, reason
---       plan = { dungeon, hand = { { quest, rec, ender } }, unfinished = { quest, ... },
+--       plan = { dungeon, hand = { { quest, rec, ender, talks } }, unfinished = { quest, ... },
 --         inside = { quest, ... }, unplaced = { quest, ... } }
---       the page's quests in the log: hand (objectives done, turned in
+--       the page's quests in the log: hand (objectives done, or only located talk lines left, turned in
 --       outside at `ender`, a point { kind, id, name, map, x, y, f }: the
 --       page's own place first, else the Codex's ender nearest the player),
 --       unfinished (objectives still open), inside (done, turned in inside
@@ -28,9 +28,10 @@
 --
 -- Route: one stop per place a quest is turned in (every quest turned in
 -- there, then the follow-ups that place gives once what they wait on is
--- turned in there) and one per other giver of follow-ups (after the turn-ins
--- they wait on), in the order of Dungeons.OrderStops from where the player
--- stands, with no fixed end (kept per character as
+-- turned in there), one per NPC a quest's talk line is at (before the
+-- place it is turned in), and one per other giver of follow-ups (after the
+-- turn-ins they wait on), in the order of Dungeons.OrderStops from where the
+-- player stands, with no fixed end (kept per character as
 -- CharState().dungeonHandin[key]). Stops at the same NPC in a row are one
 -- step. The last step lists the quests not handed in as notes.
 
@@ -56,10 +57,23 @@ end
 local function endPoint(e)
 	if not (e and e.spawn) then return nil end
 	local s = e.spawn
-	return { kind = e.npc and "npc" or "object", id = e.npc or e.object, name = e.name, map = s.map, x = s.x, y = s.y, f = s.f }
+	return { kind = e.npc and "npc" or "object", id = e.npc or e.object, name = e.name, map = s.map, x = s.x, y = s.y, z = s.z, f = s.f }
 end
 
 local function pointKey(p) return p.kind .. p.id end
+
+local function carriedDelivery(rec, giver)
+	local C = ns.Compat
+	local objectives = rec.objectives or {}
+	for _, objective in ipairs(objectives) do
+		if objective.type ~= "item" or not objective.id
+			or C.GetItemCount(objective.id) < (objective.count or 1) then return nil end
+	end
+	local ender = endPoint(LK().QuestEnd(rec["end"], giver))
+	if not (ender and C.GetContinentMap) then return nil end
+	local continent = C.GetContinentMap(giver.map)
+	if continent and continent == C.GetContinentMap(ender.map) then return ender end
+end
 
 -- Its objectives done: the client says so, or the quest has none (a
 -- delivery), which some clients never flag complete.
@@ -74,9 +88,35 @@ end
 local function enderOf(pq, rec, from)
 	local f = pq.finish
 	if f and (f.kind == "npc" or f.kind == "object") and f.id and located(f) then
-		return { kind = f.kind, id = f.id, name = f.name, map = f.map, x = f.x, y = f.y, f = f.f }
+		return { kind = f.kind, id = f.id, name = f.name, map = f.map, x = f.x, y = f.y, z = f.z, f = f.f }
 	end
 	return rec and endPoint(LK().QuestEnd(rec["end"], from)) or nil
+end
+
+-- The talks left before quest `id` can be handed in: its open quest-log
+-- lines when each is a talk objective of the Codex quest at an NPC with a
+-- place this character may speak to (Lookup.QuestEnd), as points with the
+-- line's `oi`; nil when a line is anything else (a kill, an item, an event,
+-- one the Codex does not know) or none is open. The client's lines decide
+-- which are open; without them, every line of the Codex quest is.
+local function talksLeft(id, rec, from, p)
+	local objs = rec and rec.objectives
+	if type(objs) ~= "table" or #objs == 0 then return nil end
+	local lines = ns.Compat.GetQuestObjectives(id)
+	local Lk, out = LK(), {}
+	for oi = 1, math.max(#objs, lines and #lines or 0) do
+		local line = lines and lines[oi]
+		if not (line and line.finished) then
+			local o = objs[oi]
+			if not (o and o.type == "talk" and o.id) then return nil end
+			local e = Lk.QuestEnd({ npc = { o.id } }, from, p)
+			local at = e and not e.hostile and endPoint(e)
+			if not at then return nil end
+			at.oi = oi
+			out[#out + 1] = at
+		end
+	end
+	return #out > 0 and out or nil
 end
 
 local function titleOf(pq, rec) return pq.title or (rec and rec.title) or "" end
@@ -87,18 +127,21 @@ function Dungeons.HandinPlan(key)
 	local Lk, C = LK(), ns.Codex
 	if not (Lk and Lk.QuestEnd and C) then return nil, "missing" end
 	local from = ns.PlayerPoint()
+	local p = Lk.PlayerInfo()
 	local plan = { dungeon = d, hand = {}, unfinished = {}, inside = {}, unplaced = {} }
 	for _, pq in ipairs(Dungeons.Quests(key)) do
 		if inLog(pq.id) and not done(pq.id) then
 			local rec = C.Quest(pq.id)
-			if not finished(pq.id, rec) then
+			local ready = finished(pq.id, rec)
+			local talks = not ready and talksLeft(pq.id, rec, from, p) or nil
+			if not (ready or talks) then
 				plan.unfinished[#plan.unfinished + 1] = pq
 			elseif pq.finish and pq.finish.inside then
 				plan.inside[#plan.inside + 1] = pq
 			else
 				local ender = enderOf(pq, rec, from)
 				if ender then
-					plan.hand[#plan.hand + 1] = { quest = pq, rec = rec, ender = ender }
+					plan.hand[#plan.hand + 1] = { quest = pq, rec = rec, ender = ender, talks = talks }
 				else
 					plan.unplaced[#plan.unplaced + 1] = pq
 				end
@@ -145,7 +188,9 @@ function Dungeons.HandinFollowUps(plan)
 						near = near or (t ~= nil and t <= NEAR)
 					end
 				end
-				if near then out[#out + 1] = { rec = f, giver = giver, after = after } end
+				if near then
+					out[#out + 1] = { rec = f, giver = giver, after = after, ender = carriedDelivery(f, giver) }
+				end
 			end
 		end
 	end
@@ -153,7 +198,7 @@ function Dungeons.HandinFollowUps(plan)
 end
 
 local function questGoal(t, id, title, at)
-	local goal = { t = t, quest = id, title = title, map = at.map, x = at.x, y = at.y, f = at.f }
+	local goal = { t = t, quest = id, title = title, map = at.map, x = at.x, y = at.y, z = at.z, f = at.f }
 	if at.kind == "object" then
 		goal.object, goal.objName = at.id, at.name
 	else
@@ -163,8 +208,9 @@ local function questGoal(t, id, title, at)
 end
 
 -- plan, follow-ups -> stops: one per place a quest is turned in, the
--- follow-ups its NPC gives once what they wait on is turned in there; one
--- per other giver and set of turn-ins its follow-ups wait on.
+-- follow-ups its NPC gives once what they wait on is turned in there, after
+-- the stops at the NPCs its quests' talk lines are at; one per other giver
+-- and set of turn-ins its follow-ups wait on.
 local function stopsOf(plan, follow)
 	local stops, byKey = {}, {}
 	local function add(s)
@@ -174,11 +220,24 @@ local function stopsOf(plan, follow)
 	end
 	local enderStop = {}
 	for _, h in ipairs(plan.hand) do
+		local before = {}
+		for _, t in ipairs(h.talks or {}) do
+			local k = "t" .. pointKey(t)
+			local s = stops[byKey[k] or 0] or add({ key = k, npcKey = pointKey(t), at = t, inP = t, outP = t,
+				deps = {}, talks = {}, turnins = {}, accepts = {} })
+			s.talks[#s.talks + 1] = { quest = h.quest, rec = h.rec, at = t }
+			before[#before + 1] = byKey[k]
+		end
 		local k = "e" .. pointKey(h.ender)
 		local s = stops[byKey[k] or 0] or add({ key = k, npcKey = pointKey(h.ender), at = h.ender, inP = h.ender, outP = h.ender,
-			deps = {}, turnins = {}, accepts = {} })
+			deps = {}, talks = {}, turnins = {}, accepts = {} })
 		s.turnins[#s.turnins + 1] = h
 		enderStop[h.quest.id] = byKey[k]
+		for _, i in ipairs(before) do
+			local dup = false
+			for _, d in ipairs(s.deps) do dup = dup or d == i end
+			if not dup then s.deps[#s.deps + 1] = i end
+		end
 	end
 	for _, f in ipairs(follow) do
 		local deps, set = {}, {}
@@ -199,9 +258,19 @@ local function stopsOf(plan, follow)
 			for i, d in ipairs(deps) do keys[i] = stops[d].key end
 			local k = "g" .. gk .. "<" .. concat(keys, ",")
 			s = stops[byKey[k] or 0] or add({ key = k, npcKey = gk, at = f.giver, inP = f.giver, outP = f.giver,
-				deps = deps, turnins = {}, accepts = {} })
+				deps = deps, talks = {}, turnins = {}, accepts = {} })
 		end
 		s.accepts[#s.accepts + 1] = f
+		if f.ender then
+			local deliveryKey = pointKey(f.ender)
+			local delivery = s
+			if deliveryKey ~= s.npcKey then
+				delivery = add({ key = "f" .. f.rec.id, npcKey = deliveryKey, at = f.ender,
+					inP = f.ender, outP = f.ender, deps = { byKey[s.key] }, talks = {}, turnins = {}, accepts = {} })
+			end
+			delivery.deliveries = delivery.deliveries or {}
+			delivery.deliveries[#delivery.deliveries + 1] = f.rec
+		end
 	end
 	return stops
 end
@@ -223,6 +292,12 @@ function Dungeons.HandinGuide(key)
 			step = { title = s.at.name or L["Quest giver"], goals = {} }
 			steps[#steps + 1] = step
 		end
+		-- A talk line: the engine ticks it by the quest's objective line (Lookup.QuestStep's talk goal).
+		for _, t in ipairs(s.talks) do
+			local goal = questGoal("talk", t.quest.id, titleOf(t.quest, t.rec), t.at)
+			goal.oi = t.at.oi
+			step.goals[#step.goals + 1] = goal
+		end
 		for _, h in ipairs(s.turnins) do
 			step.goals[#step.goals + 1] = questGoal("turnin", h.quest.id, titleOf(h.quest, h.rec), s.at)
 		end
@@ -230,6 +305,9 @@ function Dungeons.HandinGuide(key)
 			local goal = questGoal("accept", f.rec.id, f.rec.title, s.at)
 			goal.minLevel = f.rec.minLevel
 			step.goals[#step.goals + 1] = goal
+		end
+		for _, f in ipairs(s.deliveries or {}) do
+			step.goals[#step.goals + 1] = questGoal("turnin", f.id, f.title, s.at)
 		end
 		lastKey = s.npcKey
 	end
@@ -278,11 +356,21 @@ function Dungeons.HandIn(key)
 	if not Dungeons.IsEnabled() then return nil, "off" end
 	local Lk = LK()
 	if not (Lk and Lk.Guide) then return nil, "missing" end
-	local _, pickupId = pickupDone(key)
+	local E = ns.Engine
+	local done, pickupId = pickupDone(key)
 	local gid, reason = Lk.Guide(KIND, key)
+	if not gid and reason == "tabs" and done then
+		-- Six tabs: the finished pick-up guide gives up its tab first.
+		E.CloseTab(done)
+		gid, reason = Lk.Guide(KIND, key)
+		if not gid then return gid, reason end
+		for i, t in ipairs(E.GetTabs()) do
+			if t.guideId == gid and i ~= done then E.MoveTab(i, done) end
+		end
+		return gid
+	end
 	if not (gid and pickupId) then return gid, reason end
 	-- The hand-in takes the finished pick-up guide's place.
-	local E = ns.Engine
 	local at, from
 	for i, t in ipairs(E.GetTabs()) do
 		if t.guideId == pickupId then at = i end
@@ -303,5 +391,55 @@ if ns.Lookup and ns.Lookup.RegisterPlanner then
 		local ok, reason = Dungeons.Load()
 		if not ok then return nil, reason end
 		return Dungeons.HandinGuide(key)
+	end)
+end
+
+-- An open hand-in can gain quests while the player is still running the
+-- dungeon. Append the new stops so existing step and goal indices stay valid.
+local refreshPending
+local function refreshOpenHandins()
+	refreshPending = nil
+	local E, Lk = ns.Engine, LK()
+	if not (E and Lk and Dungeons.IsEnabled()) then return end
+	local changed
+	for id in pairs(E.TabIds()) do
+		local kind, key = Lk.ParseGuideId(id)
+		if kind == KIND then
+			local open = ns.Guides.Get(id)
+			local updated = open and Lk.BuildGuide(kind, key)
+			if updated then
+				local previousCount = #open.steps
+				local seen = {}
+				for _, step in ipairs(open.steps) do
+					for _, goal in ipairs(step.goals) do
+						if goal.quest then seen[goal.t .. ":" .. goal.quest .. ":" .. (goal.oi or 0)] = true end
+					end
+				end
+				for _, step in ipairs(updated.steps) do
+					local goals = {}
+					for _, goal in ipairs(step.goals) do
+						if goal.quest and not seen[goal.t .. ":" .. goal.quest .. ":" .. (goal.oi or 0)] then
+							goals[#goals + 1] = goal
+						end
+					end
+					if #goals > 0 then
+						open.steps[#open.steps + 1] = { title = step.title, goals = goals }
+					end
+				end
+				if #open.steps > previousCount then
+					E.InvalidateGuideProgress(open)
+					changed = true
+				end
+			end
+		end
+	end
+	if changed then E.RequestUpdate() end
+end
+
+for _, event in ipairs({ "QUEST_LOG_UPDATE", "QUEST_TURNED_IN", "QUEST_ACCEPTED" }) do
+	ns.RegisterEvent(event, function()
+		if refreshPending then return end
+		refreshPending = true
+		C_Timer.After(0.25, refreshOpenHandins)
 	end)
 end

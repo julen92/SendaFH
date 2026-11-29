@@ -1,11 +1,30 @@
+## Title-deDE: SendaFH
+## Notes-deDE: Leveling-Guides für World of Warcraft: Forever.
+## Title-esES: SendaFH
+## Notes-esES: Guías para subir de nivel en World of Warcraft: Forever.
+## Title-esMX: SendaFH
+## Notes-esMX: Guías para subir de nivel en World of Warcraft: Forever.
+## Title-frFR: SendaFH
+## Notes-frFR: Guides de montée en niveau pour World of Warcraft: Forever.
+## Title-koKR: SendaFH
+## Notes-koKR: World of Warcraft: Forever 레벨업 가이드.
+## Title-ptBR: SendaFH
+## Notes-ptBR: Guias de evolução para World of Warcraft: Forever.
+## Title-ruRU: SendaFH
+## Notes-ruRU: Гайды по прокачке для World of Warcraft: Forever.
+## Title-zhCN: SendaFH
+## Notes-zhCN: 魔兽世界：Forever 练级指南。
+## Title-zhTW: SendaFH
+## Notes-zhTW: World of Warcraft: Forever 的升級指南。
 ## Interface: 16001
-## Title: SendaFH | Forever Hispano
-## Notes: Adaptación al español de Polestar 0.2.5-test.1. Traducción, diseño y soporte de Forever Hispano.
-## X-SendaFH-Version: 0.5.0-beta.1
-## Author: Polestar authors; adaptación Forever Hispano
+## Title: SendaFH
+## Notes: Leveling guides for World of Warcraft: Forever.
+## Author: Forever Hispano
 ## X-License: GPL-3.0-only
 ## X-Website: https://github.com/julen92/SendaFH
-## Version: 0.5.0-beta.1
+## X-SendaFH-Version: 0.6.6
+## X-SendaFH-Review: walking-guides-dungeon-sets-066
+## Version: 0.6.6
 ## Category: Quests
 ## IconTexture: Interface\AddOns\SendaFH\Media\UI\logo
 ## OptionalDeps: EllesmereUI, TomTom

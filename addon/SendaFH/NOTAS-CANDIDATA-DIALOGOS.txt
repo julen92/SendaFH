@@ -1,0 +1,8 @@
+SendaFH · candidata local sobre 0.6.0-beta.8 · 21/10/2026
+
+Los diálogos de misión permanecen abiertos si falta el identificador
+de alguna oferta o el cliente aún no devuelve la lista completa.
+Se conserva el cierre automático de las misiones identificadas que
+la guía omite. Rutas, traducciones y progreso guardado conservados.
+
+Esta candidata no cambia la versión ni se ha enviado a CurseForge.

@@ -46,7 +46,6 @@ local planners = {} -- kind -> build(id): guide kinds other modules build
 
 local ITEM_KINDS = Lookup.ITEM_KINDS
 local PREFIX = "lookup/"
-local MAX_CHAIN, MAX_DEPTH = 12, 8
 local INSIDE_CHANCE = 10 -- percent: an inside source rarer than this is no place to send the player (itemSpot)
 
 local function Codex() return ns.Codex end
@@ -136,7 +135,7 @@ end
 
 local function at(goal, p)
 	if p and p.map and p.x and p.y then
-		goal.map, goal.x, goal.y, goal.f = p.map, p.x, p.y, p.f
+		goal.map, goal.x, goal.y, goal.f, goal.z = p.map, p.x, p.y, p.f, p.z
 	end
 	return goal
 end
@@ -191,13 +190,161 @@ end
 
 -- Quests to do in order to get questId, prerequisites first: every one of
 -- `pre`, and of `preAny` (unless one is done) the first this character can
--- take. Done prerequisites are left out; the chain is bounded.
+-- take. Done prerequisites are left out. Each record is visited once: the
+-- data bounds the traversal and the seen set terminates cycles, without
+-- cutting off the first quest in a long chain.
+-- Class-specific dungeon sets distributed for WoW Forever.
+local dungeonSetVariants = {
+	[8905] = false,
+	[8906] = false,
+	[8907] = false,
+	[8908] = false,
+	[8909] = false,
+	[8910] = false,
+	[8911] = false,
+	[8912] = false,
+	[8913] = false,
+	[8914] = false,
+	[8915] = false,
+	[8916] = false,
+	[8917] = false,
+	[8918] = false,
+	[8919] = false,
+	[8920] = false,
+	[8926] = false,
+	[8927] = false,
+	[8931] = false,
+	[8932] = false,
+	[8933] = false,
+	[8934] = false,
+	[8935] = false,
+	[8936] = false,
+	[8937] = false,
+	[8938] = false,
+	[8939] = false,
+	[8940] = false,
+	[8941] = false,
+	[8942] = false,
+	[8943] = false,
+	[8944] = false,
+	[8951] = false,
+	[8952] = false,
+	[8953] = false,
+	[8954] = false,
+	[8955] = false,
+	[8956] = false,
+	[8957] = false,
+	[8958] = true,
+	[8959] = false,
+	[8999] = false,
+	[9000] = false,
+	[9001] = true,
+	[9002] = true,
+	[9003] = true,
+	[9004] = false,
+	[9005] = true,
+	[9006] = false,
+	[9007] = false,
+	[9008] = true,
+	[9009] = true,
+	[9010] = true,
+	[9011] = false,
+	[9012] = true,
+	[9013] = false,
+	[9014] = true,
+	[9016] = false,
+	[9017] = false,
+	[9018] = false,
+	[9019] = false,
+	[9020] = false,
+	[9021] = false,
+	[9022] = false,
+	[9030] = true,
+	[84147] = true,
+	[84148] = true,
+	[84149] = true,
+	[84150] = true,
+	[84151] = true,
+	[84152] = true,
+	[84153] = true,
+	[84154] = true,
+	[84155] = true,
+	[84156] = true,
+	[84157] = true,
+	[84158] = true,
+	[84159] = true,
+	[84160] = true,
+	[84161] = true,
+	[84162] = true,
+	[84163] = true,
+	[84164] = true,
+	[84165] = true,
+	[84166] = true,
+	[84167] = true,
+	[84168] = true,
+	[84169] = true,
+	[84170] = true,
+	[84171] = true,
+	[84172] = true,
+	[84173] = true,
+	[84174] = true,
+	[84175] = true,
+	[84176] = true,
+	[84177] = true,
+	[84178] = true,
+	[84179] = true,
+	[84180] = true,
+	[84181] = true,
+	[84182] = true,
+	[84183] = true,
+	[84184] = true,
+	[84186] = true,
+	[84187] = true,
+	[84188] = true,
+	[84189] = true,
+	[84190] = true,
+	[84191] = true,
+	[84192] = true,
+	[84193] = true,
+	[84194] = true,
+	[84195] = true,
+	[84196] = true,
+	[84200] = true,
+	[84202] = true,
+	[84203] = true,
+	[84208] = true,
+	[84210] = true,
+	[97411] = true,
+	[97412] = true,
+	[97413] = true,
+	[97447] = true,
+	[97448] = true,
+}
+
+function Lookup.SetQuestAvailable(rec, player)
+    if not rec or dungeonSetVariants[rec.id] == nil then return true end
+    if ns.Compat.IsOnQuest(rec.id) then return true end
+    if not dungeonSetVariants[rec.id] or Lookup.QuestBlock(rec, player) then return false end
+    for _, q in ipairs(rec.pre or {}) do
+        if not ns.Compat.IsQuestCompleted(q) then return false end
+    end
+    local any = rec.preAny or {}
+    if #any == 0 then return true end
+    for _, q in ipairs(any) do
+        if ns.Compat.IsQuestCompleted(q) then return true end
+    end
+    return false
+end
+
+function Lookup.IsRetiredSetQuest(id)
+    return dungeonSetVariants[id] == false
+end
+
 local function questChain(questId, player)
 	local C = Codex()
-	local order, seen, truncated = {}, {}, false
+	local order, seen = {}, {}
 	local function visit(qid, depth)
 		if seen[qid] then return end
-		if depth > MAX_DEPTH or #order >= MAX_CHAIN then truncated = true; return end
 		seen[qid] = true
 		local q = C.Quest(qid)
 		if not q then return end
@@ -210,19 +357,21 @@ local function questChain(questId, player)
 				if ns.Compat.IsQuestCompleted(pid) then done = true; break end
 			end
 			if not done then
+				local pick, later
 				for _, pid in ipairs(any) do
 					local pq = C.Quest(pid)
-					if pq and not Lookup.QuestBlock(pq, player) then
-						visit(pid, depth + 1)
-						break
-					end
+					local why = pq and Lookup.QuestBlock(pq, player)
+					if pq and not why then pick = pid; break end
+					if why == "level" and not later then later = pid end
 				end
+				pick = pick or later
+				if pick then visit(pick, depth + 1) end
 			end
 		end
 		order[#order + 1] = q
 	end
 	visit(questId, 0)
-	return order, truncated
+	return order, false -- preserve the second return for existing consumers
 end
 
 local function endGoal(t, q, e)
@@ -328,6 +477,13 @@ local function questStep(q, from, isTarget, opts)
 			end
 			goals[#goals + 1] = at({ t = "kill", target = target, npc = o.id,
 				quest = q.id, oi = oi, count = count, title = q.title }, s)
+		elseif o.type == "talk" and o.id then
+			local npc = C.Npc(o.id)
+			local name = (npc and npc.name) or o.text or npcName(o.id)
+			local s = npc and Lookup.Nearest(npc.spawns, here)
+			if not s and inside then s = inside("npc", o.id); mark(s, name) end
+			goals[#goals + 1] = at({ t = "talk", npc = o.id, npcName = name,
+				quest = q.id, oi = oi, title = q.title }, s)
 		elseif o.type == "item" and o.id then
 			local name = (C.Name("item", o.id)) or o.text or itemName(o.id)
 			local s, source = itemSpot(o.id, here, inside)
@@ -366,7 +522,9 @@ end
 -- Steps for a quest and its unfinished prerequisites. -> steps | nil, reason
 local function questSteps(questId, player, from)
 	local C = Codex()
-	if not C.Quest(questId) then return nil, "unknown" end
+	local rec = C.Quest(questId)
+	if not rec then return nil, "unknown" end
+	if not Lookup.SetQuestAvailable(rec, player) then return nil, "noguide" end
 	local chain, truncated = questChain(questId, player)
 	local steps = {}
 	for i, q in ipairs(chain) do
@@ -631,7 +789,7 @@ function Lookup.BuildGuide(kind, id, ranked)
 		pack = "lookup",
 		title = name,
 		category = "Lookup",
-		author = "Polestar", version = 1,
+		author = "SendaFH", version = 1,
 		steps = steps,
 		lookup = { kind = kind, id = id, source = row.type },
 	})
@@ -643,7 +801,7 @@ end
 
 -- SendaFH's own internal pack, held from the moment SendaFH's files load:
 -- packs load after SendaFH (their Dependencies), so a later claim on
--- `lookup` is refused like any other and listed on the Guide packs page.
+-- `lookup` is refused like any other and listed on the Community guides page.
 ns.RegisterPack({ id = "lookup", title = L["Lookup"], internal = true })
 
 local function register(def)
@@ -651,7 +809,10 @@ local function register(def)
 end
 
 -- Opens guideId in a tab. A generated guide already open is reloaded in its
--- own tab (the tab holds the guide table it was opened with).
+-- own tab (the tab holds the guide table it was opened with). Six tabs open:
+-- nil, "tabs" (its callers say "Six tabs is the limit"), as the guide menu
+-- and the class heads-up do; the active tab, often the leveling guide, is
+-- never replaced (#1328).
 local function openTab(guideId, rebuilt)
 	local E = ns.Engine
 	if not (E and ns.IsLoggedIn()) then return nil, "login" end
@@ -669,8 +830,6 @@ local function openTab(guideId, rebuilt)
 		end
 	end
 	if E.OpenTab(guideId, true) then return guideId end
-	-- Every tab is in use: replace the active tab's guide.
-	if E.SetGuide(guideId) then return guideId end
 	return nil, "tabs"
 end
 

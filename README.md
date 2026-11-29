@@ -3,8 +3,8 @@
 </p>
 
 <p align="center">
-  <strong>Guías de leveo para World of Warcraft: Forever, adaptadas para Forever Hispano.</strong><br>
-  Misiones, rutas y objetivos en español, dentro del juego.
+  <strong>SendaFH · Guías de leveo en español para World of Warcraft: Forever.</strong><br>
+  Elige tu guía, sigue la flecha y retoma el mismo paso al volver a jugar.
 </p>
 
 <p align="center">
@@ -14,106 +14,42 @@
   <a href="https://github.com/fitzforge/polestar">Polestar original</a>
 </p>
 
-## Clarofluvial, Monte Hyjal y grindeo AoE
+## Descarga y versión
 
-Clarofluvial tiene una ruta para cada facción. Monte Hyjal reúne 160 pasos y continúa hacia Silithus. En la beta 0.6.4, busca **AoE** en `/senda guides` para empezar con **Mago Escarcha al 14** o **Paladín Protección al 20**. El 22 es el objetivo del primer campamento de paladín.
+**En CurseForge se distribuye la 0.6.5 revisión 3.** Esta rama contiene la **beta 0.6.6** para WoW Forever 1.60.1. [Descargar la revisión publicada](https://www.curseforge.com/wow/addons/sendafh/files/9829714) · [Cambios de la beta](addon/SendaFH/CHANGELOG.txt)
 
-![Las cuatro guías de SendaFH](docs/sendafh/guias-0.6.4/guias-de-senda.gif)
+## Elige tu guía
 
-[Ver las cinco demostraciones dentro del juego](docs/sendafh/guias-0.6.4/README.md) · [Descargas oficiales de SendaFH](https://www.curseforge.com/wow/addons/sendafh/files)
+- **Mago Escarcha, niveles 14–60.** Busca `AoE`, abre la guía de tu clase y sigue la flecha hasta el campamento. Cada tramo indica los enemigos y cómo agruparlos. Si personalizaste la antigua guía importada, Senda conserva tu copia.
+- **Paladín Protección, niveles 20–60.** La ruta empieza al 20 con escudo y Consagración. Alianza y Horda tienen campamentos iniciales distintos y referencias para cada tramo.
+- **Clarofluvial, Shen’dralas y Monte Hyjal.** Hay recorridos para ambas facciones, indicaciones para llegar a las cuevas y conexiones con los capítulos siguientes. Senda conserva la edición de la ruta que tu personaje ya había empezado.
+- **Reputación y talentos.** En Desolace puedes escoger entre Gelkis y Magram. El asesor incluye 28 planes de talentos de Forever Hispano para nueve clases, con el reparto punto a punto hasta nivel 30 y enlaces a la guía de cada rama.
 
-## Qué es SendaFH
+![Selección de una guía AoE y consulta del campamento dentro de WoW](docs/sendafh/guias-0.6.4/senda-en-el-juego.gif)
 
-**SendaFH es una adaptación de [Polestar](https://github.com/fitzforge/polestar), de Fitz y sus colaboradores**, mantenida por Forever Hispano. Partimos de su trabajo y añadimos nuestra traducción, estilo visual y soporte para la comunidad hispana.
+[Ver los recorridos de Clarofluvial, Monte Hyjal, mago y paladín](docs/sendafh/guias-0.6.4/README.md)
 
-La idea es que puedas centrarte en jugar: qué misión aceptar, qué mobs necesitas, dónde entregar y cómo llegar al siguiente objetivo.
+## Flecha, misiones y progreso
 
-| Durante el leveo | Lo que encontrarás |
-| --- | --- |
-| **Misiones paso a paso** | Objetivos y progreso en la ventana de la guía. |
-| **220 guías en la beta preparada** | Leveo, clases, profesiones, monturas y más contenido de la base de Polestar. |
-| **Flecha y rutas** | Caminos a pie y viajes con vuelos, barcos, zepelines, portales y piedra de hogar. |
-| **Clases y mazmorras** | Cadenas de clase, avisos de grupo, misiones de mazmorra y requisitos de acceso. |
-| **Equipo y progreso** | Consejos de equipo, planes de talentos disponibles y seguimiento de XP. |
-| **Español y comunidad** | Interfaz esES y esMX, traducción de guías y nombres localizados cuando existen en los datos del juego. |
+La flecha combina rutas a pie, vuelos, barcos, portales y ascensores. En los edificios Cielonatos tiene en cuenta la planta del instructor. En Gnomeregan espera a que llegues a la puerta inferior. Al quedarte quieto reduce la frecuencia con la que consulta tu posición.
 
-Las funciones de la base son trabajo de Polestar y de los proyectos que integra. Nuestra aportación se centra en la adaptación para Forever Hispano. Consulta los [créditos](docs/sendafh/CREDITOS.md).
+Los avisos de objetos indican qué misión necesita una pieza antes de borrarla y permiten recomprar una pila que acabas de vender. Usa `/senda grupo` para ver el paso compartido por un compañero y `/senda diario` para consultar el espacio del registro de misiones.
 
-## Estado y descarga
+La beta 0.6.6 recupera las peticiones pendientes de la flecha, corrige el orden de Fine Feathered Friend en Hyjal, los dos pilones de Shen’dralas, el inicio de Delivering Closure y los instructores de Sastrería. Las guías de mazmorra comprueban la clase, la facción y los requisitos de los conjuntos de nivel 60.
 
-**Versión enviada a CurseForge: `0.5.0-beta.1`, basada en Polestar `v0.2.5-test.1`.**
+Al restaurar copias de 25 personajes se conservaron 34 capítulos, 117 marcas manuales, cinco pasos omitidos y tres fijados. También se probaron las dos ediciones de las rutas y la actualización directa desde las revisiones 2 y 3. Estas pruebas se hicieron fuera del juego.
 
-La primera beta se ha enviado a CurseForge y figura como **Under Review** (comprobado el 16 de octubre de 2026). **Aún debe aprobarla su equipo de moderación**; mientras tanto, la ficha puede no estar visible para otros usuarios. Cuando la aprueben, estará en **[SendaFH en CurseForge](https://www.curseforge.com/wow/addons/sendafh)**. Al estar clasificada como beta, puede requerir activar el filtro de archivos beta o entrar desde el enlace directo.
+## Instalación y primeros pasos
 
-El instalable incluye las ocho carpetas del addon y las fuentes editables, catálogos y herramientas en `SendaFH/Source/`. **Code → Download ZIP descarga esta rama de GitHub; no es el instalable de SendaFH.** Esta rama contiene las fuentes de los ocho módulos de la distribución, los catálogos editables, las herramientas de construcción y las pruebas. Las fuentes también acompañan al ZIP de CurseForge. Los módulos opcionales de otros idiomas y el grabador original no forman parte del instalable publicado.
+1. Cierra WoW por completo. Descarga la revisión publicada desde CurseForge o prepara el ZIP de la beta desde esta rama.
+2. Extrae las 18 carpetas del ZIP en `World of Warcraft/_forever_/Interface/AddOns/`. Conserva la carpeta `WTF`, que contiene el progreso de tus personajes.
+3. Abre el juego. Usa `/senda` para mostrar la ventana, `/senda guias` para elegir una ruta y `/senda ajustes` para personalizarla.
 
-Parte de la traducción está asistida por IA y necesita revisión jugando. Algunos nombres exclusivos de Forever pueden seguir en inglés. Las rutas también están en beta: si una flecha te manda por un sitio imposible, [repórtalo](https://github.com/julen92/SendaFH/issues/new?template=wrong-step.yml).
+## Desarrollo y procedencia
 
-## Pruebas y desarrollo
+Los módulos instalables de la 0.6.6 y sus datos están en `addon/`. Para reproducir el instalable desde la raíz del repositorio, ejecuta `python tools/package-senda.py` con Python 3.10 o posterior. El programa escribe el ZIP y su huella SHA-256 en `dist/`. Puedes ejecutar la regresión de esta beta con `lua5.1 tests/maintenance-066.lua addon`. Los directorios históricos de guías y herramientas de compilación corresponden a etapas anteriores del proyecto.
 
-- [Apúntate a la ronda de testers](https://discord.com/channels/1560465332907417712/1560697229977722990) o sigue los resultados en [GitHub #1](https://github.com/julen92/SendaFH/issues/1).
-- [Plan de pruebas de la beta](docs/sendafh/PRUEBAS-BETA.md): rutas, checklist y criterios para preparar una Release.
-- [Cómo contribuir y mantener las updates](CONTRIBUTING.md).
-- [Guion para grabar la demo dentro del juego](docs/sendafh/GRABAR-DEMO.md).
-
-Requisitos: Node.js 24+, Lua 5.1 y Python 3. Para reconstruir el ZIP instalable desde este repositorio:
-
-```sh
-python tools/sendafh-curseforge.py --output ../dist
-```
-
-Las fuentes del addon están en `addon/`; los catálogos de traducción en `locales/` y las guías editables en `guides/`. La compilación del ZIP usa los datos generados que ya acompañan a la versión. Regenerar datos originales de WoW requiere las entradas locales indicadas por las herramientas.
-
-## Así se ve
-
-<p align="center">
-  <img src="docs/sendafh/guia.png" alt="Vista previa de la ventana de guía de SendaFH, con objetivos y progreso" width="760">
-</p>
-
-<p align="center">
-  <img src="docs/sendafh/opciones.png" alt="Vista previa de las opciones de apariencia de SendaFH en español" width="760">
-</p>
-
-*Vistas previas generadas con la interfaz Lua de la beta y datos de ejemplo, fuera del juego. No son capturas de una sesión real.*
-
-## Instalación de la beta
-
-Cuando tengas el **ZIP instalable de SendaFH**:
-
-1. **Cierra WoW por completo.**
-2. Guarda una copia de tus carpetas anteriores fuera de `Interface/AddOns`.
-3. Descomprime las ocho carpetas del paquete directamente en `Interface/AddOns`, sin una carpeta extra entre medias.
-4. Conserva `WTF`: ahí están tus ajustes y el progreso guardado.
-5. Abre el juego y revisa que los módulos de SendaFH estén activados en la lista de addons.
-
-<details>
-<summary>Las ocho carpetas que debe incluir el instalable</summary>
-
-```text
-Interface/AddOns/
-├── SendaFH/
-├── SendaFH_Guides/
-├── SendaFH_ItemDB/
-├── SendaFH_QuestDB/
-├── SendaFH_Codex/
-├── SendaFH_Nav/
-├── SendaFH_Names_esES/
-└── SendaFH_Names_esMX/
-```
-
-Se carga el paquete de nombres que corresponda al idioma de tu cliente.
-
-</details>
-
-**Si vienes de SendaFH 0.4.0:** sustituye las carpetas por las nuevas y conserva `WTF`; no necesitas repetir la migración. Un `/reload` no basta para cargar los módulos nuevos.
-
-**Si vienes de Polestar:** consulta primero el [Discord](https://discord.gg/qkW5Y8yzk6) y las instrucciones del paquete. El ZIP de CurseForge no incluye los scripts opcionales de migración de Windows; pide ayuda para conservar tu progreso con el juego cerrado. Conserva una copia de seguridad y evita tener ambos addons activos a la vez.
-
-## Primeros pasos
-
-- Escribe **`/senda`** para mostrar la guía.
-- Usa **`/senda guides`** para elegir otra guía y **`/senda options`** para abrir los ajustes.
-- Si encuentras un problema, pulsa el botón de fallo de la guía o usa **`/senda report`** para copiar el informe.
+Senda se basa en Polestar. Los capítulos 12–60, datos de misiones y parte de la navegación proceden de sus publicaciones. Forever Hispano mantiene los recorridos AoE, los planes de talentos, los textos españoles, los ajustes de navegación y las migraciones para las partidas de Senda. Las referencias de estrategia, los datos de terceros y los cambios incorporados hasta Polestar 0.4.3.1 se detallan en los créditos de la distribución. [Procedencia de los componentes](addon/SendaFH/THIRD_PARTY.md) · [Polestar](https://github.com/fitzforge/polestar)
 
 ## Ayúdanos a mejorarlo
 

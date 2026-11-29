@@ -1,0 +1,58 @@
+## Interface: 16001
+## Notes: SendaFH walking maps. Loaded on demand on this continent.
+## Title: SendaFH Nav (Eastern Kingdoms)
+## Title-deDE: SendaFH Navigation (Östliche Königreiche)
+## Notes-deDE: Teil von SendaFH: Laufwege für den Pfeil, mit SendaFHs eigener Wegfindung, entstanden aus der Wegfindung von Shortest Path Forever (Cillian Berragan, github.com/cjber/shortest-path-forever, mit seiner Erlaubnis verwendet). Wird bei Bedarf geladen.
+## Title-esES: SendaFH: navegación (Reinos del Este)
+## Notes-esES: Mapas de navegación de SendaFH para Reinos del Este. Se cargan cuando se necesitan.
+## Title-esMX: SendaFH: navegación (Reinos del Este)
+## Notes-esMX: Mapas de navegación de SendaFH para Reinos del Este. Se cargan cuando se necesitan.
+## Title-frFR: SendaFH : navigation (Royaumes de l'Est)
+## Notes-frFR: Fait partie de SendaFH : itinéraires à pied pour la flèche, calculés par le routeur de SendaFH, issu de celui de Shortest Path Forever (Cillian Berragan, github.com/cjber/shortest-path-forever, utilisé avec sa permission). Chargé à la demande.
+## Title-koKR: SendaFH 길찾기 (동부 왕국)
+## Notes-koKR: SendaFH의 일부: 화살표용 도보 경로. Shortest Path Forever의 길찾기(Cillian Berragan, github.com/cjber/shortest-path-forever, 허락을 받아 사용)에서 출발한 SendaFH 자체 길찾기를 씁니다. 필요할 때 불러옵니다.
+## Title-ptBR: SendaFH: navegação (Reinos do Leste)
+## Notes-ptBR: Parte do SendaFH: rotas a pé para a seta, com o cálculo de rotas próprio do SendaFH, que partiu do Shortest Path Forever (Cillian Berragan, github.com/cjber/shortest-path-forever, usado com permissão dele). Carregado sob demanda.
+## Title-ruRU: SendaFH: навигация (Восточные королевства)
+## Notes-ruRU: Часть SendaFH: пешие маршруты для стрелки, построенные собственным алгоритмом SendaFH, выросшим из алгоритма Shortest Path Forever (Cillian Berragan, github.com/cjber/shortest-path-forever, используется с его разрешения). Загружается по требованию.
+## Title-zhCN: SendaFH 导航（东部王国）
+## Notes-zhCN: SendaFH 的组成部分：为箭头提供步行路线，采用 SendaFH 自己的寻路，源自 Shortest Path Forever 的寻路（Cillian Berragan，github.com/cjber/shortest-path-forever，经其许可使用）。按需加载。
+## Title-zhTW: SendaFH 導航（東部王國）
+## Notes-zhTW: SendaFH 的一部分：為箭頭提供步行路線，採用 SendaFH 自己的尋路，源自 Shortest Path Forever 的尋路（Cillian Berragan，github.com/cjber/shortest-path-forever，經其許可使用）。按需載入。
+## Author: Forever Hispano
+## Version: 0.6.6
+## Category: SendaFH
+## Group: SendaFH
+## LoadOnDemand: 1
+## Dependencies: SendaFH_Nav
+## X-License: GPL-3.0-or-later
+
+Nav0_1.lua
+Nav0_2.lua
+Nav0_3.lua
+Nav0_4.lua
+Nav0_5.lua
+Nav0_6.lua
+Nav0_7.lua
+Nav0_8.lua
+Nav0_9.lua
+Nav0_10.lua
+Nav0_11.lua
+Nav0_12.lua
+Nav0_13.lua
+Nav0_14.lua
+Nav0_15.lua
+Nav0_16.lua
+Nav0_17.lua
+Nav0_18.lua
+Nav0_19.lua
+Nav0_20.lua
+Nav0_21.lua
+Nav0_22.lua
+Nav0_23.lua
+Nav0_24.lua
+Nav0_25.lua
+Nav0_26.lua
+Nav0_27.lua
+Nav0_28.lua
+Nav0_29.lua

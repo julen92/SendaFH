@@ -1,0 +1,13 @@
+SendaFH 0.6.0-beta.17 — WoW Forever 1.60.1
+
+- Minas de la Muerte: la ruta de recogida incluye los dos requisitos de «El estado de las minas» antes de enviarte a Alba. La cadena está disponible para humanos y se reconstruye al recargar una ruta guardada. Gracias a norius por el reporte.
+- Corregidos cierres anticipados de guías cuando quedan requisitos pendientes o se completan misiones de clase fuera del orden de la ruta.
+- Corregido el recorrido del portal de Rut’theran para evitar indicar una subida a pie o volver a bajar después de llegar a Darnassus.
+- La recogida de misiones de mazmorra comprueba mejor las restricciones de facción, también cuando el PNJ es neutral.
+- Actualizados requisitos de las cadenas de Alba, Moonsilver Blade y Void Path, y la posición del Gran Espíritu Felino.
+- Corregidos contadores de objetivos de Storm, Earth, and Fire, The Tarnished y Defending the Dead. A Moon-Kissed Blade incluye sus cuatro objetivos en el catálogo y el diario de mazmorras.
+- Sincronizados los datos utilizados por las guías, el buscador, los marcadores y la información de misiones.
+
+Actualización para WoW Forever. Conserva tus ajustes y progreso. Cierra el juego completamente, actualiza todas las carpetas incluidas de SendaFH y vuelve a entrar.
+
+Validación mediante pruebas automáticas, comprobación del paquete y recorridos simulados. No equivale a una prueba completa dentro del servidor.

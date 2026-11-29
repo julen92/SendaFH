@@ -49,5 +49,7 @@ SendaFH.RegisterMapFrames({
 		[1457] = { c = 1, left = 2938.363, right = 1880.03, top = 10238.316, bottom = 9532.587 },
 		[1458] = { c = 0, left = 873.193, right = -86.182, top = 1877.945, bottom = 1237.841 },
 		[1459] = { c = 30, left = 1781.25, right = -2456.25, top = 1085.417, bottom = -1739.583 },
+		[1414] = { c = 1, left = 17066.6, right = -19733.211, top = 12799.9, bottom = -11733.3 },
+		[1461] = { c = 529, left = 1858.333, right = 102.083, top = 1508.333, bottom = 337.5 },
 	},
 }, "guides")

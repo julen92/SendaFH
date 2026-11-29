@@ -9,6 +9,20 @@ local ADDON, ns = ...
 local Compat = {}
 ns.Compat = Compat
 
+-- Era can exercise the shared interface and quest APIs, but cannot validate
+-- Forever's quests, maps or talent trees. Keep that distinction in reports.
+function Compat.GetClientInfo()
+	local version, build, toc
+	if type(GetBuildInfo) == "function" then
+		local v, b, _, i = GetBuildInfo()
+		version, build, toc = v, b, tonumber(i)
+	end
+	local kind = "other"
+	if toc and toc >= 10000 and toc < 16000 then kind = "era"
+	elseif toc and toc >= 16000 and toc < 20000 then kind = "forever" end
+	return { kind = kind, version = version, build = build, interface = toc }
+end
+
 -- Era map frames, filled by SendaFH.RegisterMapFrames (Core/Guides.lua).
 ns.MapFrames = ns.MapFrames or { era = {} }
 
@@ -50,17 +64,56 @@ local function readable(v)
 end
 Compat.Readable = readable
 
+-- Nil means the client could not report money, not a balance of zero.
+function Compat.GetMoney()
+ local value = readable(type(GetMoney) == "function" and GetMoney())
+ if type(value) == "number" and value >= 0 and value < math.huge and value % 1 == 0 then return value end
+ return nil
+end
+
+-- Used where zero completes an action: absence of an API is not an empty bag.
+function Compat.GetKnownItemCount(itemID)
+	local fn = (C_Item and C_Item.GetItemCount) or GetItemCount
+	if type(fn) ~= "function" then return nil end
+	local value = readable(fn(itemID, false))
+	if type(value) == "number" and value >= 0 and value < math.huge and value % 1 == 0 then return value end
+	return nil
+end
+
+function Compat.IsHardcore()
+	local fn = C_GameRules and C_GameRules.IsHardcoreActive
+	if type(fn) ~= "function" then return nil end
+	local value = readable(fn())
+	if type(value) == "boolean" then return value end
+	return nil
+end
+
+function Compat.IsDeadOrGhost()
+	if type(UnitIsDeadOrGhost) ~= "function" then return nil end
+	local value = readable(UnitIsDeadOrGhost("player"))
+	if type(value) == "boolean" then return value end
+	return nil
+end
+
 -- Seconds since the epoch on the server clock (stable across sessions and alts).
 function Compat.Now()
 	if GetServerTime then return GetServerTime() end
 	return time and time() or 0
 end
 
+-- The player's faction: "Alliance", "Horde", or nil (neutral, unread or secret).
+-- Compat's one reader of UnitFactionGroup; the walking router prices the
+-- other faction's towns by it (Nav/Walk.lua).
+function Compat.GetPlayerFaction()
+	local faction = readable(UnitFactionGroup and UnitFactionGroup("player"))
+	if faction == "Alliance" or faction == "Horde" then return faction end
+	return nil
+end
+
 function Compat.GetPlayerInfo()
 	local _, race = UnitRace("player")
 	local _, class = UnitClass("player")
-	local faction = readable(UnitFactionGroup and UnitFactionGroup("player"))
-	if faction ~= "Alliance" and faction ~= "Horde" then faction = "Neutral" end
+	local faction = Compat.GetPlayerFaction() or "Neutral"
 	return {
 		name = readable(UnitName("player")),
 		realm = GetRealmName and GetRealmName() or nil,
@@ -74,8 +127,89 @@ function Compat.GetPlayerInfo()
 	}
 end
 
+-- Character names. Forever's characters carry a surname. Its client gives
+-- a party member's as UnitName's second return, where other clients give
+-- the realm (Forever's FrameXML: Blizzard_FrameXMLUtil/Camelot/NameUtil.lua,
+-- `local name, surname = UnitName(unit)`); the player's own name comes
+-- either complete ("Ana Smith") or split the same way, and
+-- UnitNameUnmodified("player") splits it. Chat and addon-message senders
+-- read "Ana Smith" (Constants.CharacterNameSeparatorConsts'
+-- CHARACTERNAME_SURNAME_SEPARATOR, a space), with "-Realm" from another
+-- realm. RegionalUniqueNamesEnabled() is no guide (other addons on Forever
+-- found it off there). Other clients never name a realm for the player nor
+-- put a space in a name, so either of those for "player" means surnames.
+local function surnameSeparator()
+	local c = Constants and Constants.CharacterNameSeparatorConsts
+	local sep = c and c.CHARACTERNAME_SURNAME_SEPARATOR
+	return type(sep) == "string" and sep ~= "" and sep or " "
+end
+
+local function surnames()
+	for _, fn in ipairs({ UnitNameUnmodified or false, UnitName or false }) do
+		if fn then
+			local name, second = fn("player")
+			name, second = readable(name), readable(second)
+			if type(second) == "string" and second ~= "" then return true end
+			if type(name) == "string" and name:find(surnameSeparator(), 1, true) then return true end
+		end
+	end
+	return false
+end
+
+-- A unit's character name as chat senders give it once Ambiguate(sender,
+-- "none") has run: "Ana Smith" on Forever, "Ana" or "Ana-OtherRealm"
+-- (the realm without spaces or hyphens) elsewhere; and its first name, to
+-- show. nil while the client does not know it, false while it keeps it
+-- secret (identity restricted).
+function Compat.UnitFullName(unit)
+	if not UnitName then return nil end
+	local name, second = UnitName(unit)
+	if isSecret(name) or isSecret(second) then return false end
+	if type(name) ~= "string" or name == "" or name == UNKNOWNOBJECT then return nil end
+	local sep = surnameSeparator()
+	-- Already complete (Forever's player name).
+	local first = name:find(sep, 1, true) and name:sub(1, name:find(sep, 1, true) - 1)
+	if first and first ~= "" then return name, first end
+	if type(second) ~= "string" or second == "" then return name, name end
+	if surnames() then return name .. sep .. second, name end
+	return name .. "-" .. second:gsub("[%s%-]", ""), name
+end
+
+-- A chat or addon-message sender in Compat.UnitFullName's form, or nil.
+-- Forever's UnitName gives no realm, so there a sender's realm is left off.
+function Compat.SenderName(sender)
+	if type(sender) ~= "string" or isSecret(sender) or sender == "" then return nil end
+	local name = Ambiguate and Ambiguate(sender, "none") or sender
+	if type(name) ~= "string" or isSecret(name) then return nil end
+	if surnames() then name = name:match("^([^%-]+)") or name end
+	return name
+end
+
+-- Whether the client says a sender is `unit`: a group member's name is a
+-- unit id (other addons on Forever ask UnitInParty and UnitIsUnit with the
+-- "Ana Smith" sender). False when it cannot say or keeps the answer secret.
+function Compat.SenderIsUnit(sender, unit)
+	if type(sender) ~= "string" or isSecret(sender) or not UnitIsUnit then return false end
+	local name = Ambiguate and Ambiguate(sender, "none") or sender
+	if type(name) ~= "string" or isSecret(name) then return false end
+	local ok, same = pcall(UnitIsUnit, name, unit)
+	if not ok or isSecret(same) then return false end
+	return same and true or false
+end
+
+-- Whether a sender is the player (the game echoes group messages back).
+function Compat.SenderIsMe(sender)
+	local name = Compat.SenderName(sender)
+	if name ~= nil and name == Compat.UnitFullName("player") then return true end
+	return Compat.SenderIsUnit(sender, "player")
+end
+
 function Compat.GetPlayerFacing()
-	return GetPlayerFacing and GetPlayerFacing() or nil
+	if not GetPlayerFacing then return nil end
+	local ok, facing = pcall(GetPlayerFacing)
+	if not ok or isSecret(facing) or type(facing) ~= "number" then return nil end
+	if facing ~= facing or facing == math.huge or facing == -math.huge then return nil end
+	return facing
 end
 
 function Compat.GetZoneText()
@@ -110,6 +244,15 @@ function Compat.GetPlayerUnitPosition()
 	return x, y, type(z) == "number" and z ~= 0 and z or nil, instance
 end
 
+-- A restricted speed must never enter routing arithmetic.
+function Compat.GetRunSpeed()
+	if not GetUnitSpeed then return nil end
+	local ok, _, run = pcall(GetUnitSpeed, "player")
+	if not ok then return nil end
+	run = readable(run)
+	return type(run) == "number" and run or nil
+end
+
 -- A spell's cooldown as GetTime start and duration; 0, 0 when it is ready
 -- or the client keeps it secret.
 function Compat.GetSpellCooldown(spellID)
@@ -126,14 +269,37 @@ function Compat.GetSpellCooldown(spellID)
 	return start, duration
 end
 
+-- An item's cooldown, as Compat.GetSpellCooldown.
+function Compat.GetItemCooldown(itemID)
+	local fn = (C_Container and C_Container.GetItemCooldown) or GetItemCooldown
+	if not fn then return 0, 0 end
+	local ok, start, duration = pcall(fn, itemID)
+	if not ok then return 0, 0 end
+	start, duration = readable(start), readable(duration)
+	if type(start) ~= "number" or type(duration) ~= "number" then return 0, 0 end
+	return start, duration
+end
+
 function Compat.InCombat()
 	if InCombatLockdown and InCombatLockdown() then return true end
 	return readable(UnitAffectingCombat and UnitAffectingCombat("player")) and true or false
 end
 
+-- -> inside, instanceType ("party", "raid", "pvp", ...; nil outside)
 function Compat.IsInInstance()
 	if not IsInInstance then return false end
-	local inside = IsInInstance()
+	local inside, kind = IsInInstance()
+	if not inside then return false end
+	return true, kind
+end
+
+-- The client's indoor state (the minimap's indoor zoom): true indoors, false
+-- outdoors, nil when the client lacks IsIndoors, it errors, or keeps it secret.
+-- Nav/Walk.lua seeds the walking floor with it.
+function Compat.IsIndoors()
+	if not IsIndoors then return nil end
+	local ok, inside = pcall(IsIndoors)
+	if not ok or (inside ~= nil and readable(inside) == nil) then return nil end
 	return inside and true or false
 end
 
@@ -163,6 +329,17 @@ function Compat.GetCurrentTaxiNode()
 	return nil
 end
 
+-- Another addon installed and enabled: loaded, or loadable when it loads
+-- after SendaFH. C_AddOns.IsAddOnLoaded / DoesAddOnExist / GetAddOnInfo
+-- (AddOnsDocumentation.lua).
+function Compat.AddOnPresent(name)
+	local A = C_AddOns
+	if not A then return false end
+	if A.IsAddOnLoaded and A.IsAddOnLoaded(name) then return true end
+	if not (A.DoesAddOnExist and A.GetAddOnInfo) or not A.DoesAddOnExist(name) then return false end
+	return select(4, A.GetAddOnInfo(name)) and true or false
+end
+
 ---------------------------------------------------------------------------
 -- Quests
 ---------------------------------------------------------------------------
@@ -185,6 +362,15 @@ function Compat.IsQuestReadyForTurnIn(questID)
 	if not (C_QuestLog and C_QuestLog.IsOnQuest and C_QuestLog.IsOnQuest(questID)) then return false end
 	if C_QuestLog.ReadyForTurnIn and C_QuestLog.ReadyForTurnIn(questID) then return true end
 	if C_QuestLog.IsComplete and C_QuestLog.IsComplete(questID) then return true end
+	-- Era exposes completion through the legacy log, not ReadyForTurnIn /
+	-- IsComplete. -1 means failed, so it must not be treated as truthy/ready.
+	if GetQuestLogIndexByID and GetQuestLogTitle then
+		local i = GetQuestLogIndexByID(questID)
+		if i and i > 0 then
+			local _, _, _, header, _, complete, _, id = GetQuestLogTitle(i)
+			return not header and id == questID and (complete == 1 or complete == true)
+		end
+	end
 	return false
 end
 
@@ -207,19 +393,221 @@ function Compat.GetQuestObjectives(questID)
 	return out
 end
 
+-- A quest-log objective line's label: its text without the counts
+-- ("Kobold Vermin slain: 3/10", "Linen Cloth: 2/6", on some clients "3/10
+-- Kobold Vermin slain"), the name an objective is matched on (the guide's
+-- objective goals, Engine; the quest tracker's lines). A line of counts alone
+-- (" slain: 0/8", ": 0/1") has no name yet: "".
+function Compat.ObjectiveLabel(text)
+	if type(text) ~= "string" then return "" end
+	local s = text:gsub("^%s*%d+%s*/%s*%d+%s+", ""):gsub("%s*:%s*%d+%s*/%s*%d+%s*$", "")
+	s = s:gsub("^%s+", ""):gsub("%s+$", "")
+	if s == "slain" then return "" end
+	return (s:gsub("%s+slain$", ""))
+end
+
 function Compat.GetQuestTitle(questID)
 	if C_QuestLog and C_QuestLog.GetTitleForQuestID then
 		local t = C_QuestLog.GetTitleForQuestID(questID)
 		if t and t ~= "" then return t end
 	end
+	if C_QuestLog and C_QuestLog.GetQuestInfo then
+		local t = C_QuestLog.GetQuestInfo(questID) -- Era's title-by-ID API
+		if t and t ~= "" then return t end
+	end
 	return nil
+end
+
+-- Quest-room readers adapted from Polestar 0.3.0 (GPL-3.0-only). An unread
+-- or incomplete diary is unknown, never an empty diary we can plan around.
+local function logInteger(v, minimum)
+	v = readable(v)
+	return type(v) == "number" and v == v and v < math.huge and v >= minimum and v == math.floor(v) and v or nil
+end
+
+function Compat.GetLogQuests()
+	local Q = C_QuestLog
+	local modern = Q and type(Q.GetNumQuestLogEntries) == "function" and type(Q.GetInfo) == "function"
+	local count = modern and Q.GetNumQuestLogEntries or GetNumQuestLogEntries
+	if type(count) ~= "function" or (not modern and type(GetQuestLogTitle) ~= "function") then return nil end
+	local ok, n = pcall(count)
+	n = ok and logInteger(n, 0)
+	if not n or n > 1000 then return nil end
+	local out, seen = {}, {}
+	for i = 1, n do
+		local q, header, hidden
+		if modern then
+			local success, info = pcall(Q.GetInfo, i)
+			if not success or type(readable(info)) ~= "table" then return nil end
+			if isSecret(info.isHeader) or isSecret(info.isHidden) then return nil end
+			header, hidden, q = info.isHeader, info.isHidden, logInteger(info.questID, 1)
+		else
+			local success, title, _, _, isHeader, _, _, _, quest = pcall(GetQuestLogTitle, i)
+			if not success or not readable(title) or isSecret(isHeader) then return nil end
+			header, q = isHeader, logInteger(quest, 1)
+		end
+		if not header and not hidden then
+			if not q then return nil end
+			if not seen[q] then out[#out + 1], seen[q] = q, true end
+		end
+	end
+	return out
+end
+
+-- Quest timers may be exposed through either the Classic list or the modern log.
+-- Never suggest a teleport while a live timed objective is running (#1327).
+function Compat.IsQuestFailed(questID)
+	local Q = C_QuestLog
+	if Q and type(Q.IsFailed) == "function" then
+		local ok, failed = pcall(Q.IsFailed, questID)
+		if ok and type(readable(failed)) == "boolean" then return failed end
+	end
+	return nil
+end
+
+-- Native clocks only: an unreadable log is unknown, not a cleared timer.
+-- Includes ready-to-deliver quests: their hand-in can still be timed.
+function Compat.QuestTimers(out)
+	out = out or {}
+	for q in pairs(out) do out[q] = nil end
+	local quests = Compat.GetLogQuests()
+	if not quests then return nil end
+	local held, Q, uncertain = {}, C_QuestLog, false
+	for _, q in ipairs(quests) do held[q] = true end
+	local function seconds(v)
+		v = readable(v)
+		return type(v) == "number" and v == v and v >= 0 and v < math.huge and v or nil
+	end
+	if type(GetQuestTimers) == "function" and type(GetQuestIndexForTimer) == "function" then
+		local values = { pcall(GetQuestTimers) }
+		if values[1] then
+			for i = 2, #values do
+				local ok, index = pcall(GetQuestIndexForTimer, i - 1)
+				index = ok and logInteger(index, 1)
+				local q
+				if index and Q and type(Q.GetInfo) == "function" then
+					local success, info = pcall(Q.GetInfo, index)
+					q = success and type(readable(info)) == "table" and logInteger(info.questID, 1)
+				elseif index and type(GetQuestLogTitle) == "function" then
+					local success, _, _, _, _, _, _, _, id = pcall(GetQuestLogTitle, index)
+					q = success and logInteger(id, 1)
+				end
+				local left = seconds(values[i])
+				if q and held[q] and left then out[q] = left end
+			end
+		end
+	end
+	if Q and type(Q.GetTimeAllowed) == "function" then
+		for _, q in ipairs(quests) do
+			if out[q] == nil then
+				local ok, total, elapsed = pcall(Q.GetTimeAllowed, q)
+				total, elapsed = seconds(total), seconds(elapsed)
+				if not ok or (total and total > 0 and elapsed == nil) then uncertain = true end
+				-- Without elapsed time we cannot claim a fresh full duration.
+				if ok and total and total > 0 and elapsed then out[q] = math.max(total - elapsed, 0) end
+			end
+		end
+	end
+	for q in pairs(out) do if Compat.IsQuestFailed(q) then out[q] = nil end end
+	if uncertain then return nil end
+	return out
+end
+
+function Compat.QuestTimerRunning()
+	local T = ns.Timed
+	if T and T.Soonest and T.Left and (T.Left(T.Soonest()) or 0) > 0 then return true end
+	if type(GetQuestTimers) == "function" then
+		local ok, seconds = pcall(GetQuestTimers)
+		if ok and type(seconds) == "number" and seconds > 0 then return true end
+	end
+	local Q = C_QuestLog
+	if not (Q and Q.GetTimeAllowed and Q.GetNumQuestLogEntries and Q.GetInfo) then return false end
+	for _, q in ipairs(Compat.GetLogQuests() or {}) do
+		if not Compat.IsQuestFailed(q) then
+			local known = T and T.Left and T.Left(q)
+			if known ~= nil then
+				if known > 0 then return true end
+			else
+				local ok, seconds, elapsed = pcall(Q.GetTimeAllowed, q)
+				seconds, elapsed = readable(seconds), readable(elapsed)
+				if ok and type(seconds) == "number" and seconds > 0 and seconds < math.huge
+					and (type(elapsed) ~= "number" or elapsed < seconds) then return true end
+			end
+		end
+	end
+	return false
+end
+
+function Compat.GetLogCap()
+	local Q, n = C_QuestLog
+	if Q and type(Q.GetMaxNumQuestsCanAccept) == "function" then
+		local ok, value = pcall(Q.GetMaxNumQuestsCanAccept)
+		n = ok and logInteger(value, 1)
+	end
+	if n then return n end
+	n = logInteger(MAX_QUESTLOG_QUESTS, 1)
+	if n then return n end
+	-- Forever's QuestLogConstsMainlineCamelot.MAXIMUM_NUM_QUESTS_LOG_CAN_ACCEPT.
+	if Compat.GetClientInfo().kind == "forever" then return 40 end
+	return nil
+end
+
+-- Only prepares the game's own confirmation. This module never calls
+-- AbandonQuest. Recheck selection so another addon cannot redirect the action.
+function Compat.AskAbandonQuest(questID)
+	if not logInteger(questID, 1) or ns.GamepadUI() or (InCombatLockdown and InCombatLockdown()) then return false end
+	local Q = C_QuestLog
+	if not (Q and StaticPopupDialogs and StaticPopupDialogs.ABANDON_QUEST and type(StaticPopup_Show) == "function") then return false end
+	for _, name in ipairs({ "SetSelectedQuest", "GetSelectedQuest", "SetAbandonQuest", "GetAbandonQuest" }) do
+		if type(Q[name]) ~= "function" then return false end
+	end
+	local present = false
+	for _, q in ipairs(Compat.GetLogQuests() or {}) do if q == questID then present = true; break end end
+	if not present or not pcall(Q.SetSelectedQuest, questID) then return false end
+	local ok, selected = pcall(Q.GetSelectedQuest)
+	if not ok or readable(selected) ~= questID or not pcall(Q.SetAbandonQuest) then return false end
+	local ready, abandon = pcall(Q.GetAbandonQuest)
+	if not ready or readable(abandon) ~= questID then return false end
+	local shown, popup = pcall(StaticPopup_Show, "ABANDON_QUEST", Compat.GetQuestTitle(questID) or ("#" .. questID))
+	return shown and popup ~= nil and true or false
+end
+
+-- Legacy Era greetings have titles but no quest ID. Match only an exact,
+-- unique title among the quests the open routes currently want, and reject
+-- duplicate titles at the NPC. Unknown/uncached offers stay manual.
+function Compat.GetGreetingQuestID(index, active)
+	local q
+	if active and GetActiveQuestID then q = GetActiveQuestID(index)
+	elseif not active and GetAvailableQuestInfo then q = select(5, GetAvailableQuestInfo(index)) end
+	if type(q) == "number" and q > 0 then return q end
+	local titleAt = active and GetActiveTitle or GetAvailableTitle
+	local count = active and GetNumActiveQuests or GetNumAvailableQuests
+	local E = ns.Engine
+	if not (titleAt and count and E and E.WantedQuestIDs) then return nil end
+	local title = titleAt(index)
+	if type(title) ~= "string" or title == "" then return nil end
+	for i = 1, count() or 0 do
+		if i ~= index and titleAt(i) == title then return nil end
+	end
+	local found
+	local verbs = active and { "turnin" } or { "accept", "direct" }
+	for _, verb in ipairs(verbs) do
+		for _, id in ipairs(E.WantedQuestIDs(verb)) do
+			local name = Compat.GetQuestTitle(id) or (ns.Names and ns.Names.Quest(id))
+			if name == title then
+				if found and found ~= id then return nil end
+				found = id
+			end
+		end
+	end
+	return found
 end
 
 -- Quests the open NPC window offers, as a list of quest IDs, or nil when the
 -- client cannot say. source: "gossip" (C_GossipInfo.GetAvailableQuests, as
 -- GossipFrameShared.lua reads it), "greeting" (GetNumAvailableQuests /
--- GetAvailableQuestInfo's 5th return, as QuestFrame.lua's greeting panel
--- does) or "detail" (GetQuestID of the quest being offered).
+-- GetGreetingQuestID, including title-only Era panels) or "detail"
+-- (GetQuestID of the quest being offered).
 function Compat.GetOfferedQuests(source)
 	local out = {}
 	if source == "gossip" then
@@ -231,15 +619,44 @@ function Compat.GetOfferedQuests(source)
 			if q then out[#out + 1] = q end
 		end
 	elseif source == "greeting" then
-		if not (GetNumAvailableQuests and GetAvailableQuestInfo) then return nil end
+		if not GetNumAvailableQuests then return nil end
 		for i = 1, GetNumAvailableQuests() or 0 do
-			local q = select(5, GetAvailableQuestInfo(i))
-			if q then out[#out + 1] = q end
+			local q = Compat.GetGreetingQuestID(i, false)
+			if not q then return nil end
+			out[#out + 1] = q
 		end
 	elseif source == "detail" then
 		local q = GetQuestID and GetQuestID()
 		if not q or q == 0 then return nil end
 		out[1] = q
+	else
+		return nil
+	end
+	return out
+end
+
+-- Quests the open gossip or greeting window lists as active (in the log, or
+-- just accepted: the window refreshes a moment before the quest log does), as
+-- a list of quest IDs, or nil when the client cannot say. source: "gossip"
+-- (C_GossipInfo.GetActiveQuests) or "greeting" (GetNumActiveQuests /
+-- GetGreetingQuestID, including title-only Era panels).
+function Compat.GetActiveQuests(source)
+	local out = {}
+	if source == "gossip" then
+		local G = C_GossipInfo
+		if not (G and G.GetActiveQuests) then return nil end
+		local list = G.GetActiveQuests() or {}
+		for i = 1, #list do
+			local q = list[i].questID
+			if q then out[#out + 1] = q end
+		end
+	elseif source == "greeting" then
+		if not GetNumActiveQuests then return nil end
+		for i = 1, GetNumActiveQuests() or 0 do
+			local q = Compat.GetGreetingQuestID(i, true)
+			if not q then return nil end
+			out[#out + 1] = q
+		end
 	else
 		return nil
 	end
@@ -267,11 +684,27 @@ function Compat.IsQuestTrivial(qlvl, level)
 	return qlvl <= greyLevel(level)
 end
 
+-- A quest's level as the game shows it (the "[12]" before its title in the
+-- log: C_QuestLog.GetQuestDifficultyLevel), or nil when the client can't say.
+function Compat.GetQuestLevel(questID)
+	local QL = C_QuestLog
+	local level = QL and QL.GetQuestDifficultyLevel and Compat.Readable(QL.GetQuestDifficultyLevel(questID))
+	return type(level) == "number" and level > 0 and level or nil
+end
+
 -- includeBank: the bank's too (a key left there still counts as owned).
 function Compat.GetItemCount(itemID, includeBank)
 	local fn = (C_Item and C_Item.GetItemCount) or GetItemCount
 	if not fn then return 0 end
 	return fn(itemID, includeBank and true or nil) or 0
+end
+
+-- Whether an item does something when used (it has a spell): Tharnariun's
+-- Hope, a quest's trap. True where the client cannot tell.
+function Compat.ItemUsable(itemID)
+	local fn = (C_Item and C_Item.GetItemSpell) or GetItemSpell
+	if not fn then return true end
+	return fn(itemID) ~= nil
 end
 
 -- The client's quality for an item (0 poor .. 7 heirloom), or nil while the
@@ -289,6 +722,26 @@ function Compat.GetItemQuality(itemID)
 		if ok and type(q) == "number" then return q end
 	end
 	return nil
+end
+
+-- The colour the game's tooltip gives an item's name (r, g, b), or nil where
+-- the client has no C_TooltipInfo or the item is not loaded yet: its first
+-- line is then the red "Retrieving item information". Kept for the session.
+local itemTipColors = {}
+function Compat.ItemTipColor(itemID)
+	if type(itemID) ~= "number" then return nil end
+	local known = itemTipColors[itemID]
+	if known then return known[1], known[2], known[3] end
+	local get = C_TooltipInfo and C_TooltipInfo.GetItemByID
+	if not get then return nil end
+	local ok, data = pcall(get, itemID)
+	local line = ok and type(data) == "table" and type(data.lines) == "table" and data.lines[1]
+	if type(line) ~= "table" then return nil end
+	local text, c = line.leftText, line.leftColor
+	if type(text) ~= "string" or text == "" or isSecret(text) or text == RETRIEVING_ITEM_INFO then return nil end
+	if type(c) ~= "table" or type(c.r) ~= "number" or isSecret(c.r) then return nil end
+	itemTipColors[itemID] = { c.r, c.g, c.b }
+	return c.r, c.g, c.b
 end
 
 -- The client's colour for an item quality as "ffrrggbb" (|c escapes), or nil.
@@ -418,9 +871,13 @@ end
 -- leaves the map frame tainted, so every later open in combat is blocked and
 -- the quest pins are lost until a reload (Shortest Path Forever 1.8.0, #92;
 -- docs/NAV_QA.md C3); it is only the
--- fallback on a client without C_Map.OpenWorldMap. Never in combat.
+-- fallback on a client without C_Map.OpenWorldMap. Never in combat, and
+-- never with the gamepad interface (ns.GamepadUI): the map opened from
+-- addon code joins the gamepad's focus in SendaFH's name, and its close
+-- is blocked. The button that would open it is not shown then.
 --   Compat.CanOpenWorldMap() -> bool ; Compat.OpenWorldMap(uiMapID) -> opened
 local function worldMapOpener()
+	if ns.GamepadUI() then return nil end
 	if C_Map and C_Map.OpenWorldMap then return C_Map.OpenWorldMap end
 	return OpenWorldMap
 end
@@ -468,6 +925,52 @@ function Compat.GetPlayerMapPosition()
 	local x, y = xyOf(pos)
 	if not x or not y or (x == 0 and y == 0) then return nil end
 	return map, x * 100, y * 100
+end
+
+-- Where a party unit stands on its best map, as GetPlayerMapPosition gives
+-- it (map, x and y in 0-100); nil where the client does not say (an
+-- instance, a member out of the world, a client without party positions).
+function Compat.GetUnitMapPosition(unit)
+	if not (C_Map and C_Map.GetBestMapForUnit and C_Map.GetPlayerMapPosition) then return nil end
+	local map = C_Map.GetBestMapForUnit(unit)
+	if not map then return nil end
+	local pos = C_Map.GetPlayerMapPosition(map, unit)
+	local x, y = xyOf(pos)
+	if not x or not y or (x == 0 and y == 0) then return nil end
+	return map, x * 100, y * 100
+end
+
+-- The zone (Enum.UIMapType.Zone = 3) a unit is in: its best map, climbed
+-- through the parentMapID chain past caves, towns and other micro maps; nil
+-- when the client does not say (an instance, no C_Map).
+local ZONE_TYPE = 3
+function Compat.GetUnitZone(unit)
+	local map = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit(unit)
+	if not map then return nil end
+	for _ = 1, 12 do
+		local info = C_Map.GetMapInfo and C_Map.GetMapInfo(map)
+		if not info or (info.mapType or ZONE_TYPE) <= ZONE_TYPE or not info.parentMapID or info.parentMapID == 0 then break end
+		map = info.parentMapID
+	end
+	return map
+end
+
+-- Where the player stands, as guide lines ready to paste into a step: the
+-- map (`zone map <uiMapID>`) and a goal there (`goto x,y live`, two decimals
+-- like the compiler writes), then `x,y live` for the hint; nil where the
+-- game gives no position. The client reports live-frame coordinates, and
+-- typed coordinates are read in the Era frame unless marked, so the goal
+-- modifier `live` goes with them (Forever moved some zones). /sendafh where
+-- and the report window's right spot (UI/Report.lua).
+-- Not in the Compat table: it reads ns.Compat at the call, so a test's fake
+-- Compat gives it the position.
+function ns.WhereLines()
+	local C = ns.Compat
+	local map, x, y
+	if C and C.GetPlayerMapPosition then map, x, y = C.GetPlayerMapPosition() end
+	if not (map and x and y) then return nil end
+	local xy = ("%.2f,%.2f live"):format(x, y)
+	return { ("zone map %d"):format(map), "goto " .. xy }, xy
 end
 
 local function liveToWorld(map, x, y)
@@ -605,6 +1108,16 @@ function Compat.GetSkillRank(skillLineOrName)
 	return nil
 end
 
+-- A spell the character has, weapon skills included (Forever's spellbook
+-- check says no for those; IsPlayerSpell answers): true, false, or nil when
+-- the client cannot tell.
+function Compat.IsPlayerSpell(spellID)
+	if not (spellID and IsPlayerSpell) then return nil end
+	local ok, known = pcall(IsPlayerSpell, spellID)
+	if not ok then return nil end
+	return known and true or false
+end
+
 -- Spells in the spellbook, and profession recipes (which are not).
 function Compat.IsSpellKnown(spellID)
 	if not spellID then return false end
@@ -620,6 +1133,28 @@ function Compat.IsSpellKnown(spellID)
 		if recipe and recipe.learned then return true end
 	end
 	return false
+end
+
+-- A skill line's name in the client's language (C_SkillInfo by ID, else the
+-- character's professions), or nil when the client does not say.
+function Compat.GetSkillLineName(skillLine)
+	if type(skillLine) ~= "number" then return nil end
+	local S = C_SkillInfo
+	if S and S.GetSkillLineInfoByID then
+		local ok, info = pcall(S.GetSkillLineInfoByID, skillLine)
+		local name = ok and type(info) == "table" and readable(info.name)
+		if type(name) == "string" and name ~= "" then return name end
+	end
+	if GetProfessions and GetProfessionInfo then
+		local profs = { GetProfessions() }
+		for i = 1, 5 do
+			if profs[i] then
+				local pname, _, _, _, _, _, line = GetProfessionInfo(profs[i])
+				if line == skillLine and type(pname) == "string" and pname ~= "" then return pname end
+			end
+		end
+	end
+	return nil
 end
 
 -- standingID (1 Hated .. 8 Exalted), value, barMin, barMax, name; nil for a

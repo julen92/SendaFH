@@ -1,0 +1,13 @@
+SendaFH · candidata local de rutas 31-40 · 21/10/2026
+
+Base conservada: 0.6.0-beta.8, con accesos y revisiones anteriores.
+Diez guías completas y 399 pasos revisados.
+Tomos con los ogros, Noboru antes de los cristales del suelo,
+primera entrega de Cortello al entrar en el pantano y escolta de Dalinda
+con rescate nativo. Zanzil sigue en el campamento de Chucky.
+24 textos de esES/esMX; notas de acceso preservadas al sincronizar.
+
+104 simulaciones del tramo y su continuación, sin bloqueos detectados.
+Las simulaciones no equivalen a probar todos los pasos en el servidor.
+Versión sin cambiar. No instalado ni enviado a CurseForge.
+Detalles y límites: Source/docs/REVISION-RUTAS-31-40-2026-10-21.md

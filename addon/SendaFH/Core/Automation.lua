@@ -7,14 +7,30 @@
 -- left to the player, as are quests that cost money or flag for PvP, and
 -- (behavior.warnClosing) quests that close another one for good.
 --
+-- After an accept or turn-in of its own, the game often opens the NPC's next
+-- window by itself: the follow-up of the quest just handed in, or the NPC's
+-- other quests again (#360). With behavior.closeSkipped (on by default),
+-- that window is closed when it shows only quests the guide is not taking
+-- now: only the first quest window the game opens at the same NPC within
+-- FOLLOW seconds of SendaFH's own accept or turn-in, never one the player
+-- opened, never with Shift held or in combat, and never a gossip window that
+-- also offers the NPC's other services.
+--
+-- With Spoken Quests installed and behavior.spokenDelay on (its default), each
+-- window waits SPOKEN_DELAY before automation acts on it. Spoken Quests (it loads after SendaFH) records a quest
+-- page in its own handler of the event that opened it, and an accept made in
+-- SendaFH's handler, which runs first, leaves it nothing to record, so it never
+-- reads the page. Everything is decided when the wait ends, so Shift held then
+-- skips the action, and it is dropped if the window closed or changed meanwhile.
+--
 -- Quest frame functions are the Forever (Mainline-family) ones used by
 -- Blizzard_UIPanels_Game/Mainline/QuestFrame.lua: GetQuestID, AcceptQuest,
 -- AcknowledgeAutoAcceptQuest, QuestGetAutoAccept, QuestFlagsPVP,
 -- IsQuestCompletable, CompleteQuest, GetNumQuestChoices, GetQuestMoneyToGet,
 -- GetQuestReward, GetNumActiveQuests, GetActiveTitle, GetActiveQuestID,
 -- SelectActiveQuest, GetNumAvailableQuests, GetAvailableQuestInfo,
--- SelectAvailableQuest; gossip uses C_GossipInfo (select by questID, as
--- GossipFrameShared.lua does).
+-- SelectAvailableQuest, CloseQuest; gossip uses C_GossipInfo (select by
+-- questID, as GossipFrameShared.lua does; GetOptions, CloseGossip).
 
 local ADDON, ns = ...
 
@@ -27,8 +43,22 @@ local function suppressed()
 	return ns.Compat.IsShiftKeyDown()
 end
 
+-- behavior.spokenDelay's wait, in seconds.
+local SPOKEN_DELAY = 0.2
+
+-- The seconds to wait before an automatic quest action, nil for none. Never
+-- without Spoken: the setting is on by default, and shows only with Spoken
+-- installed. Rewards.lua's reward pick waits for it too.
+function Automation.Delay()
+	if not ns.Get("behavior.spokenDelay") or not ns.Compat.AddOnPresent("Spoken_Quests") then return nil end
+	return SPOKEN_DELAY
+end
+
 local function canAccept()
-	return ns.Get("behavior.autoAccept") and not suppressed()
+	if not ns.Get("behavior.autoAccept") or suppressed() then return false end
+	local C = ns.Compat
+	local cap, log = C.GetLogCap(), C.GetLogQuests()
+	return not (cap and log and #log >= cap)
 end
 
 local function canTurnIn()
@@ -39,8 +69,20 @@ local function wantsAccept(q)
 	return q and q ~= 0 and ns.Engine.WantsQuest("accept", q)
 end
 
+-- A `turnin ... direct`: handed in straight from the giver's window with no
+-- accept, so the NPC lists it among the quests it offers, not the ones in the
+-- log. Picking it there opens the progress window, which onProgress finishes.
+-- Wanted only while its goal is not done (a repeatable's giver keeps offering it).
+local function wantsDirect(q)
+	return q and q ~= 0 and ns.Engine.WantsQuest("direct", q)
+end
+
+-- A quest in the log by its `turnin` goal; one not in the log (its progress or
+-- reward panel opened from the giver's offers) only by a `direct` goal not done.
 local function wantsTurnIn(q)
-	return q and q ~= 0 and ns.Engine.WantsQuest("turnin", q)
+	if not (q and q ~= 0) then return false end
+	if ns.Compat.IsOnQuest(q) then return ns.Engine.WantsQuest("turnin", q) end
+	return wantsDirect(q)
 end
 
 local function questID()
@@ -48,20 +90,109 @@ local function questID()
 end
 
 ---------------------------------------------------------------------------
+-- The window the game opens after SendaFH's accept or turn-in (#360)
+---------------------------------------------------------------------------
+
+-- The game opens its next window at the NPC as soon as the server answers;
+-- a window later than this is one the player opened.
+local FOLLOW = 2
+local acted -- { npc, at }: the NPC of SendaFH's last accept or turn-in, and when
+
+-- Called just before SendaFH's own accept or turn-in, while the NPC is open.
+local function noteActed()
+	local npc = ns.Compat.GetNpcID("npc")
+	acted = npc and { npc = npc, at = GetTime() } or nil
+end
+
+-- Whether the quest window just opened is the one the game opened by itself
+-- after SendaFH's accept or turn-in at this NPC. Only the first window after
+-- it counts: whatever opens next, the player opened.
+local function gameFollowUp()
+	local a = acted
+	acted = nil
+	if not a then return false end
+	return a.npc == ns.Compat.GetNpcID("npc") and GetTime() - a.at <= FOLLOW
+end
+
+-- A quest the guide takes now: one to accept that is not taken yet, one in
+-- the log to hand in, or one to hand in `direct`, whatever the automation
+-- settings (with one of them off, the player does it). The guide's step can
+-- lag the accept just made, so the log decides between accept and turn-in.
+local function guideTakes(q)
+	if not (q and q ~= 0) then return false end
+	local C, E = ns.Compat, ns.Engine
+	if C.IsOnQuest(q) then return E.WantsQuest("turnin", q) end
+	if E.WantsQuest("direct", q) then return true end
+	return E.WantsQuest("accept", q) and not C.IsQuestCompleted(q)
+end
+
+-- A partially loaded offer is not evidence that the guide skips it. Keep
+-- the window open until every listed quest can actually be identified.
+local function needsWindow(list, key)
+	for i = 1, #list do
+		local q = list[i][key or "questID"]
+		if type(q) ~= "number" or q <= 0 or guideTakes(q) then return true end
+	end
+	return false
+end
+
+local function mayClose()
+	return ns.Get("behavior.closeSkipped") and not suppressed() and not ns.Compat.InCombat()
+end
+
+-- The quest window ("detail" or "greeting") or gossip window the game opened
+-- after SendaFH's accept or turn-in: closed when it shows nothing the guide
+-- takes. An unknown quest (id 0) is left open.
+local function closeSkipped(kind)
+	if not mayClose() then return end
+	if kind == "detail" then
+		local q = questID()
+		if not (q and q ~= 0) or guideTakes(q) then return end
+		if ns.Compat.IsQuestCompleted(q) then return end -- never close a completed quest reopened by the player
+	elseif kind == "greeting" then
+		if not (GetNumActiveQuests and GetNumAvailableQuests) then return end
+		local list = {}
+		local active = GetNumActiveQuests()
+		local available = GetNumAvailableQuests()
+		if type(active) ~= "number" or type(available) ~= "number" then return end
+		for i = 1, active do list[#list + 1] = { questID = ns.Compat.GetGreetingQuestID(i, true) } end
+		for i = 1, available do
+			list[#list + 1] = { questID = ns.Compat.GetGreetingQuestID(i, false) }
+		end
+		if needsWindow(list) then return end
+	else
+		local G = C_GossipInfo
+		if not (G and G.CloseGossip and G.GetOptions and G.GetActiveQuests and G.GetAvailableQuests) then return end
+		local options, active, available = G.GetOptions(), G.GetActiveQuests(), G.GetAvailableQuests()
+		if type(options) ~= "table" or type(active) ~= "table" or type(available) ~= "table" then return end
+		if #options > 0 then return end -- a vendor, trainer, innkeeper...: the player may want it
+		if needsWindow(active) then return end
+		if needsWindow(available) then return end
+		G.CloseGossip()
+		return
+	end
+	if CloseQuest then CloseQuest() end
+end
+
+-- The quest window functions return true when they acted.
+
+---------------------------------------------------------------------------
 -- Quest frame
 ---------------------------------------------------------------------------
 
 local function onDetail()
-	if not canAccept() then return end
+	if not canAccept() then return false end
 	local q = questID()
-	if not wantsAccept(q) then return end
-	if ns.Closes.HoldsOffer() then return end -- closes another quest for good: the player chooses
-	if QuestFlagsPVP and QuestFlagsPVP() then return end -- needs the PvP confirmation
+	if not wantsAccept(q) then return false end
+	if ns.Closes.HoldsOffer() then return false end -- closes another quest for good: the player chooses
+	if QuestFlagsPVP and QuestFlagsPVP() then return false end -- needs the PvP confirmation
+	noteActed()
 	if QuestGetAutoAccept and QuestGetAutoAccept() then
 		if AcknowledgeAutoAcceptQuest then AcknowledgeAutoAcceptQuest() end
 	elseif AcceptQuest then
 		AcceptQuest()
 	end
+	return true
 end
 
 local function onProgress()
@@ -82,6 +213,7 @@ local function onComplete()
 	end
 	local money = GetQuestMoneyToGet and GetQuestMoneyToGet() or 0
 	if money and money > 0 then return end -- costs gold: leave the confirmation to the player
+	noteActed()
 	if GetQuestReward then GetQuestReward(choices == 1 and 1 or 0) end
 end
 
@@ -89,27 +221,28 @@ end
 -- they often unlock the follow-up to accept.
 local function onGreeting()
 	local turnin, accept = canTurnIn(), canAccept()
-	if not (turnin or accept) then return end
+	if not (turnin or accept) then return false end
 	local numActive = GetNumActiveQuests and GetNumActiveQuests() or 0
-	if turnin and GetActiveTitle and GetActiveQuestID and SelectActiveQuest then
+	if turnin and GetActiveTitle and SelectActiveQuest then
 		for i = 1, numActive do
 			local _, isComplete = GetActiveTitle(i)
-			if isComplete and wantsTurnIn(GetActiveQuestID(i)) then
+			if isComplete and wantsTurnIn(ns.Compat.GetGreetingQuestID(i, true)) then
 				SelectActiveQuest(i)
-				return
+				return true
 			end
 		end
 	end
 	local numAvailable = GetNumAvailableQuests and GetNumAvailableQuests() or 0
-	if accept and GetAvailableQuestInfo and SelectAvailableQuest then
+	if (accept or turnin) and SelectAvailableQuest then
 		for i = 1, numAvailable do
-			local q = select(5, GetAvailableQuestInfo(i))
-			if wantsAccept(q) then
+			local q = ns.Compat.GetGreetingQuestID(i, false)
+			if (accept and wantsAccept(q)) or (turnin and wantsDirect(q)) then
 				SelectAvailableQuest(i)
-				return
+				return true
 			end
 		end
 	end
+	return false
 end
 
 ---------------------------------------------------------------------------
@@ -118,27 +251,29 @@ end
 
 local function onGossip()
 	local G = C_GossipInfo
-	if not G then return end
-	if canTurnIn() and G.GetActiveQuests and G.SelectActiveQuest then
+	if not G then return false end
+	local turnin, accept = canTurnIn(), canAccept()
+	if turnin and G.GetActiveQuests and G.SelectActiveQuest then
 		local active = G.GetActiveQuests() or {}
 		for i = 1, #active do
 			local info = active[i]
 			if info.isComplete and wantsTurnIn(info.questID) then
 				G.SelectActiveQuest(info.questID)
-				return
+				return true
 			end
 		end
 	end
-	if canAccept() and G.GetAvailableQuests and G.SelectAvailableQuest then
+	if (accept or turnin) and G.GetAvailableQuests and G.SelectAvailableQuest then
 		local available = G.GetAvailableQuests() or {}
 		for i = 1, #available do
 			local info = available[i]
-			if wantsAccept(info.questID) then
+			if (accept and wantsAccept(info.questID)) or (turnin and wantsDirect(info.questID)) then
 				G.SelectAvailableQuest(info.questID)
-				return
+				return true
 			end
 		end
 	end
+	return false
 end
 
 -- Exposed for tests and for a future "do it now" button.
@@ -151,8 +286,55 @@ Automation.OnGossipShow = onGossip
 -- The Engine handles the same events (talk tracking); it does not depend on
 -- the order. Automation needs the Engine's current step, which is fresh as
 -- of the last evaluation.
-ns.RegisterEvent("QUEST_DETAIL", function() onDetail() end)
-ns.RegisterEvent("QUEST_PROGRESS", function() onProgress() end)
-ns.RegisterEvent("QUEST_COMPLETE", function() onComplete() end)
-ns.RegisterEvent("QUEST_GREETING", function() onGreeting() end)
-ns.RegisterEvent("GOSSIP_SHOW", function() onGossip() end)
+--
+-- A window the game opens after SendaFH's accept or turn-in that automation
+-- does not act on is closed when it shows nothing the guide takes. The close
+-- waits for the next frame, so the Engine reads the window first (it notes
+-- the quests an NPC offers), and is dropped if the window has changed since.
+local windows = 0 -- quest and gossip windows opened or closed so far
+
+-- The wait of Automation.Delay: only the newest window's action runs. Only its
+-- own kind of window closing drops it, unlike `windows`: picking a quest in a
+-- gossip window ends that window, and its GOSSIP_CLOSED must not drop the wait
+-- of the quest window it opened, whichever of the two events comes first.
+local waits = 0
+local waitIsGossip = false
+
+-- kind: "detail", "greeting" or "gossip"; nil for the progress and reward
+-- windows, never closed (they are a turn-in under way).
+local function follow(handler, kind)
+	return function()
+		windows = windows + 1
+		waits = waits + 1
+		local after = gameFollowUp()
+		local function act()
+			if handler() or not (after and kind) then return end
+			local mine = windows
+			local function close() if windows == mine then closeSkipped(kind) end end
+			if C_Timer and C_Timer.After then ns.After(0, close) else close() end
+		end
+		local delay = Automation.Delay()
+		if not delay then return act() end
+		local mine = waits
+		waitIsGossip = kind == "gossip"
+		ns.After(delay, function() if waits == mine then act() end end)
+	end
+end
+
+local function questClosed()
+	windows = windows + 1
+	if not waitIsGossip then waits = waits + 1 end
+end
+
+local function gossipClosed()
+	windows = windows + 1
+	if waitIsGossip then waits = waits + 1 end
+end
+
+ns.RegisterEvent("QUEST_DETAIL", follow(onDetail, "detail"))
+ns.RegisterEvent("QUEST_PROGRESS", follow(onProgress))
+ns.RegisterEvent("QUEST_COMPLETE", follow(onComplete))
+ns.RegisterEvent("QUEST_GREETING", follow(onGreeting, "greeting"))
+ns.RegisterEvent("GOSSIP_SHOW", follow(onGossip, "gossip"))
+ns.RegisterEvent("QUEST_FINISHED", questClosed)
+ns.RegisterEvent("GOSSIP_CLOSED", gossipClosed)

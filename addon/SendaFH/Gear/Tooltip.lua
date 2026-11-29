@@ -54,7 +54,7 @@ end
 
 local function prefix()
 	local _, label = Gear.GetSpec()
-	if label then return L["SendaFH"] .. " · " .. label end
+	if label then return L["SendaFH"] .. " · " .. L[label] end
 	return L["SendaFH"]
 end
 

@@ -1,34 +1,46 @@
-SendaFH 0.5.0-beta.1 - Forever Hispano
+SendaFH 0.6.6 beta
+Leveling guides for World of Warcraft: Forever.
 
-Adaptación en español de Polestar v0.2.5-test.1, de Fitz y colaboradores.
-Publicado con permiso del autor original. Se conservan sus créditos y licencias.
+Install
+1. Copy these folders from the zip into
+   World of Warcraft/_forever_/Interface/AddOns/
+   (_classic_beta_ instead of _forever_ on the beta client):
+     SendaFH
+     SendaFH_Guides
+     SendaFH_Nav
+     SendaFH_Nav_EK
+     SendaFH_Nav_Kalimdor
+     SendaFH_Guides_Orc
+     SendaFH_Guides_Dwarf
+     SendaFH_Guides_Gnome
+     SendaFH_Guides_Troll
+     SendaFH_Guides_Alliance
+     SendaFH_Guides_Horde
+     SendaFH_Guides_esES
+     SendaFH_Guides_esMX
+     SendaFH_QuestDB
+     SendaFH_ItemDB
+     SendaFH_Codex
+     SendaFH_Names_esES
+     SendaFH_Names_esMX
+   They are all part of SendaFH: SendaFH_Codex holds what Lookup,
+   Dungeons and Rares show; SendaFH_Nav the arrow's walking routes
+   (Shortest Path Forever's pathing, by Cillian Berragan, GPL-3.0 or
+   later: see its LICENSE and CREDITS.md); the SendaFH_Names_ folders
+   the game's quest, NPC, object and item names in each language (the
+   game loads only its own). To update, delete the old SendaFH folders
+   there first.
+2. Quit the game completely and start it again. A /reload does not
+   load new addon folders.
 
-INSTALACIÓN
-Cierra WoW. Extrae las ocho carpetas SendaFH directamente en Interface/AddOns.
-Activa los módulos y abre la guía con /senda o /sendafh.
-Conserva WTF al actualizar SendaFH para mantener tus ajustes y progreso.
-Si vienes de Polestar, pide ayuda en Discord para migrar tu progreso.
-Evita activar Polestar y SendaFH a la vez.
+SendaFH_Recorder (a separate zip) is optional: it records your sessions
+to improve the routes and stays off until you turn it on.
 
-ESTA VERSIÓN
-Incluye la base completa v0.2.5-test.1, 220 guías y las 122 mejoras de
-traducción esES aportadas al proyecto original en el PR #139.
-La traducción sigue parcialmente asistida por IA y requiere revisión en juego.
-Algunos nombres exclusivos de Forever pueden aparecer en inglés.
-
-COMANDOS
-/senda guides - elegir guía
-/senda options - ajustes
-/senda report - copiar un informe de bug
-
-SOPORTE Y CRÉDITOS
-https://github.com/julen92/SendaFH/issues
-https://discord.gg/qkW5Y8yzk6
-Original: https://github.com/fitzforge/polestar
-Licencia: GPLv3; se conservan las licencias de los componentes incluidos.
-
-FUENTES
-El ZIP de CurseForge incluye los catálogos, herramientas y documentación
-editables en SendaFH/Source. WoW no carga esa carpeta.
-Consulta Source/README-source.txt para reconstruir el proyecto fuera del juego.
-Los scripts opcionales de migración de Windows no se incluyen en este ZIP.
+Source, issues and documentation: https://github.com/julen92/SendaFH
+Credits and original project notices: CREDITS.txt, THIRD_PARTY.md and LICENSE.
+SendaFH is free software under the GNU General Public License, version 3
+only (LICENSE). The data folders carry their own notices (LICENSE-DATA.txt).
+Portions Copyright (C) 2026 Cillian Berragan (Shortest Path Forever),
+GPL-3.0 or later, adapted with his permission: the route lines, journey
+panel, transit times, travel prompts and alerts in SendaFH/ (LICENSE
+names the files) and the walking routes in SendaFH_Nav/.

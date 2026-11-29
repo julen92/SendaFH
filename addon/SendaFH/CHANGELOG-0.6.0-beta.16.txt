@@ -1,0 +1,14 @@
+SendaFH 0.6.0-beta.16 — WoW Forever 1.60.1
+
+- Corregido el cálculo de peligro en trayectos con zonas intermedias de nivel alto.
+- Whuut's the Rush aparece después de entregar las plantas de Yelmak's Medley.
+- Corregidos los requisitos de The New Plague y Watching the Roads, también en las bases de consulta y en el diario de mazmorras cuando corresponde.
+- La ruta Skyborne de la Alianza separa las tres conversaciones de Desperate Times: Valennia, Ayessa y Elaadrin. El avance usa el crédito real del juego.
+- Corregido un regreso innecesario a la entrada de Elwynn al retomar la ruta de elfo de la noche después de Villadorada.
+- Las cadenas largas del buscador y las misiones de mazmorra conservan sus primeros requisitos. Sincronizada Testing the Wells con la cadena de Minas de la Muerte.
+- La flecha mantiene el cálculo de ruta hacia objetivos de cueva hasta haber alcanzado la entrada indicada.
+- La venta de objetos grises revisa también la bolsa de componentes, conservando los objetos necesarios para la ruta, los bloqueados y los de mayor calidad.
+- Textos nuevos completos en español de España y Latinoamérica.
+
+Incluye las mejoras anteriores de la beta.15. Mantiene 258 guías y 17 módulos.
+Versión beta para WoW Forever. Revisada mediante pruebas automáticas y simulación; la validación completa dentro del juego sigue pendiente.

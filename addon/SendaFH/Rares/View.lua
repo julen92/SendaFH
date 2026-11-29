@@ -96,7 +96,7 @@ local function matches(...)
 	if filter == "" then return true end
 	for i = 1, select("#", ...) do
 		local s = select(i, ...)
-		if type(s) == "string" and s:lower():find(filter, 1, true) then return true end
+		if type(s) == "string" and ((ns.SendaTextMatches and ns.SendaTextMatches(s,filter)) or s:lower():find(filter, 1, true)) then return true end
 	end
 	return false
 end
@@ -281,7 +281,7 @@ end
 -- The selection pane's width, from the hub (anchored frames have no width
 -- before the first layout): the main column, less the rail and sidebar.
 local function detailWidth()
-	local full = shellRef and (shellRef:GetWidth() - (shellRef.psRail or 0) - SH.sidebar - 2) or 0
+	local full = shellRef and (shellRef:GetWidth() - (shellRef.psRail or 0) - (shellRef.psSidebar or SH.sidebar) - 2) or 0
 	if full <= 0 then full = 878 end
 	return full - LIST_W
 end

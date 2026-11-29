@@ -52,22 +52,30 @@ function T.Get(key) return ns.Get("talents." .. key) end
 
 local registry = {} -- class -> data
 
--- Builds.lua's compact rows -> records.
+local function playerClass()
+	if type(UnitClass) ~= "function" then return nil end
+	local _, cls = UnitClass("player")
+	return cls
+end
+
+-- Builds.lua's compact rows -> records. Builds.lua registers every class;
+-- only the player's class is kept, so the other classes' plans (most of the
+-- file) are left to the garbage collector instead of being expanded and held
+-- for the session. When the client cannot name the class yet, every class is
+-- kept, as before.
 function T.Register(data)
+	local mine = playerClass()
+	if mine and data.class ~= mine then return end
 	for id, n in pairs(data.nodes) do
 		data.nodes[id] = { id = id, entry = n[1], max = n[2], spell = n[3], spec = n[4], row = n[5], col = n[6], name = n[7] }
 	end
 	for _, b in ipairs(data.builds) do
 		local picks = {}
 		for i, p in ipairs(b.picks) do picks[i] = { order = i, node = p[1], rank = p[2] } end
-		b.picks, b.data, b.specName = picks, data, data.specs[b.spec]
+		b.picks, b.data, b.specName = picks, data, b.label or L[data.specs[b.spec]]
+		b.levelCap = b.levelCap or data.levelCap
 	end
 	registry[data.class] = data
-end
-
-local function playerClass()
-	local _, cls = UnitClass("player")
-	return cls
 end
 
 function T.Data(cls) return registry[cls or playerClass()] end
@@ -79,7 +87,7 @@ end
 
 -- Every pick under the snapshot's rules (the tool's replay, again here so a
 -- hand-edited Builds.lua cannot slip through): one point a pick, the next
--- rank, the tier gate met, the arrows into it satisfied.
+-- rank, the tier gate met, an arrow into it satisfied (of several, any one).
 function T.Replay(data, build)
 	local errors, ranks = {}, {}
 	local function spent(g)
@@ -98,12 +106,23 @@ function T.Replay(data, build)
 			for _, g in ipairs(data.gates[p.node] or {}) do
 				if spent(g[1]) < g[2] then err(format("needs %d points in the tree", g[2])) end
 			end
+			local hasEither, metEither = false, false
 			for _, e in ipairs(data.edges) do
-				if e[2] == p.node then
+				if e[2] == p.node and (e[3] == nil or e[3] == 2) then
+					hasEither = true
+					if (ranks[e[1]] or 0) >= T.PrereqRank(data, data.nodes[e[1]]) then metEither = true end
+				elseif e[2] == p.node and e[3] ~= 0 then
 					local from = data.nodes[e[1]]
 					if (ranks[e[1]] or 0) < T.PrereqRank(data, from) then err("needs " .. from.name) end
 				end
 			end
+			if hasEither and not metEither then
+    local names = {}
+    for _, e in ipairs(data.edges) do
+      if e[2] == p.node and (e[3] == nil or e[3] == 2) then names[#names + 1] = data.nodes[e[1]].name end
+    end
+    err("needs " .. table.concat(names, " or "))
+   end
 			ranks[p.node] = p.rank
 		end
 	end
@@ -125,7 +144,7 @@ end
 --   points yet) | "offplan" | "complete" | "behind" (a point to spend: take
 --   the next pick) | "onplan" (waiting for the next point)
 function T.State(build, ranks, level, granted)
-	local s = { done = 0, total = #build.picks, offPlan = {}, nodeNext = {}, spent = 0, level = level }
+	local s = { done = 0, total = #build.picks, offPlan = {}, nodeNext = {}, spent = 0, level = level, ranks = ranks }
 	local planned = {}
 	for _, p in ipairs(build.picks) do planned[p.node] = max(planned[p.node] or 0, p.rank) end
 	local off = false
@@ -150,6 +169,9 @@ function T.State(build, ranks, level, granted)
 		s.points, s.source = max(T.FallbackPoints(level or 0, s.total), s.spent), "level"
 	end
 	s.unspent = max(0, s.points - s.spent)
+	-- A bounded portal route says nothing about points beyond its final pick.
+	-- Once complete, do not flag later Legacy choices as mistakes to respec.
+	if build.levelCap and not s.next then s.offPlan = {}; off = false end
 	if s.points == 0 then
 		s.status = "early"
 	elseif off then
@@ -232,7 +254,7 @@ end
 local function same(l, n)
 	if l.max ~= n.max then return false end
 	if l.spell and n.spell then return l.spell == n.spell end
-	return not l.name or l.name == n.name
+	return type(l.name) == "string" and l.name ~= "" and l.name == n.name
 end
 
 -- The snapshot's nodes on the live tree: by ID when the rank count and the
@@ -248,6 +270,7 @@ function T.Validate(data, live)
 	end
 	local planned = {}
 	for _, b in ipairs(data.builds) do for _, p in ipairs(b.picks) do planned[p.node] = true end end
+	local candidates, claimed = {}, {}
 	for id, n in pairs(data.nodes) do
 		local l = live.nodes[id]
 		local hit
@@ -259,11 +282,21 @@ function T.Validate(data, live)
 				local h = byName[n.name .. "#" .. n.max]
 				if h and not (live.nodes[h].spell and n.spell) then hit = h end
 			end
-			if hit then v.moved = v.moved + 1 end
 		end
+		if hit then
+			candidates[id] = hit
+			claimed[hit] = (claimed[hit] or 0) + 1
+		end
+	end
+	for id, n in pairs(data.nodes) do
+		local hit = candidates[id]
+		-- A readable identity must resolve one-to-one. Otherwise the same
+		-- learned rank could satisfy two different talents in the plan.
+		if hit and claimed[hit] ~= 1 then hit = nil end
 		if hit then
 			v.map[id], v.back[hit] = hit, id
 			v.names[id] = live.nodes[hit].name
+			if hit ~= id then v.moved = v.moved + 1 end
 		elseif planned[id] then
 			v.missing[#v.missing + 1] = n.name
 			v.ok = false
@@ -328,7 +361,9 @@ local function ranksOf(valid, live, field)
 	local out = {}
 	for liveID, n in pairs(live.nodes) do
 		local id = valid.back[liveID]
-		if id and n[field] > 0 then out[id] = n[field] end
+		-- A new live talent still costs points. Keep its key separate from
+		-- snapshot IDs (which may have moved) and flag it as outside the plan.
+		if n[field] > 0 then out[id or ("live:" .. liveID)] = n[field] end
 	end
 	return out
 end
@@ -414,3 +449,4 @@ end)
 function T.Show() ns.Fire("SHOW_TALENTS") end
 
 ns.RegisterCommand("talents", function() T.Show() end, L["Open your talent plan"])
+ns.RegisterCommand("talentos", function() T.Show() end, L["Open your talent plan"])

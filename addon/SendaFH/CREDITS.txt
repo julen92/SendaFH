@@ -1,0 +1,40 @@
+SendaFH â€” Forever Hispano
+
+AdaptaciÃ³n, interfaz espaÃ±ola, integraciÃ³n con Companion y mantenimiento:
+Forever Hispano. Proyecto: https://github.com/julen92/SendaFH
+
+El cÃ³digo y las guÃ­as derivan de Polestar, de fitzforge y sus colaboradores.
+Base histÃ³rica 0.2.5 con mejoras seleccionadas de 0.3.0, revisiÃ³n
+25bab52a178ee721302bdbf26c083686c30101e9, adaptadas a SendaFH.
+Esta candidata aÃ±ade mejoras seleccionadas de 0.3.1, revisiÃ³n
+002be708db6a2f2fc48627b249ce1c409264a651: seguimiento del camino,
+fin de guÃ­a y ajustes de rutas iniciales, con adaptaciones propias.
+Proyecto original: https://github.com/fitzforge/polestar
+Mejoras seleccionadas de orientaciÃ³n y datos de 0.3.2, revisiÃ³n
+b7afab4aec3ddb36d9e0605db1b522b68a936a16, adaptadas y verificadas con
+pruebas propias. Correcciones de misiones y experiencia: forever-db de
+esa misma revisiÃ³n; se conservan los avisos y las licencias de sus fuentes.
+Licencia del proyecto: GPL-3.0-only. Se conservan los avisos originales,
+LICENSE-EXCEPTION.md y THIRD_PARTY.md. El nombre de la distribuciÃ³n no
+cambia la autorÃ­a ni la licencia del cÃ³digo y del contenido originales.
+
+Shortest Path Forever: Cillian Berragan, GPL-3.0-or-later; avisos en
+SendaFH_Nav/LICENSE y en los archivos derivados.
+Fuentes, bibliotecas y datos: consulta THIRD_PARTY.md, Licenses/ y los
+LICENSE-DATA.txt de cada mÃ³dulo. Esos avisos forman parte de esta entrega.
+
+El cÃ³digo fuente de esta candidata y sus herramientas de compilaciÃ³n se
+incluyen en Source/. WoW no ejecuta esa carpeta.
+
+IntegraciÃ³n de Polestar 0.3.5 (8 de noviembre de 2026), revisiÃ³n
+bf23c61a5d1f1b58f0edbd4ad7411aa6910938c1: rutas 12â€“60, objetivos cercanos,
+migraciÃ³n, navegaciÃ³n y correcciones, adaptados y ampliados para SendaFH.
+
+navfix.2: estabilidad de rutas adaptada de Polestar v0.4.1.1, revisión
+98243e6e1757931d9c1e536bcf10241c08d7fa39, bajo GPL-3.0-only.
+Se conservan los créditos de fitzforge y sus colaboradores. Alcance y
+referencias exactas en THIRD_PARTY.md. La integración es seleccionada.
+
+navfix.3: seguimiento de pendientes/escaleras y rendimiento del buscador,
+adaptados de Polestar v0.4.1.1 (98243e6e1757931d9c1e536bcf10241c08d7fa39).
+Autores, archivos y licencias exactos en THIRD_PARTY.md.
