@@ -72,3 +72,15 @@ Publicación
 CurseForge permite editar metadatos de un archivo aprobado, pero el formulario
 no ofrece reemplazar su ZIP. Esta corrección se identifica como 0.7.1-r2 para
 distinguirla de la 0.7.1 original y permitir que los usuarios la actualicen.
+
+Archivo 9943388 aprobado como beta para 1.60.1:
+https://www.curseforge.com/wow/addons/sendafh/files/9943388
+El archivo anterior 9942677 quedó archivado (restaurable).
+Commit del código: 1359b04a648de797fe0450040cd4191013d51eb3.
+El árbol y el commit de GitHub coinciden con la copia local.
+Un archivo limpio de ese commit y la descarga de CurseForge producen el
+mismo ZIP (18 módulos, 495 archivos), SHA-256:
+3338c73b5a07f5ca1a73bb3200f4b20b3759d01dcbab3e4c7f471c18bc1c9074.
+
+Comprobaciones del commit publicado:
+https://github.com/julen92/SendaFH/actions/runs/46706656750

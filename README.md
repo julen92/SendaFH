@@ -16,12 +16,11 @@
 
 ## Descarga y versión
 
-La rama prepara **0.7.1-r2 beta**, una corrección del panel de guías y los nombres
-Silithus y Forjaalma. [Verificación local](docs/sendafh/0.7.1-r2/VERIFICACION.txt).
+**SendaFH 0.7.1-r2 beta** está publicada para WoW Forever 1.60.1. Corrige el panel de guías y los nombres Silithus y Forjaalma, conservando el contenido y el progreso de la 0.7.1. [Descargar en CurseForge](https://www.curseforge.com/wow/addons/sendafh/files/9943388) · [Cambios de la beta](addon/SendaFH/CHANGELOG.txt) · [Verificación](docs/sendafh/0.7.1-r2/VERIFICACION.txt)
 
-**SendaFH 0.7.1 beta** está publicada para WoW Forever 1.60.1. [Descargar en CurseForge](https://www.curseforge.com/wow/addons/sendafh/files/9942677) · [Cambios de la beta](addon/SendaFH/CHANGELOG.txt)
+La descarga original de la 0.7.1 está archivada; utiliza esta revisión 2.
 
-[![SendaFH 0.7.1 · Profesiones del 1 al 300 y modo libre](docs/sendafh/0.7.1/profesiones-modo-libre.webp)](https://www.curseforge.com/wow/addons/sendafh/files/9942677)
+[![SendaFH 0.7.1 · Profesiones del 1 al 300 y modo libre](docs/sendafh/0.7.1/profesiones-modo-libre.webp)](https://www.curseforge.com/wow/addons/sendafh/files/9943388)
 
 Anuncio de la comunidad · [Texto para Discord](docs/sendafh/0.7.1/changelog-discord.txt) · [Imagen en PNG](docs/sendafh/0.7.1/profesiones-modo-libre.png)
 
@@ -67,7 +66,7 @@ cd SendaFH
 python tools/package-senda.py
 ```
 
-Los 18 módulos editables y sus datos están en `addon/`. El empaquetador escribe el ZIP y su huella SHA-256 en `dist/`. La suma del archivo publicado con el ID 9942677 es `9f58e6a76e6bd374102dd78f205d52e5d70aad72b4c7e217025e7b915772c954`. Las pruebas de guías, navegación, traducciones y progreso se pueden ejecutar fuera del juego. [Preparar el entorno y ejecutar las pruebas](CONTRIBUTING.md#preparar-el-proyecto)
+Los 18 módulos editables y sus datos están en `addon/`. El empaquetador escribe el ZIP y su huella SHA-256 en `dist/`. La suma del archivo publicado con el ID 9943388 es `3338c73b5a07f5ca1a73bb3200f4b20b3759d01dcbab3e4c7f471c18bc1c9074`. Las pruebas de guías, navegación, traducciones y progreso se pueden ejecutar fuera del juego. [Preparar el entorno y ejecutar las pruebas](CONTRIBUTING.md#preparar-el-proyecto)
 
 Senda se basa en Polestar. Los capítulos 12–60, datos de misiones y parte de la navegación proceden de sus publicaciones. Forever Hispano mantiene los recorridos AoE, los planes de talentos, los textos españoles, los ajustes de navegación y las migraciones para las partidas de Senda. La 0.7.1 incorpora mejoras seleccionadas de Polestar 0.4.4 y 0.4.4.1. [Procedencia de los componentes](addon/SendaFH/THIRD_PARTY.md) · [Polestar](https://github.com/fitzforge/polestar)
 
