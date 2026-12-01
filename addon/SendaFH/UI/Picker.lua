@@ -735,12 +735,12 @@ local function factRow(i)
 	local f = details.Facts[i]
 	if f then return f end
 	f = {}
-	f.Label = W.Text(details, "small", "textMuted")
+	f.Label = W.Text(details.Scroll.Child, "small", "textMuted")
 	f.Label:SetWidth(FACT_W - 8) -- 8px clear of the value; a long label wraps
 	f.Label:SetWordWrap(true)
 	f.Label:SetJustifyH("LEFT")
 	f.Label:SetJustifyV("TOP")
-	f.Value = W.Text(details, "note", "text")
+	f.Value = W.Text(details.Scroll.Child, "note", "text")
 	f.Value:SetWidth(DETAIL_W - DPAD * 2 - FACT_W)
 	f.Value:SetJustifyH("LEFT")
 	f.Value:SetJustifyV("TOP")
@@ -780,7 +780,7 @@ end
 local function rewardTile(i)
 	local t = details.Rewards[i]
 	if t then return t end
-	t = CreateFrame("Button", nil, details)
+	t = CreateFrame("Button", nil, details.Scroll.Child)
 	t:SetSize(DETAIL_W - DPAD * 2 - FACT_W, REWARD_H)
 	W.Hover(t)
 	t.Well = CreateFrame("Frame", nil, t)
@@ -923,19 +923,21 @@ local function buildDetails()
 	d.FactRule = W.Divider(d)
 	d.Facts = {}
 	d.Rewards = {}
+	-- All variable-height details share one viewport. Dungeon sets can have
+	-- dozens of rewards; none may draw over the fixed action buttons.
+	d.Scroll = W.Scroll(d)
 	-- Credits under the facts: who wrote it and, for a pack's guide, the
 	-- pack; the pack's source on its own line.
-	d.Credits = W.Text(d, "small", "textMuted")
+	d.Credits = W.Text(d.Scroll.Child, "small", "textMuted")
 	d.Credits:SetWordWrap(true)
 	d.Credits:SetJustifyH("LEFT")
 	d.Credits:SetWidth(inner)
-	d.Source = W.Text(d, "note", "textDim")
+	d.Source = W.Text(d.Scroll.Child, "note", "textDim")
 	d.Source:SetWordWrap(true)
 	d.Source:SetJustifyH("LEFT")
 	d.Source:SetWidth(inner)
 
-	-- Pitch, pros and cons scroll between the facts and the buttons.
-	d.Scroll = W.Scroll(d)
+	-- Pitch, pros and cons follow the facts in the same scroll area.
 	d.Pitch = W.Text(d.Scroll.Child, "note", "textDim")
 	d.Pitch:SetWordWrap(true)
 	d.Pitch:SetJustifyV("TOP")
@@ -1019,6 +1021,7 @@ local function renderDetails(byId, tabs, active)
 		d.EmptyTitle:Show()
 		d.EmptyNote:Show()
 		P.detail = nil
+		d.psGuideID = nil
 		return
 	end
 	d.EmptyTitle:Hide()
@@ -1114,15 +1117,25 @@ local function renderDetails(byId, tabs, active)
 	-- given outright under "Reward", a choice under "Choose one".
 	local facts, info = {}, guideFacts(g)
 	if type(g.reward) == "table" then
-		local get, choose = {}, {}
+		local get, choose, groups = {}, {}, {}
 		for _, e in ipairs(g.reward) do
 			if type(e) == "table" then
-				local list = e.choice and choose or get
+				local list = get
+				if e.choice then
+					-- A set offers an alternative for each armor slot. Keep
+					-- those choices separate; an ungrouped reward is one choice.
+					local key = e.group or false
+					if not groups[key] then
+						groups[key] = {}
+						choose[#choose + 1] = groups[key]
+					end
+					list = groups[key]
+				end
 				list[#list + 1] = e
 			end
 		end
 		if #get > 0 then facts[#facts + 1] = { L["Reward"], rewards = get } end
-		if #choose > 0 then facts[#facts + 1] = { L["Choose one"], rewards = choose } end
+		for _, choices in ipairs(choose) do facts[#facts + 1] = { L["Choose one"], rewards = choices } end
 	end
 	if type(g.why) == "string" and g.why ~= "" then facts[#facts + 1] = { L["Why"], g.why } end
 	if g.stepCount then facts[#facts + 1] = { L["Steps"], tostring(g.stepCount) } end
@@ -1136,6 +1149,14 @@ local function renderDetails(byId, tabs, active)
 	d.FactRule:SetShown(#facts > 0)
 	local shownFacts, shownRewards, nTiles = {}, {}, 0
 	if #facts > 0 then y = y + 1 + 16 end
+	local bottom = DPAD + 32 + 16
+	local scrollTop = y
+	d.Scroll:ClearAllPoints()
+	d.Scroll:SetPoint("TOPLEFT", d, "TOPLEFT", DPAD, -scrollTop)
+	d.Scroll:SetPoint("BOTTOMRIGHT", d, "BOTTOMRIGHT", -DPAD + 10, bottom)
+	local child = d.Scroll.Child
+	child:SetWidth(inner)
+	y = 0
 	-- The label column: FACT_W, or wider by what a label's longest word
 	-- needs ("Choisissez-en"), so a label wraps between words only.
 	local factW = FACT_W
@@ -1152,7 +1173,7 @@ local function renderDetails(byId, tabs, active)
 		row.Value:SetWidth(valueW)
 		if f.rewards then
 			-- The label sits on the first tile's text line.
-			row.Label:SetPoint("TOPLEFT", d, "TOPLEFT", DPAD, -(y + (REWARD_H - row.Label:GetStringHeight()) / 2))
+			row.Label:SetPoint("TOPLEFT", child, "TOPLEFT", 0, -(y + (REWARD_H - row.Label:GetStringHeight()) / 2))
 			row.Value:Hide()
 			local names = {}
 			for k, e in ipairs(f.rewards) do
@@ -1161,7 +1182,7 @@ local function renderDetails(byId, tabs, active)
 				t:SetWidth(valueW)
 				t.Name:SetWidth(valueW - REWARD_H - 8)
 				t:ClearAllPoints()
-				t:SetPoint("TOPLEFT", d, "TOPLEFT", DPAD + factW, -y)
+				t:SetPoint("TOPLEFT", child, "TOPLEFT", factW, -y)
 				names[k] = paintReward(t, e)
 				shownRewards[#shownRewards + 1] = { kind = e.item and "item" or e.spell and "spell" or "text", id = e.item or e.spell, name = names[k], choice = e.choice and true or nil }
 				t:Show()
@@ -1172,9 +1193,9 @@ local function renderDetails(byId, tabs, active)
 		else
 			W.Color(row.Value, f[3] or "text")
 			if type(f[2]) == "table" then fitZones(row.Value, f[2]) else row.Value:SetText(f[2]) end
-			row.Label:SetPoint("TOPLEFT", d, "TOPLEFT", DPAD, -(y + 1))
+			row.Label:SetPoint("TOPLEFT", child, "TOPLEFT", 0, -(y + 1))
 			row.Value:ClearAllPoints()
-			row.Value:SetPoint("TOPLEFT", d, "TOPLEFT", DPAD + factW, -y)
+			row.Value:SetPoint("TOPLEFT", child, "TOPLEFT", factW, -y)
 			row.Value:Show()
 			y = y + max(row.Value:GetStringHeight(), row.Label:GetStringHeight()) + FACT_GAP
 			shownFacts[i] = { f[1], row.Value:GetText() }
@@ -1194,25 +1215,19 @@ local function renderDetails(byId, tabs, active)
 	if credits then
 		d.Credits:SetText(credits)
 		d.Credits:ClearAllPoints()
-		d.Credits:SetPoint("TOPLEFT", d, "TOPLEFT", DPAD, -y)
+		d.Credits:SetPoint("TOPLEFT", child, "TOPLEFT", 0, -y)
 		y = y + d.Credits:GetStringHeight() + 6
 	end
 	if source then
 		d.Source:SetText("\226\128\156" .. source .. "\226\128\157")
 		d.Source:ClearAllPoints()
-		d.Source:SetPoint("TOPLEFT", d, "TOPLEFT", DPAD, -y)
+		d.Source:SetPoint("TOPLEFT", child, "TOPLEFT", 0, -y)
 		y = y + d.Source:GetStringHeight() + 6
 	end
 	if credits or source then y = y + 10 end
 
 	-- Pitch, pros, cons.
-	local bottom = DPAD + 32 + 16
-	d.Scroll:ClearAllPoints()
-	d.Scroll:SetPoint("TOPLEFT", d, "TOPLEFT", DPAD, -y)
-	d.Scroll:SetPoint("BOTTOMRIGHT", d, "BOTTOMRIGHT", -DPAD + 10, bottom)
-	local child = d.Scroll.Child
-	child:SetWidth(inner)
-	local cy = 0
+	local cy = y
 	if type(g.pitch) == "string" and g.pitch ~= "" then
 		d.Pitch:SetText(g.pitch)
 		d.Pitch:ClearAllPoints()
@@ -1246,8 +1261,10 @@ local function renderDetails(byId, tabs, active)
 	local pros = lines(d.Pros, g.pros, "check", "success", "text", 12)
 	if pros > 0 and type(g.cons) == "table" and #g.cons > 0 then cy = cy + 4 end
 	lines(d.Cons, g.cons, "cross", "textMuted", "textDim", 9)
-	W.SetScrollContent(d.Scroll, cy + 8, win:GetHeight() - y - bottom)
-	W.ScrollTo(d.Scroll, 0)
+	W.SetScrollContent(d.Scroll, cy + 8, max(1, win:GetHeight() - scrollTop - bottom))
+	-- Item data, progress and resize refreshes must not interrupt reading.
+	if d.psGuideID ~= g.id then W.ScrollTo(d.Scroll, 0) end
+	d.psGuideID = g.id
 
 	-- Buttons: Load and Open in new tab; on a guide already open, Continue
 	-- alone at full width.

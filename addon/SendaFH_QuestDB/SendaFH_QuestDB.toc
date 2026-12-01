@@ -20,7 +20,7 @@
 ## Title-zhTW: SendaFH 任務資料庫
 ## Notes-zhTW: SendaFH 任務標記與滑鼠提示所用的任務、NPC、物件與物品資料。按需載入。
 ## Author: SendaFH
-## Version: 0.7.1
+## Version: 0.7.1-r2
 ## Category: Quests
 ## LoadOnDemand: 1
 ## Dependencies: SendaFH

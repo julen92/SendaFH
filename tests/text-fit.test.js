@@ -20,6 +20,7 @@ const assert = require('node:assert/strict');
 const { runAddon } = require('./helpers/lua');
 const P = require('../tools/commands/preview');
 const { resolve, wrap, measure } = require('../tools/preview/render');
+const { pickerSet } = require('./helpers/picker-set');
 
 const localeSetup = process.env.SENDA_TEST_LOCALE ? `GetLocale=function() return ${JSON.stringify(process.env.SENDA_TEST_LOCALE)} end\n` : "";
 const SLACK = 1.15;
@@ -124,6 +125,13 @@ function auditPanels(label, panels) {
 }
 
 const windowed = P.SCENES.filter((s) => s.panels.every((p) => p.roots.every((r) => WINDOWS.has(r))));
+
+test('text fits: the reported paladin set at short and tall window sizes', () => {
+	const locale = process.env.SENDA_TEST_LOCALE || 'esES';
+	const panels = [550, 700, 900].map(height => pickerSet(locale, height));
+	const found = auditPanels('dungeon set rewards', panels);
+	assert.deepEqual(found, [], found.join('\n'));
+});
 
 test('the audit covers the hub, Options, the guide window and the welcome', () => {
 	const roots = new Set(windowed.flatMap((s) => s.panels.flatMap((p) => p.roots)));

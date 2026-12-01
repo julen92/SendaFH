@@ -63,7 +63,9 @@ jobs:
       - name: Route lines, external navigation and quest regression tests
         run: node --test tests/nav-crossings.test.js tests/nav-handoff.test.js tests/nav-route-lines.test.js tests/nav-load.test.js tests/nav-transit.test.js tests/automation.test.js tests/party-chat.test.js tests/rares.test.js tests/quests.test.js tests/ui.test.js tests/ui-options.test.js tests/qol-tools.test.js
       - name: Journal routes, dungeon tracking and upstream guide compatibility
-        run: node --test tests/upstream-044.test.js tests/dungeons-runtime.test.js tests/ui-dungeons.test.js
+        run: node --test tests/upstream-044.test.js tests/dungeons-runtime.test.js tests/ui-dungeons.test.js tests/ui-picker.test.js tests/picker-details.test.js
+      - name: Height fallback and lift navigation
+        run: node --test --test-name-pattern='height|floor|lift|trainer|portal' tests/nav-spf.test.js tests/nav-crossings.test.js tests/nav-handoff.test.js
       - name: Spanish layout tests
         env:
           SENDA_TEST_LOCALE: esES

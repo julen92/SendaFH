@@ -16,6 +16,9 @@
 
 ## Descarga y versión
 
+La rama prepara **0.7.1-r2 beta**, una corrección del panel de guías y los nombres
+Silithus y Forjaalma. [Verificación local](docs/sendafh/0.7.1-r2/VERIFICACION.txt).
+
 **SendaFH 0.7.1 beta** está publicada para WoW Forever 1.60.1. [Descargar en CurseForge](https://www.curseforge.com/wow/addons/sendafh/files/9942677) · [Cambios de la beta](addon/SendaFH/CHANGELOG.txt)
 
 [![SendaFH 0.7.1 · Profesiones del 1 al 300 y modo libre](docs/sendafh/0.7.1/profesiones-modo-libre.webp)](https://www.curseforge.com/wow/addons/sendafh/files/9942677)

@@ -1,3 +1,13 @@
+SendaFH 0.7.1-r2 beta · Panel de guías y nombres en español
+WoW Forever 1.60.1 · 1 de diciembre de 2026
+
+• Las recompensas, los detalles y los créditos de la guía se desplazan dentro del panel. Las listas largas de los conjuntos de mazmorra ya no salen de la ventana ni tapan el botón para abrir la guía.
+• Las alternativas del conjunto se presentan por pieza. La posición de lectura se conserva al actualizar el panel y vuelve al principio al elegir otra guía.
+• Silithus vuelve a aparecer con su nombre correcto en esES y esMX. La guía del conjunto de paladín usa «Armadura Forjaalma», de acuerdo con los nombres de sus piezas.
+• La ayuda de «Omitir diálogos de una sola opción» aclara que aceptar y entregar misiones tienen sus propios ajustes.
+• Se conserva Senda Original como aspecto inicial y el progreso de los personajes. Comprobado con pruebas locales; sin abrir WoW.
+• Cerrad WoW por completo antes de sustituir las carpetas del addon y conservad vuestra carpeta WTF.
+
 SendaFH 0.7.1 beta · Profesiones, mazmorras y tarjetas de objetivos
 WoW Forever 1.60.1 · 1 de diciembre de 2026
 

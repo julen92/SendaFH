@@ -21,7 +21,7 @@
 ## Notes: Item stats for SendaFH's gear advice. Loaded on demand.
 ## Author: Forever Hispano
 ## X-License: GPL-3.0-only
-## Version: 0.7.1
+## Version: 0.7.1-r2
 ## Category: Quests
 ## LoadOnDemand: 1
 ## Dependencies: SendaFH

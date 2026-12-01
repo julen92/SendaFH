@@ -1,0 +1,74 @@
+SendaFH 0.7.1-r2 beta — Revisión del 1 de diciembre de 2026
+
+Base y alcance
+La rama sendafh se clonó en una carpeta nueva porque la copia antigua del PC
+tenía cambios locales. Base: 947842f4d2303ce473e032e7fde90099ab08fffc.
+La reconstrucción de esa base produjo el mismo SHA-256 que el archivo 9942677:
+9f58e6a76e6bd374102dd78f205d52e5d70aad72b4c7e217025e7b915772c954.
+La comparación de fitzforge/polestar v0.4.4.1...main fue idéntica (0 commits):
+https://github.com/fitzforge/polestar/compare/v0.4.4.1...main
+
+Fallos reproducidos y corregidos
+1. Las recompensas y las fichas del selector no pertenecían al ScrollFrame.
+   Las 24 piezas del conjunto de paladín desbordaban el panel y el botón.
+   Ahora recompensas, fichas, créditos y descripción comparten el área
+   desplazable; los botones quedan fijos. Se conserva el desplazamiento al
+   refrescar y se vuelve al inicio cuando se selecciona otra guía.
+2. Los grupos de alternativas de los conjuntos se presentaban como una sola
+   elección. Ahora cada grupo de piezas tiene su propio «Elige una».
+3. Dos diccionarios distribuían Silithus como Silito, aunque el catálogo
+   editable ya conservaba Silithus. Corregidos ambos diccionarios.
+4. El título del conjunto de paladín no coincidía con sus piezas. Se corrigió
+   a Armadura Forjaalma en esES y esMX.
+
+Reportes abiertos y puntos de vigilancia
+- #2 y #4: Omitir diálogos de una sola opción se aplica a PNJ sin misiones.
+  Aceptar y entregar misiones tienen opciones independientes. Las pruebas
+  existentes verifican cada interruptor y Mayús. La ayuda española aclara
+  qué desactivar para leer las misiones; no se cambian ajustes guardados.
+- #3: la guía generada para Sima Ígnea sitúa a Varimathras (2425), al aceptar
+  la misión 5725, en Entrañas: mapa 1458, 56.25 / 92.2. Ya no usa el destino
+  erróneo de Argénteos del reporte. Su Códice usa el mismo mapa.
+- Los casos de cambio de misiones a AoE comprueban mago y paladín, ambas
+  facciones, esES y esMX, el nivel/hechizo requerido, el campamento, el
+  destino de la flecha, el enemigo, las instrucciones y el regreso al capítulo.
+- Pasan los casos de avisos de grupo, objetivos de Peloescarcha y tarjetas.
+- El código conserva el tratamiento de altura y seguimiento de escaleras al
+  instructor, ascensores y portales. Sin cambios de rutas no reproducidos.
+- Una expectativa de nav-spf también fallaba en la 0.7.1 publicada: esperaba
+  que la flecha apuntara al siguiente nodo lejano, aunque Follow interpola
+  un punto cercano del mismo segmento. Se comprueban ahora la distancia y
+  la dirección del recorrido aceptado, sin cambiar el código de navegación.
+
+Validación local
+- Batería principal de CI: 551 pruebas superadas y 8 omisiones por datos de
+  referencia no incluidos en el clon; sin fallos.
+- Tras los últimos cambios: 179 pruebas de traducción, módulos, UI, aspectos,
+  conjuntos y nuevas regresiones superadas.
+- Selector: 23 pruebas superadas. Se actualizaron cinco expectativas antiguas
+  del selector para reflejar la navegación manual entre zonas iniciales,
+  el logotipo de Senda, Importar al pie y las profesiones en pestaña nueva.
+- Alturas, ascensores y portales: 10 pruebas superadas; añadidas a CI.
+- Texto: 42 pruebas por idioma superadas; repetidas las páginas de opciones
+  y el caso de la captura tras los últimos cambios.
+- Regresión nueva: los nueve conjuntos, esES/esMX, a 550, 700 y 900 puntos
+  de altura. Todas las recompensas siguen accesibles y el botón queda fijo.
+- Los renderizados se obtienen del Lua real con un cliente simulado, sin
+  abrir WoW. La caché de nombres e iconos del juego no está disponible.
+- Auditorías de traducciones y guías, e integridad de navegación superadas.
+- Paquete de 18 módulos: 1.044 combinaciones clase/facción/requisitos,
+  14 entregas de grupo y recuperación de rutas (normal, temporizador perdido,
+  respuesta tardía, error de programación, excepción y combate) superadas.
+- Migración desde 0.6.5-r3 y desde 0.7.1: 16 transiciones por origen, ambas
+  facciones y ediciones, con dos restauraciones consecutivas; se conservan
+  marcas manuales, pasos omitidos, condiciones y objetivos fijados.
+
+Límite
+No se abrió WoW. Las comprobaciones locales no sustituyen una prueba de
+desplazamiento e interacción con el cliente real. La actualización sigue
+clasificada como beta. No se cierran reportes ni se envían mensajes a terceros.
+
+Publicación
+CurseForge permite editar metadatos de un archivo aprobado, pero el formulario
+no ofrece reemplazar su ZIP. Esta corrección se identifica como 0.7.1-r2 para
+distinguirla de la 0.7.1 original y permitir que los usuarios la actualicen.

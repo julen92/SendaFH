@@ -1,6 +1,6 @@
 {
-  "version": "0.7.1",
-  "previous_version": "0.7.0",
+  "version": "0.7.1-r2",
+  "previous_version": "0.7.1",
   "channel": "beta",
   "in_game_validated": false,
   "source_sha256": "9f4e90f8fb0f2f1c207117a37c511c2f581a93600a9c11cc52f9e0b72541f381",
@@ -27,14 +27,15 @@
     "SendaFH_Nav_Kalimdor/SendaFH_Nav_Kalimdor.toc",
     "SendaFH_QuestDB/SendaFH_QuestDB.toc"
   ],
-  "published_base_sha256": "465910f0418c25afd38bd66a1e72f1c5712a97f0de63e2da95406600b917423e",
+  "published_base_sha256": "9f58e6a76e6bd374102dd78f205d52e5d70aad72b4c7e217025e7b915772c954",
   "publication_status": "not_uploaded",
-  "previous_package_sha256": "465910f0418c25afd38bd66a1e72f1c5712a97f0de63e2da95406600b917423e",
+  "previous_package_sha256": "9f58e6a76e6bd374102dd78f205d52e5d70aad72b4c7e217025e7b915772c954",
   "upstream_archive_sha256": "6db6d0dd4f1303a4e0060a541cb34bef1eb9cb8d49162601f454de58d8428918",
   "navigation_references": [
     "64ca36e190b864c36393af87f1b08b5aa9d2c913",
     "80c765a25580da382e1a55dcc9b5d6e5a915d38c"
   ],
-  "revision": 1,
-  "previous_revision": 1
+  "revision": 2,
+  "previous_revision": 1,
+  "source_commit": "947842f4d2303ce473e032e7fde90099ab08fffc"
 }

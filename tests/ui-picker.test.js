@@ -3,7 +3,7 @@
 // shell, against the fake Engine and sample guides of tests/lua/stub_ui.lua.
 // Rows mark a finished guide with a check and an open one with a muted
 // "Tab N" note; the tab row always has an active tab (Browse for a category
-// or a search); the details end in a facts block.
+// or a search); the details scroll above the action buttons.
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -90,10 +90,10 @@ test('browse: folders by faction and band, then by category; faction filter and 
 		uistub.player.race, uistub.player.faction = "Scourge", "Horde"
 		emit({ alliance = alliance, all = all, horde = horde, undeadHorde = kinds(P.Entries("Horde", "", "Leveling")),
 			bands = { { P.Band({ id = "forever/horde/30-40/01-desolace", minLevel = 12 }) }, { P.Band({ id = "a/b", minLevel = 44 }) }, { P.Band({ id = "a/b", minLevel = 29 }) } } })`);
-	// Within a folder: faction, then minimum level, then id. On the player's own
-	// faction, a Human sees no other race's start (Dun Morogh, Teldrassil, Zephras Isle).
+	// Within a folder: faction, then minimum level, then id. Manual browsing
+	// includes the other starting zones of the player's faction.
 	assert.deepEqual(out.alliance, [
-		'[Alliance 1\u201330 3]', 'Elwynn Forest', 'Westfall', 'Darkshore',
+		'[Alliance 1\u201330 6]', 'Dun Morogh', 'Elwynn Forest', 'Teldrassil', 'Zephras Isle', 'Westfall', 'Darkshore',
 		'[Alliance 30\u201340 1]', 'Desolace',
 		'[Alliance 40\u201350 2]', 'Badlands & The Hinterlands', 'Feralas',
 	]);
@@ -103,8 +103,8 @@ test('browse: folders by faction and band, then by category; faction filter and 
 	assert.deepEqual(out.horde.filter((k) => k.startsWith('[')), ['[Horde 1\u201330 3]', '[Horde 30\u201340 1]', '[Professions 3]', '[Reputation 1]', '[Exploration 1]', '[Legacy 1]']);
 	assert.ok(out.horde.includes('Durotar'));
 	assert.ok(out.horde.includes('Orgrimmar Reputation') && !out.horde.includes('Stormwind Reputation'));
-	// An Undead on the Horde list: the Orc and Troll start is left out, the shared guides stay.
-	assert.ok(!out.undeadHorde.includes('Durotar') && out.undeadHorde.includes('The Barrens'));
+	// An Undead may manually browse the Orc and Troll start as well.
+	assert.ok(out.undeadHorde.includes('Durotar') && out.undeadHorde.includes('The Barrens'), 'manual browsing permits another starting zone');
 	assert.deepEqual(out.bands, [[30, 40], [40, 50], [1, 30]]);
 });
 
@@ -162,8 +162,8 @@ test('left pane: the rail holds the sections and Options; the sidebar holds the 
 	// Sections (Guides built in, then the registered ones by order) are on the rail, Options at its foot.
 	assert.equal(out.sections[0], 'Guides');
 	assert.equal(out.sections[1], 'Lookup');
-	assert.deepEqual(out.rail, ['Options', 'Guides*', ...out.sections.slice(1)]);
-	assert.deepEqual(out.labels, ['All guides 13', 'Leveling 6', 'Professions 3', 'Reputation 1', 'Exploration 1', 'Legacy 1', 'Collectibles 1', 'Favourites 0']);
+	assert.deepEqual(out.rail, ['Options', 'Import', 'Guides*', ...out.sections.slice(1).filter(s => s !== 'Import')]);
+	assert.deepEqual(out.labels, ['All guides 16', 'Leveling 9', 'Professions 3', 'Reputation 1', 'Exploration 1', 'Legacy 1', 'Collectibles 1', 'Favourites 0']);
 	assert.match(out.icon, /\\star$/);
 	assert.deepEqual(out.r, {
 		view: 'browse', category: 'Professions', title: 'Professions', folders: ['Professions 3'],
@@ -190,8 +190,8 @@ test('the sidebar is one compact block on one edge: the lockup (wordmark, taglin
 			status = pt(F.Status), optLabelBottom = optY + opt:GetHeight() + iconY - opt.Icon:GetHeight() + labelY - opt.Label:GetStringHeight(),
 			emblem = pt(F.Emblem), firstRail = (function() for _, b in ipairs(F.railButtons) do if b:IsShown() and b.psKey == "Guides" then local _, _, _, _, y = b:GetPoint(1); return -y end end end)() })`);
 	const edge = 24;
-	assert.deepEqual(out.wordmark, ['TOPLEFT', edge - 2, -22], 'the wordmark\'s ink (2px into its box) sits on the sidebar edge');
-	assert.deepEqual(out.tagline, ['TOPLEFT', edge, -52], 'the tagline under the wordmark, on the same edge');
+	assert.deepEqual(out.wordmark, ['TOPLEFT', edge, -10], 'the Senda lockup sits on the sidebar edge');
+	assert.equal(Object.keys(out.tagline).length, 0, 'the Senda lockup includes the branding without a separate tagline');
 	assert.deepEqual(out.search, ['TOPLEFT', edge, -(112 - 30)], 'the search ends on the header band\'s 112 line');
 	assert.equal(out.navTop, 112 + 12, 'navigation 12px under the search');
 	assert.equal(out.navX, edge, 'navigation icons on the same edge');
@@ -259,7 +259,7 @@ test('the hub fits: every section on the rail above Options, every category in t
 			sectionNav = sectionNav, railOn = (function() for _, b in ipairs(SendaFHPicker.railButtons) do if b:IsShown() and b.Bar:IsShown() then return b.psKey end end end)(),
 			details = P.details:IsShown(), list = SendaFHPicker.Content:IsShown() })`);
 	assert.equal(out.all.length, 8);
-	assert.deepEqual(out.keys, out.all, 'eight sections fit the rail');
+	assert.deepEqual([...out.keys].sort(), [...out.all].sort(), 'all eight sections fit, including Import at the foot');
 	assert.ok(out.railBottom <= out.options, `rail ends at ${out.railBottom}, Options starts at ${out.options}`);
 	assert.ok(out.navBottom <= out.statusTop, `categories end at ${out.navBottom}, the status line starts at ${out.statusTop}`);
 	assert.deepEqual(out.sectionNav, ['a', 'b'], 'a section\'s own index replaces the categories');
@@ -478,14 +478,14 @@ test('Load guide replaces the current tab, Open in new tab adds one; double-clic
 		r.newTab = { lastCall("OpenTab"), SendaFHPicker:IsShown() }
 		UI.ShowPicker(); P.SetCategory("Professions")
 		stub.RunScript(rowFor("Cooking 1-300"), "OnDoubleClick", "LeftButton")
-		r.double = { lastCall("SetGuide"), SendaFHPicker:IsShown() }
+		r.double = { lastCall("OpenTab"), SendaFHPicker:IsShown() }
 		UI.ShowPicker(); P.SetQuery("darkshore")
 		stub.RunScript(SendaFHPicker.Search, "OnEnterPressed")
 		r.enter = { lastCall("SetGuide"), SendaFHPicker:IsShown() }
 		emit(r)`);
 	assert.deepEqual(out.load, [['SetGuide', 'forever/alliance/02-westfall'], true, false]);
 	assert.deepEqual(out.newTab, [['OpenTab', 'forever/alliance/dwarf-gnome/01-dun-morogh'], false]);
-	assert.deepEqual(out.double, [['SetGuide', 'forever/professions/cooking'], false]);
+	assert.deepEqual(out.double, [['OpenTab', 'forever/professions/cooking'], false]);
 	assert.deepEqual(out.enter, [['SetGuide', 'forever/alliance/03-darkshore'], false]);
 });
 

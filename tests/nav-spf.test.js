@@ -655,7 +655,11 @@ test('Z2: a path searched with the height that ends more than 30 yards above or 
 		r.close = { calls(), aim()[1] }
 		emit(r)`);
 	assert.deepEqual(out.retry, [2, true, 0], 'asked again without z; the off-floor path is not followed');
-	assert.deepEqual(out.used.slice(2), [100, -300], 'the answer without z is the arrow\'s path');
+	assert.deepEqual(out.used.slice(0, 2), ['travel', Math.round(2 * Math.hypot(100, 300))], 'the answer without z is the arrow\'s path');
+	// Follow aims partway along a long segment, rather than at its next node.
+	const [x, y] = out.used.slice(2);
+	assert.ok(x > 0 && x <= 100 && y < 0 && y >= -300 && Math.abs(3 * x + y) <= 2,
+		'the arrow follows the accepted first segment, not the rejected off-floor path');
 	assert.equal(out.within, 3, 'another goal with a height: searched with it');
 	assert.deepEqual(out.close, [3, 'travel'], '25 yards off is within 30: kept');
 });

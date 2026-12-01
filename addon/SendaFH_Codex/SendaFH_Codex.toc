@@ -20,7 +20,7 @@
 ## Title: SendaFH | Códice
 ## Notes: Buscador, mazmorras, raros y fuentes de objetos de SendaFH.
 ## Author: Forever Hispano
-## Version: 0.7.1
+## Version: 0.7.1-r2
 ## Category: Quests
 ## LoadOnDemand: 1
 ## Dependencies: SendaFH
