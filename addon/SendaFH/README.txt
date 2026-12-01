@@ -1,4 +1,4 @@
-SendaFH 0.7.1-r2 beta
+SendaFH 0.7.1-r3 beta
 Leveling guides for World of Warcraft: Forever.
 
 Install

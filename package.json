@@ -1,6 +1,6 @@
 {
   "name": "sendafh",
-  "version": "0.7.1-r2",
+  "version": "0.7.1-r3",
   "private": true,
   "description": "Leveling guides for World of Warcraft: Forever: the addon, its data pipeline and the authoring toolchain",
   "bin": {

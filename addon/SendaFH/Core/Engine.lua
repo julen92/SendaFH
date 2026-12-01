@@ -2023,6 +2023,14 @@ function Own.sectionPassed(s)
 	if not rank or rank < sec.to then return false end
 	for g, goal in ipairs(guide.steps[s].goals) do
 		if goal.t == "train" and isProfessionTrain(goal) and goalApplies(goal) and not goalDone(s, g, goal) then return false end
+		-- A crafting section cannot satisfy a step that raises its gathering skill.
+		if goal.t == "skill" and goalApplies(goal) then
+			if goal.skillLine and sec.skillLine then
+				if goal.skillLine ~= sec.skillLine then return false end
+			elseif not goal.skill or goal.skill ~= sec.skill then
+				return false
+			end
+		end
 	end
 	return true
 end

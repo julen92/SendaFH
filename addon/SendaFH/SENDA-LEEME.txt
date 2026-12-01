@@ -1,4 +1,4 @@
-SendaFH 0.7.1-r2 beta
+SendaFH 0.7.1-r3 beta
 
 Instalación y actualización
 Cierra el juego y extrae las 18 carpetas del ZIP directamente en World of Warcraft/_forever_/Interface/AddOns/.

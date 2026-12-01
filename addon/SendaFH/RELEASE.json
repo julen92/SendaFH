@@ -1,6 +1,6 @@
 {
-  "version": "0.7.1-r2",
-  "previous_version": "0.7.1",
+  "version": "0.7.1-r3",
+  "previous_version": "0.7.1-r2",
   "channel": "beta",
   "in_game_validated": false,
   "source_sha256": "9f4e90f8fb0f2f1c207117a37c511c2f581a93600a9c11cc52f9e0b72541f381",
@@ -27,15 +27,21 @@
     "SendaFH_Nav_Kalimdor/SendaFH_Nav_Kalimdor.toc",
     "SendaFH_QuestDB/SendaFH_QuestDB.toc"
   ],
-  "published_base_sha256": "9f58e6a76e6bd374102dd78f205d52e5d70aad72b4c7e217025e7b915772c954",
+  "published_base_sha256": "3338c73b5a07f5ca1a73bb3200f4b20b3759d01dcbab3e4c7f471c18bc1c9074",
   "publication_status": "not_uploaded",
-  "previous_package_sha256": "9f58e6a76e6bd374102dd78f205d52e5d70aad72b4c7e217025e7b915772c954",
+  "previous_package_sha256": "3338c73b5a07f5ca1a73bb3200f4b20b3759d01dcbab3e4c7f471c18bc1c9074",
   "upstream_archive_sha256": "6db6d0dd4f1303a4e0060a541cb34bef1eb9cb8d49162601f454de58d8428918",
   "navigation_references": [
     "64ca36e190b864c36393af87f1b08b5aa9d2c913",
     "80c765a25580da382e1a55dcc9b5d6e5a915d38c"
   ],
-  "revision": 2,
-  "previous_revision": 1,
-  "source_commit": "947842f4d2303ce473e032e7fde90099ab08fffc"
+  "revision": 3,
+  "previous_revision": 2,
+  "source_commit": "ec8f0299214fa0ef78d0f44d2e456509f5cb4bdb",
+  "upstream_hotfixes": {
+    "v0.4.4.2": [
+      "paired gathering skill progression",
+      "one-way Skyborne portal"
+    ]
+  }
 }

@@ -20,7 +20,7 @@
 ## Title: Guías de SendaFH (Horde)
 ## Notes: Routes for Horde. Loaded on demand.
 ## Author: Forever Hispano
-## Version: 0.7.1-r2
+## Version: 0.7.1-r3
 ## Category: Quests
 ## Group: SendaFH
 ## LoadOnDemand: 1

@@ -20,7 +20,7 @@
 ## Title-zhTW: SendaFH 指南 (esES)
 ## Notes-zhTW: SendaFH 指南文字。語言：西班牙語（西班牙）。僅在該語言的用戶端中按需載入。
 ## Author: Forever Hispano
-## Version: 0.7.1-r2
+## Version: 0.7.1-r3
 ## Category: Quests
 ## Group: SendaFH
 ## LoadOnDemand: 1

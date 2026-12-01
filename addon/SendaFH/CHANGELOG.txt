@@ -1,3 +1,8 @@
+SendaFH 0.7.1-r3 beta · Profesiones y portal de Cielonatos
+
+• En las profesiones combinadas, subir fabricación ya no salta los pasos pendientes de recolección.
+• La flecha conserva el portal de Dalaran a Ventormenta y descarta el trayecto inexistente en sentido contrario.
+
 SendaFH 0.7.1-r2 beta · Panel de guías y nombres en español
 WoW Forever 1.60.1 · 1 de diciembre de 2026
 

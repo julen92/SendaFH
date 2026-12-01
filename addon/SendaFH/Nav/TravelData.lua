@@ -389,7 +389,6 @@ N.RegisterTravelData({
 	-- walk-in portals, one way a -> b: id, destination name and area, ends as transports (with z), seconds (the loading screen)
 	portals = {
 		{a={"Dalaran",0,450.7,446.2,1416,12.04,56.21,"e",279,110.7},area=1519,b={"Stormwind City",0,-8999.8,856.4,1453,49.87,86.67,"l",1519,29.6},faction=1,id="portal-skyborne-stormwind",name="Stormwind City",race="Skyborne",seconds=6.5},
-		{a={"Wizard's Sanctum",0,-9003.4,853.5,1453,50.04,86.98,"l",nil,29.6},area=279,b={"Dalaran",0,450.7,446.2,1416,12.04,56.21,"e",279,110.7},faction=1,id="portal-skyborne-dalaran",name="Dalaran",race="Skyborne",seconds=6.5},
 		{a={"Sanath Lim-yo",1,3648,-4702.7,1447,28.11,50.09,"e",nil,121.1},area=0,b={"Azshara Tower",1,3778,-4612,1447,26.33,46.25,"e",nil,227.3},id="portal-azshara-tower",name="Azshara Tower",npc="Sanath Lim-yo",seconds=5},
 		{a={"Nyrill",1,3777.1,-4619.2,1447,26.47,46.27,"e",nil,227.4},area=0,b={"Sanath Lim-yo's camp",1,3641,-4702,1447,28.1,50.3,"e",nil,120.9},id="portal-azshara-tower-down",name="Sanath Lim-yo's camp",npc="Nyrill",seconds=5},
 		{a={"Shrine of Akir",2991,3089.5,584.5,2521,65.56,50.34,"l",16629,844.3},area=16630,b={"Rohashi Spires",2991,3079.8,426.5,2521,68.4,50.6,"l",16630},id="portal-rohashi-spires",name="Rohashi Spires",seconds=5},

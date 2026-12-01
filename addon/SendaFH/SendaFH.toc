@@ -22,9 +22,9 @@
 ## Author: Forever Hispano
 ## X-License: GPL-3.0-only
 ## X-Website: https://github.com/julen92/SendaFH
-## X-SendaFH-Version: 0.7.1-r2
-## X-SendaFH-Review: 0.7.1-r2-beta
-## Version: 0.7.1-r2
+## X-SendaFH-Version: 0.7.1-r3
+## X-SendaFH-Review: 0.7.1-r3-beta
+## Version: 0.7.1-r3
 ## Category: Quests
 ## IconTexture: Interface\AddOns\SendaFH\Media\UI\logo
 ## OptionalDeps: EllesmereUI, TomTom

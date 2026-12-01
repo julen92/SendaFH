@@ -20,7 +20,7 @@
 ## Title-zhTW: SendaFH 導航（卡林多）
 ## Notes-zhTW: SendaFH 的一部分：為箭頭提供步行路線，採用 SendaFH 自己的尋路，源自 Shortest Path Forever 的尋路（Cillian Berragan，github.com/cjber/shortest-path-forever，經其許可使用）。按需載入。
 ## Author: Forever Hispano
-## Version: 0.7.1-r2
+## Version: 0.7.1-r3
 ## Category: SendaFH
 ## Group: SendaFH
 ## LoadOnDemand: 1

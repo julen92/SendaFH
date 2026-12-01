@@ -241,3 +241,38 @@ test('the dungeon HUD displays loot and live objective counts and follows the vi
 	}).emitted;
 	assert.equal(result,false);
 });
+
+test('crafting skill cannot skip a paired gathering step', () => {
+    const [positions] = run(`
+        assert(loadfile(${file('SendaFH_Guides/Pack.lua')}))("SendaFH_Guides", {})
+        local w, E = stub.world, ns.Engine
+        w.learnSkill(171,"Alchemy",225,300)
+        w.learnSkill(182,"Herbalism",1,75)
+        local id = "forever/test/paired-gathering"
+        assert(ns.RegisterGuide({id=id,pack="guides",title="Pair",zone=1453,
+            sections={{skill="Alchemy",skillLine=171,from=1,to=75}},
+            steps={{section=1,goals={{t="skill",skill="Herbalism",skillLine=182,level=15}}},
+                   {goals={{t="task",text="Continue"}}}}}))
+        assert(E.SetGuide(id)); stub.advance(0.5)
+        local before=E.GetStepIndex()
+        w.skillUp(182,15); stub.advance(0.5)
+        emit({before,E.GetStepIndex()})
+    `);
+    assert.deepEqual(positions,[1,2]);
+});
+
+test('the shipped Skyborne portal only leads from Dalaran to Stormwind', () => {
+    const [directions] = run(`
+        local found={}
+        local N={RegisterCrossings=function() end,RegisterTravelData=function(data)
+            for _,p in ipairs(data.portals) do
+                if p.id=="portal-skyborne-stormwind" or p.id=="portal-skyborne-dalaran" then
+                    found[#found+1]={p.a[1],p.b[1]}
+                end
+            end
+        end}
+        assert(loadfile(${file('SendaFH/Nav/TravelData.lua')}))("SendaFH",{Nav=N})
+        emit(found)
+    `);
+    assert.deepEqual(directions,[['Dalaran','Stormwind City']]);
+});
