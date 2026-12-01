@@ -20,7 +20,7 @@
 ## Title-zhTW: SendaFH 指南
 ## Notes-zhTW: SendaFH 的升級、專業、聲望與收藏指南。
 ## Author: Forever Hispano
-## Version: 0.6.6
+## Version: 0.7.1
 ## Category: Quests
 ## Dependencies: SendaFH
 ## X-SendaFH-Parts: Alliance, Horde, Orc, Dwarf, Gnome, Troll
@@ -33,4 +33,6 @@
 Pack.lua
 MapFrames.lua
 Guides.lua
+Polestar044.lua
+Professions044.lua
 AoE.lua

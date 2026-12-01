@@ -426,6 +426,7 @@ function UI.GoalSubline(goal, shownMap, noParty, noMissing, concise, noEscort)
 	if starter then parts[#parts + 1] = starter end
 	-- A hearth goal while the Hearthstone waits: the time left (#576).
 	if goal.hearthText then parts[#parts + 1] = goal.hearthText end
+	if goal.handInTitle then parts[#parts + 1] = goal.handInTitle end
 	-- A grey accept "Skip grey quests" keeps, and the quest it opens.
 	if goal.keptGreyText and goal.status ~= "skipped" then parts[#parts + 1] = goal.keptGreyText end
 	local source = UI.SourceLine(goal)
@@ -514,8 +515,9 @@ end
 -- "7/10" at the row's right edge, or nil. A lone 0/1 says nothing a
 -- checkmark does not; ranks and reputation carry their numbers on the bar.
 function UI.GoalProgress(goal)
+	if goal.multipleObjectives then return nil end
 	local p = goal.progress
-	if type(p) == "table" and type(p.max) == "number" and p.max > 1 then
+	if type(p) == "table" and type(p.max) == "number" and (p.max > 1 or (p.max == 1 and goal.t == "complete" and goal.oi)) then
 		local kind = barKind(goal)
 		if kind == "skill" or kind == "rep" or kind == "wait" then return nil end
 		return format("%d/%d", p.cur or 0, p.max)
@@ -599,10 +601,3 @@ function UI.StepHidden(i)
  local _, hidden = E.StepNumber(i)
  return hidden == true
 end
-
-ns.OnInit(function()
-	if ns.IsNewAccount() then
-		local settings = ns.DB().settings
-		if not (settings.qol and settings.qol.targetSimple ~= nil) then ns.Set("qol.targetSimple", false) end
-	end
-end)

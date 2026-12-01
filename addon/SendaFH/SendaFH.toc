@@ -22,9 +22,9 @@
 ## Author: Forever Hispano
 ## X-License: GPL-3.0-only
 ## X-Website: https://github.com/julen92/SendaFH
-## X-SendaFH-Version: 0.6.6
-## X-SendaFH-Review: walking-guides-dungeon-sets-066
-## Version: 0.6.6
+## X-SendaFH-Version: 0.7.1
+## X-SendaFH-Review: 0.7.1-beta
+## Version: 0.7.1
 ## Category: Quests
 ## IconTexture: Interface\AddOns\SendaFH\Media\UI\logo
 ## OptionalDeps: EllesmereUI, TomTom

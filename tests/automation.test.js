@@ -53,7 +53,7 @@ test('accepts a quest the current step wants, and nothing else', () => {
 	assert.deepEqual(out, { calls: ['AcceptQuest 783 nil'], onQuest: true, other: true, step: 2 });
 });
 
-test('accepts within the current and next two steps only', () => {
+test('does not accept quests several steps ahead', () => {
 	const [out] = run({
 		script: `
 			w.questDetail(1, 33)      -- step 3: current + 2
@@ -63,7 +63,7 @@ test('accepts within the current and next two steps only', () => {
 			emit(c)
 		`,
 	});
-	assert.deepEqual(out, ['AcceptQuest 33 nil']);
+	assert.equal(Object.keys(out).length, 0);
 });
 
 test('reading ahead with Next still accepts the quests of the step the player is on', () => {

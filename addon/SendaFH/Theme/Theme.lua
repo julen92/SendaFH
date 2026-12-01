@@ -320,7 +320,7 @@ end
 
 SKIN_PALETTES.polestar = SCHEMES.dusk
 Theme.SKIN_PALETTES = SKIN_PALETTES
-Theme.SKIN_ORDER = { "polestar", "atlas", "sendafh", "halo", "hearth", "forever", "blizzard", "classic" }
+Theme.SKIN_ORDER = { "sendafh", "polestar", "atlas", "vellum", "forever" }
 -- The skins drawn in game colours and controls (the client's check boxes,
 -- sliders, red buttons, the game font with its hard shadow).
 local GAME_SKINS = { hearth = true, forever = true, blizzard = true, classic = true }
@@ -572,8 +572,8 @@ function Theme.RequestedSkinKey()
 	return SKIN_PALETTES[k] and k or "sendafh"
 end
 
-function Theme.SkinKey()
-	local k = Theme.RequestedSkinKey()
+function Theme.SkinKey(key)
+	local k = key or Theme.RequestedSkinKey()
 	-- These kits use Forever atlases / retail texture sheets absent in Era.
 	-- Resolve the whole kit (paint, metrics and controls) to native Classic
 	-- art, without overwriting the player's preference for a Forever login.
@@ -591,19 +591,35 @@ function Theme.GameSkin(key)
 	return GAME_SKINS[key or Theme.SkinKey()] or false
 end
 
+-- Keep names and rendering for older saved choices. Only the current one
+-- joins the short list, so opening the picker never changes a preference.
+local skinNames = {}
+for _, look in ipairs(conceptLooks) do skinNames[look.id] = look.name end
+skinNames.sendafh = "Senda " .. ns.L["Original"]
+skinNames.polestar = "Polestar"
+skinNames.atlas = ns.L["Senda · Atlas"]
+skinNames.vellum = ns.L["Parchment"]
+skinNames.halo = ns.L["Halo"]
+skinNames.hearth = ns.L["Hearth"]
+skinNames.forever = ns.L["WoW Forever"]
+skinNames.blizzard = ns.L["Blizzard"]
+skinNames.classic = ns.L["Classic"]
+
 function Theme.SkinChoices()
-	local out = {
-		{ value = "polestar", text = "Polestar" },
-		{ value = "atlas", text = ns.L["Senda · Atlas"] },
-		{ value = "sendafh", text = "Senda " .. ns.L["Original"] },
-		{ value = "halo", text = ns.L["Halo"] },
-		{ value = "hearth", text = ns.L["Hearth"] },
-		{ value = "forever", text = ns.L["WoW Forever"] },
-		{ value = "blizzard", text = ns.L["Blizzard"] },
-		{ value = "classic", text = ns.L["Classic"] },
-	}
-	for _, look in ipairs(conceptLooks) do out[#out + 1] = { value = look.id, text = look.name } end
-	return out
+	local choices = {}
+	local saved = Theme.RequestedSkinKey()
+	local active = Theme.SkinKey(saved)
+	local listed = false
+	for _, id in ipairs(Theme.SKIN_ORDER) do
+		local kit = Theme.SkinKey(id)
+		-- On Era, Forever and Blizzard both draw Classic. Show it once,
+		-- keeping the saved value so both pickers highlight the right row.
+		local value = kit == active and saved or kit
+		choices[#choices + 1] = { value = value, text = skinNames[kit] }
+		if value == saved then listed = true end
+	end
+	if not listed then choices[#choices + 1] = { value = saved, text = skinNames[active] } end
+	return choices
 end
 
 function Theme.LayoutId() return get("ui.guideLayout") == "atlas" and "atlas" or "" end
@@ -613,13 +629,13 @@ function Theme.LayoutPresets()
 end
 
 function Theme.SkinInfo(id)
-	for _, choice in ipairs(Theme.SkinChoices()) do
-		if choice.value == id then return { name = choice.text } end
-	end
+	if skinNames[id] then return { name = skinNames[Theme.SkinKey(id)] } end
 end
 
 -- Reuse the miniature when the pointer moves between skins.
 function Theme.DrawSkinCard(card, id)
+	if not skinNames[id] then return end
+	id = Theme.SkinKey(id)
 	local p = SKIN_PALETTES[id]
 	if id == Theme.SkinKey() then
 		p = Theme.Palette()

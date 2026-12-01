@@ -57,11 +57,9 @@
 --      Sparkles) as cards each previewing it;
 --   6. look: a large live preview of the look under the pointer or the
 --      gamepad's focus, else the one in use, with its name and what it is
---      beside it, over the looks (ui.skin, Theme.SkinChoices) as picture
---      cards, the built-in ones and the concept looks apart, each drawn by
---      the settings' skin picker (Theme.DrawSkinCard: SendaFH_Options, and
---      the skin addons, load when the page first shows; without them the
---      window itself is the preview); the colour scheme (ui.scheme) as
+--      beside it, over one row of skin previews (Theme.SkinChoices and
+--      Theme.DrawSkinCard), including an older saved look when relevant;
+--      the colour scheme (ui.scheme) as
 --      preview cards in each scheme's own colours while the house look is
 --      on (not a skin that brings its own grounds); the gamepad's button
 --      names (gamepad.glyphs) while a gamepad is in use;
@@ -1504,22 +1502,10 @@ do
 	local CAPTION_GAP = 14
 	local SKULL = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_8"
 	local SKULL_SIZE = 18
-	local ITEM = 2834 -- Embalming Ichor, which Rot Hide Mongrels drop for Graverobbers
-
-	-- The preview's step: two names of Tirisfal Glades from the game's data, as
-	-- the settings' Buttons page names them, the first with the item it drops
-	-- for the step (Graverobbers, 358) and both with their counts. Their ids
-	-- give the rows the creature's face where the client draws one.
-	local function itemName()
-		local C = C_Item
-		local n = C and C.GetItemNameByID and C.GetItemNameByID(ITEM)
-		if not n and GetItemInfo then n = GetItemInfo(ITEM) end
-		return known(n) or L["Embalming Ichor"]
-	end
 	local function demo()
 		return {
-			{ name = L["Rot Hide Mongrel"], verb = "kill", id = 1675, cur = 2, max = 5, item = itemName() },
-			{ name = L["Scarlet Warrior"], verb = "kill", id = 1535, cur = 4, max = 10 },
+			{ name = L["Rot Hide Mongrel"], id = 1675, cur = 2, max = 5 },
+			{ name = L["Scarlet Warrior"], id = 1535, cur = 4, max = 10 },
 		}
 	end
 
@@ -1556,17 +1542,27 @@ do
 		local on = ns.Get("qol.targetButton")
 		local simple = ns.Get("qol.targetSimple")
 		local key = GetBindingKey and GetBindingKey("CLICK SendaFHTargetButton:LeftButton")
-		local room = simple and 28 or 50
+		local room = simple and 36 or 66
 		for i, row in ipairs(stage.rows) do
-			row:SetShown(not simple or i == 1)
-			row:SetWidth(simple and not ns.Get("qol.targetPlate") and 26 or 176)
-			row.label:SetShown(not simple or ns.Get("qol.targetPlate"))
+			row:SetShown(not simple)
 			row:SetAlpha(on and 1 or 0.35)
 			row:ClearAllPoints()
-			row:SetPoint("TOP", stage, "TOP", 0, -PAD - (extra or 0) / 2 - (i - 1) * 26)
+			row:SetPoint("TOP", stage, "TOP", 0, -PAD - (extra or 0) / 2 - (i - 1) * 34)
 		end
-		stage.Skull:SetShown(on and ns.Get("qol.markTarget") and stage.rows[1] ~= nil)
-		if stage.rows[1] then stage.Skull:SetPoint("LEFT", stage.rows[1], "RIGHT", 4, 0) end
+		if stage.compact then
+			local label = ns.Get("qol.targetPlate")
+			stage.compact:SetShown(simple)
+			stage.compact:SetAlpha(on and 1 or 0.35)
+			stage.compact.Label:SetShown(label)
+			stage.compact:ClearAllPoints()
+			stage.compact:SetPoint("TOP", stage, "TOP", label and -(stage.compact.Label:GetStringWidth() + 8) / 2 or 0, -PAD - (extra or 0) / 2)
+		end
+		local current = simple and stage.compact or stage.rows[1]
+		stage.Skull:SetShown(on and ns.Get("qol.markTarget") and current ~= nil)
+		if current then
+			stage.Skull:ClearAllPoints()
+			stage.Skull:SetPoint("RIGHT", current, "LEFT", -4, 0)
+		end
 		stage.Caption:SetText(caption(on, simple, key))
 		local capY = PAD + floor(extra / 2) + room + CAPTION_GAP
 		stage.Caption:ClearAllPoints()
@@ -1580,6 +1576,8 @@ do
 		paintOutline(stage, Theme.Wash("border"))
 		local r, g, b = Theme.Color("scrim")
 		stage.Ground:SetVertexColor(r, g, b, 1)
+		for _, row in ipairs(stage.rows) do row.repaint() end
+		if stage.compact then stage.compact.repaint() end
 		if stage.psLaid then layStage(stage, stage.psExtra or 0) end
 	end
 
@@ -1605,7 +1603,9 @@ do
 			stage.rows = {}
 			if B and B.PreviewTarget then
 				for i, g in ipairs(demo()) do
-					stage.rows[i] = B.PreviewTarget(stage, g.name, { id = g.id, item = i == 1 and ITEM or nil })
+					local data = { id = g.id, selected = i == 1, progress = g.cur .. "/" .. g.max }
+					stage.rows[i] = B.PreviewTarget(stage, g.name, data)
+					if i == 1 then stage.compact = B.PreviewCompactTarget(stage, g.name, data) end
 				end
 			end
 			W.Painter(stage, paintStage)
@@ -2356,31 +2356,18 @@ PAGES[#PAGES + 1] = {
 -- What the window and the gamepad need of the look page.
 local loadLooks, previewLook, paintLookRow
 do
-	-- The looks (ui.skin): Theme.SkinChoices, the built-ins and then the skin
-	-- addons (which it loads), as picture cards in two groups (Built in, then
-	-- the concept looks the skin addons bring), six to a row: each the look's
-	-- own guide window in miniature, drawn by the settings' skin picker
-	-- (Theme.DrawSkinCard, SendaFH_Options, as the Theme page draws its
-	-- cards), its name under it; the one in use in the accent outline with an
-	-- accent edge along its foot. Over them, the live preview: the look under
-	-- the pointer or the gamepad's focus, else the one in use, large (the
-	-- guide window with a step, the arrow and a button, in the scheme in use),
-	-- its name and what it is beside it. Without that addon the window itself
-	-- shows the look once picked. None of it loads before the page first
-	-- shows: the grid keeps room for three rows, so the window's height does
-	-- not wait for it. A click puts the look on, and every SendaFH window,
-	-- this one with it, wears it at once; right-click (or the gamepad's Y)
-	-- puts the house look back.
+	-- One row of looks, including an older saved skin while it is in use.
+	-- Hover previews the colours; right-click restores Senda Original.
 	local PREVIEW_W, PREVIEW_ART_H = 256, 144
 	local SIDE_X = PREVIEW_W + 20
-	local LOOK_COLS, LOOK_GAP, LOOK_THUMB_H, LOOK_NAME_H, LOOK_RESERVE = 6, 8, 40, 20, 1
-	local LOOK_W = floor((CW - LOOK_GAP * (LOOK_COLS - 1)) / LOOK_COLS)
+	local LOOK_GAP, LOOK_THUMB_H, LOOK_NAME_H = 8, 40, 20
 	local LOOK_H = 4 + LOOK_THUMB_H + LOOK_NAME_H
 
-	-- What each built-in look is; a skin addon says it itself (its desc).
+	-- Short descriptions beside the large preview.
 	local LOOK_LINES = {
 		sendafh = L["The original Forever Hispano colours."],
 		atlas = L["Senda maps and parchment."],
+		vellum = L["Dark lettering on light parchment."],
 		polestar = L["Polestar night sky and constellation header."],
 		halo = L["No frame, a soft dark veil."],
 		hearth = L["An inn by the fire: warm wood, ember light, parchment text."],
@@ -2401,7 +2388,7 @@ do
 
 	-- The look in use (a saved look whose addon is gone draws the house look).
 	local function lookInUse()
-		return Theme.SkinId and Theme.SkinId() or Theme.SkinKey()
+		return Theme.RequestedSkinKey()
 	end
 
 	-- Draws look `id` in the preview, with its name and line under it (once:
@@ -2411,7 +2398,7 @@ do
 		p.psPreviewed = id
 		local info = Theme.SkinInfo and Theme.SkinInfo(id)
 		p.PreviewName:SetText(info and info.name or id)
-		p.PreviewLine:SetText(LOOK_LINES[id] or (info and known(info.desc)) or "")
+		p.PreviewLine:SetText(LOOK_LINES[Theme.SkinKey(id)] or (info and known(info.desc)) or "")
 		local drawn = false
 		if Theme.DrawSkinCard and info then
 			drawn = pcall(Theme.DrawSkinCard, p.Preview.Art, id)
@@ -2467,13 +2454,13 @@ do
 	-- A look's card: its miniature over its name.
 	local function lookRow(p)
 		local r = CreateFrame("Button", nil, p)
-		r:SetSize(LOOK_W, LOOK_H)
+		r:SetHeight(LOOK_H)
 		W.Fill(r, "panel", "BACKGROUND", -6)
 		W.Hover(r)
 		outline(r)
 		r.Art = CreateFrame("Frame", nil, r)
 		r.Art:SetPoint("TOPLEFT", r, "TOPLEFT", 4, -4)
-		r.Art:SetSize(LOOK_W - 8, LOOK_THUMB_H)
+		r.Art:SetHeight(LOOK_THUMB_H)
 		if r.Art.SetClipsChildren then r.Art:SetClipsChildren(true) end
 		r.Name = W.Text(r, "small", "textDim")
 		r.Name:SetPoint("TOPLEFT", r.Art, "BOTTOMLEFT", 2, 0)
@@ -2536,12 +2523,8 @@ do
 			p.PreviewLine = para(p, "note", "textDim", CW - SIDE_X, 3)
 			p.PreviewHint = para(p, "note", "textMuted", CW - SIDE_X, 3)
 			p.PreviewHint:SetText(L["Point at a look to see it here; click it to wear it."])
-			p.BuiltTitle = W.Text(p, "caption", "textMuted")
-			p.BuiltTitle:SetText(L["Built in"])
-			-- The concept looks the skin addons bring stay in Settings, Theme
-			-- (the one in use shows with the built-ins).
-			p.MoreLooks = para(p, "note", "textMuted", CW, 2)
-			p.MoreLooks:SetText(L["More concept looks are in Settings, Theme."])
+			p.SkinsTitle = W.Text(p, "caption", "textMuted")
+			p.SkinsTitle:SetText(L["Skin"])
 			buildSchemes(p)
 			F.Glyphs = optionGroup(p, { title = L["Button names"],
 				note = L["The names and shapes SendaFH shows for your gamepad's buttons. Automatic reads them off the gamepad."],
@@ -2598,45 +2581,27 @@ do
 			place(p.PreviewHint, SIDE_X, sy)
 			sy = house and laySchemes(p, SIDE_X, sy, CW - SIDE_X, true, 3) or laySchemes(p, SIDE_X, sy, CW - SIDE_X, false, 3) + p.PreviewHint:GetStringHeight()
 			local y = max(PREVIEW_ART_H, sy) + 16
-			-- The cards, once the page has shown (the looks load then): the
-			-- built-ins (and a concept look in use), then a line on the others.
 			local choices = looksLoaded and Theme.SkinChoices() or {}
-			local list, more = {}, false
-			local using = lookInUse()
-			for _, ch in ipairs(choices) do
-				if not ch.addon or ch.value == using then list[#list + 1] = ch else more = true end
-			end
-			local top = y
-			p.BuiltTitle:SetShown(#list > 0)
-			if #list > 0 then
-				place(p.BuiltTitle, 0, y)
-				y = y + 18
-				for k, ch in ipairs(list) do
-					local r = F.Skins[k] or lookRow(p)
-					F.Skins[k] = r
-					r.psLook = ch.value
-					r.Name:SetText(ch.text)
-					W.FitText(r.Name, LOOK_W - 12)
-					local col, row = (k - 1) % LOOK_COLS, floor((k - 1) / LOOK_COLS)
-					place(r, col * (LOOK_W + LOOK_GAP), y + row * (LOOK_H + LOOK_GAP))
-					if Theme.DrawSkinCard then
-						-- fit: the whole window shrunk to the thumbnail, not the
-						-- Theme page's crop at a legible scale.
-						pcall(Theme.DrawSkinCard, r.Art, ch.value, nil, true)
-					end
+			p.SkinsTitle:SetShown(#choices > 0)
+			if #choices > 0 then
+				place(p.SkinsTitle, 0, y)
+				local width = floor((CW - LOOK_GAP * (#choices - 1)) / #choices)
+				for i, choice in ipairs(choices) do
+					local r = F.Skins[i] or lookRow(p)
+					F.Skins[i] = r
+					r.psLook = choice.value
+					r:SetWidth(width)
+					r.Art:SetWidth(width - 8)
+					r.Name:SetText(choice.text)
+					W.FitText(r.Name, width - 12)
+					place(r, (i - 1) * (width + LOOK_GAP), y + 18)
+					Theme.DrawSkinCard(r.Art, choice.value)
 					r:Show()
 					paintLookRow(r)
 				end
-				y = y + math.ceil(#list / LOOK_COLS) * (LOOK_H + LOOK_GAP) - LOOK_GAP + 8
 			end
-			for k = #list + 1, #F.Skins do F.Skins[k]:Hide() end
-			-- Room for the grid before the looks load, so the height does not wait for them.
-			y = max(y, top + LOOK_RESERVE * (LOOK_H + LOOK_GAP) + 18 + 8)
-			p.MoreLooks:SetShown(more)
-			if more then
-				place(p.MoreLooks, 0, y)
-				y = y + p.MoreLooks:GetStringHeight() + 12
-			end
+			for i = #choices + 1, #F.Skins do F.Skins[i]:Hide() end
+			y = y + 18 + LOOK_H + 8
 			y = layGroup(F.LayoutPick, y + 6, true) + 14
 			local pad = gamepadShown()
 			y = layGroup(F.Glyphs, pad and y + 18 or y, pad) + 14

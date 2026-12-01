@@ -363,7 +363,7 @@ test('settings apply live: scale, opacity, lock, compact, upcoming, shown', () =
 	assert.equal(out.alpha, 0.5);
 	assert.equal(out.grip, false, 'locked: no resize grip');
 	assert.equal(out.movedWhileLocked, false);
-	assert.deepEqual({ ...out.compact, h: undefined }, { strip: false, after: false, tip: false, rows: 3, foot: true, h: undefined },
+	assert.deepEqual({ ...out.compact, h: undefined }, { strip: true, after: false, tip: false, rows: 3, foot: true, h: undefined },
 		'compact keeps the navigator, the focus goals and the progress bar');
 	assert.ok(out.compact.h < out.h0, 'compact mode is shorter');
 	assert.deepEqual(out.upcoming, [4, 5, 7, 8]);
@@ -393,7 +393,7 @@ test('dragging saves the position; the grip resizes width within bounds', () => 
 			polling = GF.grip:GetScript("OnUpdate") ~= nil, point = { F:GetPoint(1) } })`);
 	assert.equal(out.moving, true);
 	assert.deepEqual(out.pos, [1500, out.top], 'saved as the top-left corner');
-	assert.equal(out.live, 460, 'width follows the cursor while dragging');
+	assert.equal(out.live, 474, 'width follows the cursor while dragging');
 	assert.equal(out.width, 560, 'and is clamped to the maximum');
 	assert.equal(out.polling, false, 'no OnUpdate once released');
 	assert.equal(out.point[0], 'TOPLEFT');
@@ -1082,8 +1082,8 @@ test('a collect whose line already names its source has no source line under it;
 test('a quest to complete with several objectives lists the open ones under it, before its note', () => {
 	const [out] = run(`
 		local goal = { t = "complete", quest = 747, status = "active", progress = { cur = 3, max = 14, kind = "count" },
-			objectives = { "Plainstrider Meat: 3/7", "Plainstrider Feathers: 0/7" }, note = "Plainstriders roam the grass" }
-		emit({ sub = UI.GoalSubline(goal), count = UI.GoalProgress(goal) })`);
+			multipleObjectives = true, objectives = { "Plainstrider Meat: 3/7", "Plainstrider Feathers: 0/7" }, note = "Plainstriders roam the grass" }
+		emit({ sub = UI.GoalSubline(goal), count = UI.GoalProgress(goal) or false })`);
 	assert.equal(out.sub, 'Plainstrider Meat: 3/7  \u00b7  Plainstrider Feathers: 0/7  \u00b7  Plainstriders roam the grass');
-	assert.equal(out.count, '3/14');
+	assert.equal(out.count, false);
 });

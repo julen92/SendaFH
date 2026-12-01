@@ -371,9 +371,9 @@ do
 					title = "{area:135}",
 					note = "{area:135} is the troll cave in the hills south-west of {area:137}. Ice Claw Bears, Elder Crag Boars and Snow Leopards you kill on the way count for {npc:1374}. Kill Headhunters at its mouth and walk through to its far end.",
 					goals = {
-						{ t = "complete", quest = 287, title = "Frostmane Hold", objs = { { text = "Frostmane Headhunter", count = 5 }, { text = "Fully explore Frostmane Hold", count = 1 } }, map = 1426, x = 22.8, y = 52.06, f = "e", only = { questRaces = 77, questRaceHigh = 1 } },
+						{ t = "kill", quest = 287, title = "Frostmane Hold", target = "Frostmane Headhunter", npc = 1123, count = 5, oi = 1, lvl = 9, map = 1426, x = 25.5, y = 50.86, z = 391.6, f = "e", only = { questRaces = 77, questRaceHigh = 1 } },
 						{ t = "goto", text = "{area:135}", area = 135, map = 1426, x = 22.8, y = 52.1, f = "e" },
-						{ t = "complete", quest = 287, title = "Frostmane Hold", objs = { { text = "Frostmane Headhunter", count = 5 }, { text = "Fully explore Frostmane Hold", count = 1 } }, map = 1426, x = 22.8, y = 52.06, f = "e", only = { questRaces = 77, questRaceHigh = 1 } },
+						{ t = "complete", quest = 287, title = "Frostmane Hold", oi = 2, area = 135, map = 1426, x = 21.3, y = 54.2, z = 400, f = "e", only = { questRaces = 77, questRaceHigh = 1 } },
 					},
 				},
 				{

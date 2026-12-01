@@ -1,6 +1,13 @@
-SendaFH 0.6.6 - Canal: beta
+SendaFH 0.7.1 beta
 
-Cierra WoW y extrae todos los modulos en Interface/AddOns.
-Conserva WTF/SavedVariables. Consulta CHANGELOG.txt.
-Validacion en juego registrada: False
-Empaquetar no sustituye las pruebas del addon.
+Instalación y actualización
+Cierra el juego y extrae las 18 carpetas del ZIP directamente en World of Warcraft/_forever_/Interface/AddOns/.
+Al terminar, el archivo SendaFH.toc debe estar en AddOns/SendaFH/. Conserva la carpeta WTF, donde WoW guarda tu progreso y tus ajustes.
+
+Profesiones y tarjetas de objetivos
+Abre /senda guias y elige Profesiones. Con la interfaz bloqueada, mantén Mayús y arrastra una tarjeta para moverla. Con la interfaz desbloqueada basta con arrastrar.
+
+Guías de misiones y AoE
+Los magos y paladines pueden elegir su ruta al iniciar el personaje. Escribe /senda leveo para volver a elegirla. Si eliges AoE, sigue las misiones hasta que puedas pasar a los campamentos. La guía te indicará el enemigo, el lugar y el nivel objetivo.
+
+Lee CHANGELOG.txt para consultar los cambios de esta beta.

@@ -12820,6 +12820,7 @@ add("esES", "object", {
 [180900]="banco de bocanegra graso",
 [180901]="Restos de un naufragio",
 [180902]="Banco de pargos de fuego",
+[673101]="Huevo de tarántula",
 })
 add("esES", "object", {
 [180905]="Jarra festiva",
@@ -35623,4 +35624,12 @@ add("esES", "objective", {
 [8519]="Aprende todo lo que puedas del pasado y habla con Anacronos en las Cavernas del Tiempo de Tanaris.|n",
 [9264]="Recoge 3 piedras necróticas apagadas de la Plaga fuera de Cima del Trueno e investiga los círculos rúnicos que hay cerca de su campamento.",
 [92401]="Level 22 Investiga la desaparición de Edward Tejecorazón en las Ruinas de Lordaeron.",
+})
+
+-- Missing localized game names used by the 0.4.4 profession and Dungeon Set 2 guides.
+add("esES", "object", {
+[179486]="Baúl maltrecho",
+[179487]="Baúl con marcas de agua",
+[179492]="Baúl abollado",
+[180466]="Piedra de viento superior",
 })

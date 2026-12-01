@@ -103,6 +103,54 @@ test('upgrading keeps a picked skin and scheme when the setup is reopened or ski
 	assert.deepEqual(result, { skin: 'polestar', scheme: 'aurora', tabPreserved: true });
 });
 
+// An existing account may use a skin retired from the picker. Its sixth
+// card lasts until the player explicitly switches looks.
+for (const [client, savedSkin, visible, selected, resolved] of [
+	['forever', 'umbra', 6, 'Umbra', 'umbra'],
+	['era', 'blizzard', 5, 'Classic', 'classic'],
+]) {
+	test(`the ${client} picker preserves the saved ${savedSkin} look`, () => {
+		const [out] = run(`
+			local ns, T = SendaFH, SendaFH.Theme
+			ns.Compat.GetClientInfo = function() return { kind = "${client}" } end
+			local char = ns.CharState()
+			local active = char.activeTab
+			Wel.Show("look")
+			local f = SendaFHWelcome
+			local count, card = 0, nil
+			for _, r in ipairs(f.Skins) do
+				if r:IsShown() then
+					count = count+1
+					if r.psSelected then assert(not card); card = r end
+				end
+			end
+			assert(count == ${visible} and card.psLook == "${savedSkin}")
+			assert(card.Name:GetText() == "${selected}" and T.SkinKey() == "${resolved}")
+			f.Skip:Click()
+			ns.UI.ShowOptions("appearance")
+			local O = ns.UI.Options
+			O.Select("appearance", "Windows")
+			local picker = O.Controls("appearance", "Windows")["ui.skin"]
+			assert(picker.Button.Label:GetText() == "${selected}")
+			picker.Button:Click()
+			local names = {}
+			for _, r in ipairs(SendaFHMenu.rows) do
+				if r:IsShown() then names[#names+1] = r.Text:GetText() end
+			end
+			assert(#names == count and names[count] == "${selected}")
+			assert(ns.Get("ui.skin") == "${savedSkin}")
+			SendaFHMenu.rows[1]:Click()
+			Wel.Show("look")
+			local list = T.SkinChoices()
+			assert(#list==5 and list[1].value=="sendafh")
+			assert(f.Skins[1].psSelected and (not f.Skins[6] or not f.Skins[6]:IsShown()))
+			emit({skin=T.SkinKey(), active=char.activeTab==active})`,
+		{ saved: `SendaFHDB={schema=1,settings={ui={skin="${savedSkin}"}}}
+			SendaFHCharDB={schema=1,welcomeSeen=1,activeTab=1}` });
+		assert.deepEqual(out, {skin: 'sendafh', active: true});
+	});
+}
+
 test('a later login of a character that has seen it does not show it', () => {
 	const [out] = run('stub.advance(10)\nemit({ shown = shown() })', { saved: `${ACCOUNT_SEEN}\n${CHAR_SEEN}` });
 	assert.equal(out.shown, false);

@@ -8,6 +8,7 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+
 const { runAddon } = require('./helpers/lua');
 const { namesPack } = require('./helpers/names');
 const { TEST_PACK, TEST_SOURCE } = require('./helpers/packs');
@@ -390,3 +391,20 @@ stub.advance(0.3)
 emit({ before, prog(9500, 6), prog(9500, 9500) })`);
 	assert.deepEqual(out, [0, '3/8', '1/5']);
 });
+
+for (const locale of ['esES', 'esMX']) {
+	test(`the shipped Codex names the egg and shows the two distinct Raene objectives in ${locale}`, () => {
+		const [egg, raene] = runAddon({
+			before: `GetLocale=function() return "${locale}" end`,
+			addons: ['SendaFH', 'SendaFH_Names_' + locale, 'SendaFH_Codex'],
+			script: `local X = SendaFH.Codex
+				local eggs = X.Quest(98386).objectives[2]
+				local object = X.Object(eggs.id)
+				emit({eggs.type, eggs.count, object.name, #object.spawns, object.spawns[1].map})
+				local q = X.Quest(1045).objectives
+				emit({#q, q[1].id, q[1].count, q[2].type, q[2].id, q[2].count})`,
+		}).emitted;
+		assert.deepEqual(egg, ['object', 6, 'Huevo de tarántula', 3, 1433]);
+		assert.deepEqual(raene, [2, 3932, 4, 'item', 5388, 1]);
+	});
+}

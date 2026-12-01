@@ -192,6 +192,9 @@ local REQUIRED = {
 	talk = { npc = isNum, npcName = isStr },
 	interact = { object = isNum, objName = isStr },
 	use = { item = isNum, itemName = isStr },
+	equip = { item = isNum, itemName = isStr },
+	buff = { spell = isNum, spellName = isStr },
+	spec = { spell = isNum, spellName = isStr },
 	sethome = {}, -- `location`, or `candidates` for `sethome nearest`
 	hearth = { location = isStr },
 	getfp = { location = isStr },
@@ -261,6 +264,15 @@ local WHEN_PLACE = { zone = true, subzone = true, bound = true }
 -- A point inside a level (format 4): the share of it done, strictly between 0 and 1.
 local function isFrac(v) return isNum(v) and v > 0 and v < 1 end
 local function positiveID(v) return isNum(v) and v > 0 and v <= 9007199254740991 and v % 1 == 0 end
+local function validSpecialisation(entry)
+	if not positiveID(entry.spell) or type(entry.specs) ~= "table" or #entry.specs == 0 then return false end
+	local found = false
+	for _, id in ipairs(entry.specs) do
+		if not positiveID(id) then return false end
+		if id == entry.spell then found = true end
+	end
+	return found
+end
 local function checkWhen(list)
 	if list == nil then return true end
 	if type(list) ~= "table" or #list == 0 then return false end
@@ -300,6 +312,8 @@ local function checkWhen(list)
 		elseif k == "rep" then
 			if not (positiveID(p.faction) and positiveID(p.standing) and p.standing <= 8
 				and (p.points == nil or positiveID(p.points))) then return false end
+		elseif k == "spec" then
+			if not validSpecialisation(p) then return false end
 		elseif k == "knows" then
 			-- A spell id (format 5).
 			if not positiveID(p.spell) then return false end
@@ -338,10 +352,13 @@ local function checkGoal(goal)
 	if type(goal) ~= "table" then return "not a table" end
 	local rules = REQUIRED[goal.t]
 	if not rules then return "unknown verb " .. tostring(goal.t) end
+	if goal.t == "spec" and not validSpecialisation(goal) then return "bad specialisation group" end
+	if goal.either ~= nil and goal.either ~= true then return "bad alternative" end
 	local fields = REQUIRED_ORDER[goal.t]
+	local candidatePoint = goal.t == "goto" and goal.candidates and goal.map == nil and goal.x == nil and goal.y == nil
 	for i = 1, #fields do
 		local field = fields[i]
-		if not rules[field](goal[field]) then return goal.t .. " needs " .. field end
+		if not candidatePoint and not rules[field](goal[field]) then return goal.t .. " needs " .. field end
 	end
 	if goal.x ~= nil or goal.y ~= nil then
 		if not (isNum(goal.map) and isNum(goal.x) and isNum(goal.y)) then return "coordinates need map, x and y" end

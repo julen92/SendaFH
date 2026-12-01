@@ -35,30 +35,69 @@ local ACTION_H = 36
 local function inCombat() return ns.Compat.InCombat() end
 local function canTarget(a)
 	return a and a.kind == "rare" and type(a.id) == "number" and type(a.name) == "string"
-		and a.name ~= "" and not a.name:find("%c")
+		and a.name ~= "" and not a.name:find("[%c%[%];|]")
 end
 
--- Only the secure click selects a target. After it, verify the actual GUID
--- before marking: /targetexact can fail and leave an unrelated old target.
-local function markTarget(self, button, down)
-	if down or button ~= "LeftButton" or inCombat() then return end
-	local a = self.psAlert
-	if not a or a ~= current then return end
-	local guid = ns.Compat.Readable(UnitGUID and UnitGUID("target"))
+-- Resolve the sighting again on the player's click; a nameplate token can
+-- already belong to a different spawn, even one with the same NPC id.
+local function matches(a, unit)
+	local guid = ns.Compat.Readable(UnitGUID(unit))
+	if not guid or (a.guid and guid ~= a.guid) then return false end
 	local kind, id = Rares.Detect.GuidId(guid)
-	if not guid or (a.guid and guid ~= a.guid) or id ~= a.id or (kind ~= "Creature" and kind ~= "Vehicle")
-		or ns.Compat.Readable(UnitIsDead and UnitIsDead("target"))
-		or ns.Compat.Readable(UnitPlayerControlled and UnitPlayerControlled("target")) then
+	if id ~= a.id or (kind ~= "Creature" and kind ~= "Vehicle") then return false end
+	local dead, controlled = UnitIsDead(unit), UnitPlayerControlled(unit)
+	return not ns.Compat.IsSecret(dead) and not dead and not ns.Compat.IsSecret(controlled) and not controlled
+end
+
+local function mayMark()
+	return not (IsInRaid and IsInRaid()) or UnitIsGroupLeader("player") or UnitIsGroupAssistant("player")
+end
+
+-- Populate only on the hardware click, outside lockdown. The client's /tm
+-- performs the protected action. A name search alone must never mark the
+-- old target or another creature with the same name.
+local function prepareTarget(self, button)
+	if inCombat() then return end
+	self:SetAttribute("macrotext1", nil)
+	self.psClickAlert, self.psMark = nil, false
+	local a = current
+	if button ~= "LeftButton" or not a or self.psAlert ~= a or not f:IsShown() or ns.Compat.IsDeadOrGhost() then return end
+	local unit
+	if matches(a, "target") then
+		unit = "target"
+	elseif type(a.unit) == "string" and (a.unit == "mouseover" or a.unit:match("^nameplate%d+$")) and matches(a, a.unit) then
+		unit = a.unit
+	end
+	local commands = "/stopmacro [combat][@player,dead]\n"
+	if unit then
+		local condition = "[@" .. unit .. ",exists,nodead]"
+		commands = commands .. "/target " .. condition
+		if mayMark() then
+			commands = commands .. "\n/tm " .. condition .. " !8"
+			self.psMark = true
+		end
+	else
+		commands = commands .. "/targetexact " .. a.name
+	end
+	self.psClickAlert = a
+	self:SetAttribute("macrotext1", commands)
+end
+
+local function reportTarget(self, button, down)
+	if down or button ~= "LeftButton" or inCombat() or ns.Compat.IsDeadOrGhost() then return end
+	local a = current
+	if not a or a ~= self.psClickAlert then return end
+	if not matches(a, "target") then
 		f.ActionStatus:SetText(L["Rare not found nearby"])
-		return
-	end
-	if GetRaidTargetIndex and ns.Compat.Readable(GetRaidTargetIndex("target")) == 8 then
+	elseif GetRaidTargetIndex and ns.Compat.Readable(GetRaidTargetIndex("target")) == 8 then
 		f.ActionStatus:SetText(L["Skull marked"])
-		return
+	elseif not mayMark() then
+		f.ActionStatus:SetText(L["Cannot mark in this group"])
+	elseif not self.psMark then
+		f.ActionStatus:SetText(L["Click again to mark"])
+	else
+		f.ActionStatus:SetText(L["Target selected"])
 	end
-	local ok = SetRaidTarget and pcall(SetRaidTarget, "target", 8)
-	local marked = ok and (not GetRaidTargetIndex or ns.Compat.Readable(GetRaidTargetIndex("target")) == 8)
-	f.ActionStatus:SetText(marked and L["Skull marked"] or L["Cannot mark in this group"])
 end
 
 -- A secure child/anchor would protect the whole moving toast in combat.
@@ -91,7 +130,8 @@ local function syncTarget()
 		targetButton:SetFrameStrata("HIGH")
 		targetButton:RegisterForClicks("LeftButtonUp", "LeftButtonDown")
 		targetButton:SetAttribute("useOnKeyDown", false)
-		targetButton:SetScript("PostClick", markTarget)
+		targetButton:SetScript("PreClick", prepareTarget)
+		targetButton:SetScript("PostClick", reportTarget)
 		f.Target = targetButton
 	end
 	if not targetButton then return end
@@ -105,10 +145,11 @@ local function syncTarget()
 	end
 	targetButton.psAlert = current
 	targetButton:SetAttribute("type1", "macro")
-	targetButton:SetAttribute("macrotext1", "/targetexact " .. current.name)
+	targetButton:SetAttribute("macrotext1", nil)
+	targetButton.psClickAlert = nil
 	targetButton:SetFrameLevel(f:GetFrameLevel() + 5)
 	positionTarget()
-	if RegisterStateDriver then RegisterStateDriver(targetButton, "visibility", "[combat] hide; show") end
+	if RegisterStateDriver then RegisterStateDriver(targetButton, "visibility", "[combat][@player,dead] hide; show") end
 	targetButton:Show()
 	f.ActionStatus:SetText("")
 end
@@ -237,7 +278,7 @@ local function build()
 end
 
 function T.Show(a)
-	if type(a) ~= "table" then return end
+	if type(a) ~= "table" or ns.Compat.IsDeadOrGhost() then return end
 	if not f then build() end
 	current = a
 	local targetable = canTarget(a)
@@ -296,4 +337,16 @@ ns.On("RARE_SPOTTED", function(a) T.Show(a) end)
 local events = CreateFrame("Frame")
 events:RegisterEvent("PLAYER_REGEN_DISABLED")
 events:RegisterEvent("PLAYER_REGEN_ENABLED")
-events:SetScript("OnEvent", function() syncTarget() end)
+events:RegisterEvent("PLAYER_DEAD")
+events:RegisterEvent("RAID_TARGET_UPDATE")
+events:SetScript("OnEvent", function(_, event)
+	if event == "PLAYER_DEAD" then
+		T.Hide()
+	elseif event == "RAID_TARGET_UPDATE" then
+		if targetButton and current and targetButton.psClickAlert == current and targetButton.psMark then
+			reportTarget(targetButton, "LeftButton", false)
+		end
+	else
+		syncTarget()
+	end
+end)

@@ -55,7 +55,7 @@ local function wanted()
 	local out
 	for g, gv in ipairs(view.goals) do
 		local goal = raw[g]
-		if goal and goal.t == "buy" and goal.item and not goal.optional and QoL.Open(gv) then
+		if goal and goal.t == "buy" and not goal.auctionHouse and goal.item and not goal.optional and QoL.Open(gv) then
 			out = out or {}
 			local w = out[goal.item]
 			local count = goal.count or 1

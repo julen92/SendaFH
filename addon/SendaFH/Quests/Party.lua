@@ -142,7 +142,7 @@ end
 -- Sending
 ---------------------------------------------------------------------------
 
-ns.RegisterDefaults("party", { share = false, show = false, panel = true, chat = false, chatLoot = false, chatEcho = true, chatHideOthers = false, chatOnlyNeeded = false })
+ns.RegisterDefaults("party", { share = false, show = false, panel = true, chat = true, chatLoot = false, chatEcho = true, chatHideOthers = false, chatOnlyNeeded = false })
 
 local DEBOUNCE = 2 -- seconds after a quest log change
 local JOIN_MIN, JOIN_SPREAD = 3, 3 -- snapshot 3-6 s after the roster gains someone
@@ -560,8 +560,10 @@ end
 Party.OPTIONS = {
 	page = L["Questing"], tab = L["Quests"], section = L["Party"],
 	controls = {
- { kind = "toggle", key = "party.chat", label = ns.L["Tell my party about objectives and ready quests"], help = ns.L["Optional party messages with the quest name first. Never solo or in raids."] },
- { kind = "toggle", key = "party.chatLoot", label = ns.L["Tell my party when I loot an item that starts a quest"], help = ns.L["A party chat line with the item's link and the quest it starts."] },
+		{ kind = "toggle", key = "party.chat", label = L["Tell my party about objectives and ready quests"], help = L["Optional party messages with the quest name first. Never solo or in raids."] },
+		{ kind = "toggle", key = "party.chatLoot", label = L["Tell my party when I loot an item that starts a quest"], help = L["A party chat line with the item's link and the quest it starts."] },
+		{ kind = "toggle", key = "party.chatEcho", label = L["Show my own announcements in party chat"] },
+		{ kind = "toggle", key = "party.chatHideOthers", label = L["Hide other players' SendaFH announcements in my chat"] },
 
 		{ kind = "toggle", key = "party.share", label = L["Share my quest progress with my party"],
 			help = L["Share your current guide step and quest counts with party members running SendaFH."] },

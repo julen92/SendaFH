@@ -95,6 +95,7 @@ test('SHOW_DUNGEON(nil) opens the hub at Home: level bands in the sidebar, the d
 	assert.deepEqual(out.navs, [
 		['level', 'For your level', '1'], ['all', 'All dungeons', '3'],
 		['10', '10\u201320', '2'], ['20', '20\u201330', ''], ['30', '30\u201340', ''], ['40', '40\u201350', ''], ['50', '50\u201360', '1'],
+		['access', 'Access and keys', '2'],
 	]);
 	assert.deepEqual(out.cards, ['Wailing Caverns'], 'the Deadmines (Alliance quests only) is not a Horde dungeon for your level');
 	assert.deepEqual(out.segs, [['Horde', true, true], ['Alliance', true, false], ['All', true, false]]);
@@ -152,7 +153,7 @@ test('A page: the painting header with the name, facts and actions; tabs with co
 		pg.Back:Click()
 		emit({ head = head, tabs = (function() DS.Open("wailing-caverns") return tabs() end)(), nav = nav, map = uistub.worldMap,
 			back = (function() DS.Home() return { DS.Page() or false, SendaFHPicker.Title:GetAlpha(), SendaFHPicker.Band:IsShown(), pg:IsShown() } end)() })`);
-	assert.deepEqual(out.head, ['Wailing Caverns', 'Levels 17\u201324  \u00b7  The Barrens  \u00b7  10 players  \u00b7  4 bosses', true, true, true, false,
+	assert.deepEqual(out.head, ['Wailing Caverns', 'Levels 17\u201324  \u00b7  The Barrens  \u00b7  10 players\n4 bosses', true, true, true, false,
 		'Wailing Caverns', 0, false, true]);
 	assert.deepEqual(out.tabs, ['Quests  4', 'Attunement', 'Bosses  4', 'Map'], 'the fixture gives Wailing Caverns an attunement');
 	assert.deepEqual(out.nav, [1413, 46, 36.4, 'Wailing Caverns']);

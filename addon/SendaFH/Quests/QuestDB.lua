@@ -339,15 +339,18 @@ function Q.GetObjectiveMobs(questID, oi)
 	local kind, id = obj[i], obj[i + 1]
 	if kind == 1 then
 		local nrec = data.npcs[id]
-		return nrec and { named("Npc", id, nrec[1]) } or nil
+		if nrec then return { named("Npc", id, nrec[1]) }, { { id = id } } end
 	elseif kind == 2 then
 		local d = Q.GetItemDroppers(id)
 		if not d then return nil end
-		local out = {}
+		local out, sources = {}, {}
 		for k = 1, #d do
-			if d[k].name then out[#out + 1] = d[k].name end
+			if d[k].name then
+				out[#out + 1] = d[k].name
+				sources[#out] = d[k]
+			end
 		end
-		return #out > 0 and out or nil
+		return #out > 0 and out or nil, sources
 	end
 	return nil
 end

@@ -774,6 +774,14 @@ local CATEGORY_ICON = {
 }
 GF.CATEGORY_ICON = CATEGORY_ICON
 
+local function routeTitle(title, category)
+	local state = ns.CharState()
+	if state.levelingPath == "aoe" and not state.aoePathStarted and (not category or category == "Leveling") then
+		return L["AoE · %s"]:format(title)
+	end
+	return title
+end
+
 function GF.RenderTabs()
 	if not F then return end
 	local tabs, active = tabsOf(Engine())
@@ -796,6 +804,7 @@ function GF.RenderTabs()
 		b.psIndex = i
 		b.psActive = i == active
 		b.psTitle = t.title or t.guideId
+		if b.psActive then b.psTitle = routeTitle(b.psTitle, t.category) end
 		local guide = G and G.Get and G.Get(t.guideId)
 		b.psMeta = guide and UI.GuideMeta(guide) or nil
 		local total = t.total or t.stepCount
@@ -894,6 +903,7 @@ local function bannerNotice()
     if group then return "group", {quest=group,title=groupTitle,guideId=g and g.id} end
 	local room = ns.RoutePlan and ns.RoutePlan.LogOverflow and ns.RoutePlan.LogOverflow()
 	if room then return "log", room end
+	if notices.levelingPath and g and notices.levelingPath.guideId == g.id then return "levelingPath", notices.levelingPath end
 	if notices.questSkip then
 		if E and E.IsQuestSkipped and not E.IsQuestSkipped(notices.questSkip.quest) then notices.questSkip = nil
 		else return "questSkip", notices.questSkip end
@@ -917,6 +927,18 @@ local function bannerNotice()
 	return nil
 end
 GF.BannerNotice = bannerNotice
+
+ns.On("LEVELING_PATH_CONFIRMED", function(guideId, text)
+	local entry = { guideId = guideId, text = text }
+	notices.levelingPath = entry
+	if F then GF.Render() end
+	ns.After(SKIPPED_SECONDS, function()
+		if notices.levelingPath == entry then
+			notices.levelingPath = nil
+			if F then GF.Layout() end
+		end
+	end)
+end)
 
 ns.On("PLAYER_SKIPPED_QUEST", function(quest, title)
 	if not F or type(quest) ~= "number" then return end
@@ -980,13 +1002,13 @@ function GF.LayoutBanner(width)
     banner.psGuide = kind == "group" and n.guideId or nil
 	banner.Text:SetWidth(width - PAD * 2 - 21 - 24)
 	banner.Later:Hide()
-	if kind == "skipped" then
-		banner.Icon:SetTexture(Theme.Media("skip"))
+	if kind == "levelingPath" or kind == "skipped" then
+		banner.Icon:SetTexture(Theme.Media(kind == "levelingPath" and "icon-level" or "skip"))
 		local lines = {}
-		for i, k in ipairs(n.skips) do
+		for i, k in ipairs(n.skips or {}) do
 			lines[i] = string.format(L["Skipped %s"], k.title or "") .. (k.text and ("  \194\183  " .. k.text) or "")
 		end
-		banner.Text:SetText(table.concat(lines, "\n"))
+		banner.Text:SetText(n.text or table.concat(lines, "\n"))
 		banner.Jump:Hide()
 		banner.Close:Show()
 		local h = floor(9 + banner.Text:GetStringHeight() + 9 + 0.5)
@@ -1664,7 +1686,7 @@ local function navigatorFor(guide, index)
 		-- are its (GF.PlayCatchUp).
 		if GF.catchingUp ~= "guides" then
 			nav.Steps.Count:SetText(string.format("%d / %d", index or count, count))
-			nav.Title:SetText(guide.title or guide.id)
+			nav.Title:SetText(routeTitle(guide.title or guide.id, guide.category))
 		end
 		nav.psMeta = UI.GuideMeta(guide)
 	else

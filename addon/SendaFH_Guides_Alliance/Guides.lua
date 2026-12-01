@@ -12601,7 +12601,7 @@ do
 					goals = {
 						{ t = "collect", quest = 8318, title = "Secret Communication", item = 20404, itemName = "Encrypted Twilight Text", count = 10, oi = 1, lvl = 60, map = 1451, x = 41.84, y = 44.13, f = "e", spotsPacked = "41,44.9,,49,12;38.3,44.2,,60,15;27.5,32.8,,66,14;24.9,36.7,,51,9;18,31.2,,40,1;22.8,68.7,,40,1;18.4,81.7,,43,8;19.9,87.8,,45,5;57.1,17.5,,40,2;66.1,16,,59,6;66.4,20.9,,54,12;73.6,12.5,,40,4;39.5,41.9,,49,7,1;39,46.5,,59,10,1;25.7,33.6,,73,16,1;68,18,,40,5,1;20.6,84.5,,47,8,1;71.1,13.4,,54,9,1;18,84.8,,67,14,1;72.7,14.8,,40,4,1", spotLevels = "10:61;11:61;12:61;16:61;18:61;20:61", spread = true, note = "Twilight's Hammer cultists", fromNpcs = _spots[2], fromNpcsAt = "1,5;3,1,5,7;5,3,1,7;1,5;1;1;1,5,6;5,1;8;2,1,6;2,1,6;4,2;5,3,1,9;1,3,5,7;1,3,5,7;2,6,1;5,1,6;4,2;3,1,5,6,7;4,2" },
 						{ t = "collect", quest = 8284, title = "The Twilight Mystery", item = 20378, itemName = "Twilight Tablet Fragment", count = 8, oi = 1, map = 1451, x = 28.49, y = 27.24, f = "e", spotsPacked = "28.5,26.9,,40,3;29,22,,40,5;31.1,16.5,,66,15;28.2,14.7,,68,12;24.6,11.1,,49,9;23.2,15.3,,77,11;20.2,17.3,,64,15;21.7,8.6,,43,6;17.8,26.1,,65,12;19.2,31.2,,71,12;23.2,27.1,,40,3;34.8,12.9,,40,4;29.2,18.7,,54,9,1;21.6,29.1,,45,7,1;21.1,25.1,,61,11,1;22,20.8,,64,12,1;33.2,14.3,,60,12,1;19.2,21.4,,55,13,1;27.2,12,,43,8,1;21.3,11.7,,71,15,1", spotLevels = "1:58;2:57;3:57;9:57;10:57;11:57;12:57;13:57;14:57;15:57;17:57", spread = true, note = "Twilight Tablet Fragments", from = "Dust Stormer", fromKind = "npc", fromAlso = "Desert Rumbler", fromId = 11744, fromAlsoId = 11746, fromNpcs = { { npc = 14455, npcName = "Whirling Invader" }, { npc = 11744, npcName = "Dust Stormer" }, { npc = 11746, npcName = "Desert Rumbler" } } },
-						{ t = "collect", quest = 8318, title = "Secret Communication", item = 20404, itemName = "Encrypted Twilight Text", count = 20, oi = 1, lvl = 60, map = 1451, x = 28.38, y = 30.99, f = "e", spotsPacked = "27.5,32.8,,66,14;24.9,36.7,,51,9;18,31.2,,40,1;38.3,44.2,,60,15;41,44.9,,49,12;22.8,68.7,,40,1;18.4,81.7,,43,8;19.9,87.8,,45,5;57.1,17.5,,40,2;66.1,16,,59,6;66.4,20.9,,54,12;73.6,12.5,,40,4;25.7,33.6,,73,16,1;39.5,41.9,,49,7,1;39,46.5,,59,10,1;20.6,84.5,,47,8,1;18,84.8,,67,14,1;68,18,,40,5,1;71.1,13.4,,54,9,1;72.7,14.8,,40,4,1", spotLevels = "10:61;11:61;12:61;18:61;19:61;20:61", spread = true, optional = true, note = "Ten more for {quest:8323}", fromNpcs = _spots[2], fromNpcsAt = "5,3,1,7;1,5;1;3,1,5,7;1,5;1;1,5,6;5,1;8;2,1,6;2,1,6;4,2;1,3,5,7;5,3,1,9;1,3,5,7;5,1,6;3,1,5,6,7;2,6,1;4,2;4,2" },
+						{ t = "collect", item = 20404, itemName = "Encrypted Twilight Text", count = 20, lvl = 60, map = 1451, x = 28.38, y = 30.99, f = "e", spotsPacked = "27.5,32.8,,66,14;24.9,36.7,,51,9;18,31.2,,40,1;38.3,44.2,,60,15;41,44.9,,49,12;22.8,68.7,,40,1;18.4,81.7,,43,8;19.9,87.8,,45,5;57.1,17.5,,40,2;66.1,16,,59,6;66.4,20.9,,54,12;73.6,12.5,,40,4;25.7,33.6,,73,16,1;39.5,41.9,,49,7,1;39,46.5,,59,10,1;20.6,84.5,,47,8,1;18,84.8,,67,14,1;68,18,,40,5,1;71.1,13.4,,54,9,1;72.7,14.8,,40,4,1", spotLevels = "10:61;11:61;12:61;18:61;19:61;20:61", spread = true, optional = true, note = "Ten more for {quest:8323}", fromNpcs = _spots[2], fromNpcsAt = "5,3,1,7;1,5;1;3,1,5,7;1,5;1;1,5,6;5,1;8;2,1,6;2,1,6;4,2;1,3,5,7;5,3,1,9;1,3,5,7;5,1,6;3,1,5,6,7;2,6,1;4,2;4,2" },
 					},
 				},
 				{
@@ -22797,8 +22797,8 @@ do
 					title = "{npc:514}",
 					note = "{npc:514} works at the {area:87} smithy.",
 					goals = {
-						{ t = "turnin", quest = 118, title = "The Price of Shoes", npc = 514, npcName = "Smith Argus", map = 1429, x = 42.11, y = 65.88, spotsPacked = "41.9,65.7,58.4,15,2" },
-						{ t = "accept", quest = 119, title = "Return to Verner", npc = 514, npcName = "Smith Argus", minLevel = 13, qlvl = 18, pre = { 118 }, preTitles = { [118] = "The Price of Shoes" }, map = 1429, x = 42.11, y = 65.88, spotsPacked = "41.9,65.7,58.4,15,2" },
+						{ t = "turnin", quest = 118, title = "The Price of Shoes", npc = 514, npcName = "Smith Argus", map = 1429, x = 42.11, y = 65.88, z = 58.4, spotsPacked = "41.9,65.7,58.4,15,2" },
+						{ t = "accept", quest = 119, title = "Return to Verner", npc = 514, npcName = "Smith Argus", minLevel = 13, qlvl = 18, pre = { 118 }, preTitles = { [118] = "The Price of Shoes" }, map = 1429, x = 42.11, y = 65.88, z = 58.4, spotsPacked = "41.9,65.7,58.4,15,2" },
 					},
 				},
 				{
@@ -24149,7 +24149,7 @@ do
 					title = "{npc:11218}",
 					note = "Back north from the glaive (Druids: south along the road from {area:442}) to the {area:448}, where {npc:11218} sleeps beside Arbal. Take his quest: it gives you the {item:13536}. Use the horn to wake him and lead him south along the road to his bag at the southern edge of {zone:1439}; blow it again whenever he falls asleep. Then go on to {npc:11219} at {area:413}.\nCareful: Scripted ambushes of three mobs each attack along the road.",
 					goals = {
-						{ t = "accept", quest = 5321, title = "The Sleeper Has Awakened", npc = 11218, npcName = "Kerlonian Evershade", minLevel = 17, qlvl = 20, limit = 1500, map = 1439, x = 43.81, y = 76.12, spotsPacked = "44.3,76.4,51.6,15,1;43.3,75.8,,15,1", escort = true },
+						{ t = "accept", quest = 5321, title = "The Sleeper Has Awakened", npc = 11218, npcName = "Kerlonian Evershade", minLevel = 17, qlvl = 20, limit = 1500, map = 1439, x = 43.81, y = 76.12, z = 51.6, spotsPacked = "44.3,76.4,51.6,15,1;43.3,75.8,,15,1", escort = true },
 						{ t = "goto", text = "{npc:11218}", map = 1439, x = 44.4, y = 76.4, f = "e" },
 						{ t = "complete", quest = 5321, title = "The Sleeper Has Awakened", map = 1439, x = 41.6, y = 89.9, f = "e", escort = true, objs = { { text = "Escort Kerlonian Evershade on the road south to his bag", count = 1 } } },
 						{ t = "note", text = "Escort {npc:11218} south along the road to his bag at the southern edge of {zone:1439}, then go on to {npc:11219} at {area:413}." },
@@ -25814,7 +25814,7 @@ do
 					note = "{npc:11406} and {npc:258785} are in the {object:32386}, in the {object:32362}.",
 					only = { classes = { "PRIEST" }, races = { "Dwarf", "Gnome" } },
 					goals = {
-						{ t = "turnin", quest = 5645, title = "Chastise", npc = 11406, npcName = "High Priest Rohan", map = 1455, x = 26.93, y = 7.96, spotsPacked = "24.9,7.5,501.1,17,8", only = { races = { "Dwarf" } }, note = "{npc:11406}: {quest:5645}" },
+						{ t = "turnin", quest = 5645, title = "Chastise", npc = 11406, npcName = "High Priest Rohan", map = 1455, x = 26.93, y = 7.96, z = 501.1, spotsPacked = "24.9,7.5,501.1,17,8", only = { races = { "Dwarf" } }, note = "{npc:11406}: {quest:5645}" },
 						{ t = "turnin", quest = 94819, title = "Contingency Plan", npc = 258785, npcName = "High Priestess Mims", map = 1455, x = 25.15, y = 9.84, spotsPacked = "24.9,9.9,,15,6", only = { races = { "Gnome" } }, note = "{npc:258785}: {quest:94819}" },
 					},
 				},
@@ -25895,21 +25895,21 @@ do
 					note = "For your {area:717} run: {npc:1719} keeps the {area:717}'s gate, south of the {object:2098}.",
 					when = { { k = "dungeon", name = "The Stockade", map = 34 } },
 					goals = {
-						{ t = "accept", quest = 387, title = "Quell the Uprising", npc = 1719, npcName = "Warden Thelwater", minLevel = 22, qlvl = 26, map = 1453, x = 50.54, y = 67.14, spotsPacked = "51.3,68.7,97.6,18,7", group = { kind = "dungeon", map = 34, name = "Stormwind Stockade" } },
+						{ t = "accept", quest = 387, title = "Quell the Uprising", npc = 1719, npcName = "Warden Thelwater", minLevel = 22, qlvl = 26, map = 1453, x = 50.54, y = 67.14, z = 97.6, spotsPacked = "51.3,68.7,97.6,18,7", group = { kind = "dungeon", map = 34, name = "Stormwind Stockade" } },
 					},
 				},
 				{
 					title = "{npc:1719}",
 					when = { { k = "dungeon", name = "The Stockade", map = 34 }, { k = "onquest", q = { 389 } } },
 					goals = {
-						{ t = "turnin", quest = 389, title = "Bazil Thredd", npc = 1719, npcName = "Warden Thelwater", map = 1453, x = 50.54, y = 67.14, spotsPacked = "51.3,68.7,97.6,18,7", note = "{npc:1719}: {quest:389}, from {npc:1646}" },
+						{ t = "turnin", quest = 389, title = "Bazil Thredd", npc = 1719, npcName = "Warden Thelwater", map = 1453, x = 50.54, y = 67.14, z = 97.6, spotsPacked = "51.3,68.7,97.6,18,7", note = "{npc:1719}: {quest:389}, from {npc:1646}" },
 					},
 				},
 				{
 					title = "{npc:1719}",
 					when = { { k = "dungeon", name = "The Stockade", map = 34 }, { k = "turnedin", q = 389 } },
 					goals = {
-						{ t = "accept", quest = 391, title = "The Stockade Riots", npc = 1719, npcName = "Warden Thelwater", minLevel = 16, qlvl = 29, pre = { 389 }, preTitles = { [389] = "Bazil Thredd" }, map = 1453, x = 50.54, y = 67.14, spotsPacked = "51.3,68.7,97.6,18,7", note = "{npc:1719}: {quest:391}", group = { kind = "dungeon", map = 34, name = "Stormwind Stockade" } },
+						{ t = "accept", quest = 391, title = "The Stockade Riots", npc = 1719, npcName = "Warden Thelwater", minLevel = 16, qlvl = 29, pre = { 389 }, preTitles = { [389] = "Bazil Thredd" }, map = 1453, x = 50.54, y = 67.14, z = 97.6, spotsPacked = "51.3,68.7,97.6,18,7", note = "{npc:1719}: {quest:391}", group = { kind = "dungeon", map = 34, name = "Stormwind Stockade" } },
 					},
 				},
 				{
@@ -27174,7 +27174,7 @@ do
 					title = "{npc:4048}",
 					note = "{npc:4048} camps north of {area:482}, just over the border into {zone:1444} on the path up to {area:489}: hand him the journal. His next quest is inside {area:1717}: leave it.",
 					goals = {
-						{ t = "turnin", quest = 1100, title = "Lonebrow's Journal", npc = 4048, npcName = "Falfindel Waywarder", map = 1444, x = 89.47, y = 46.15, spotsPacked = "89.5,46.1,,21,2" },
+						{ t = "turnin", quest = 1100, title = "Lonebrow's Journal", npc = 4048, npcName = "Falfindel Waywarder", map = 1444, x = 89.47, y = 46.15, z = -41.6, spotsPacked = "89.5,46.1,,21,2" },
 					},
 				},
 				{
@@ -29906,8 +29906,8 @@ do
 					title = "{area:16736}",
 					note = "North up the road to the lumber camp. {npc:256438} runs it; his third job, the saplings, comes once his plant food is in.",
 					goals = {
-						{ t = "accept", quest = 94842, title = "Unsavory Plant Food", npc = 256438, npcName = "Halligan Turner", minLevel = 36, qlvl = 38, map = 2548, x = 40.71, y = 63.43, spotsPacked = "40.9,63.2,13.3,15,2", note = "{quest:94842}" },
-						{ t = "accept", quest = 94931, title = "Stolen Saws", npc = 256438, npcName = "Halligan Turner", minLevel = 36, qlvl = 38, map = 2548, x = 40.71, y = 63.43, spotsPacked = "40.9,63.2,13.3,15,2", note = "{quest:94931}" },
+						{ t = "accept", quest = 94842, title = "Unsavory Plant Food", npc = 256438, npcName = "Halligan Turner", minLevel = 36, qlvl = 38, map = 2548, x = 40.71, y = 63.43, z = 13.3, spotsPacked = "40.9,63.2,13.3,15,2", note = "{quest:94842}" },
+						{ t = "accept", quest = 94931, title = "Stolen Saws", npc = 256438, npcName = "Halligan Turner", minLevel = 36, qlvl = 38, map = 2548, x = 40.71, y = 63.43, z = 13.3, spotsPacked = "40.9,63.2,13.3,15,2", note = "{quest:94931}" },
 					},
 				},
 				{
@@ -29936,7 +29936,7 @@ do
 				},
 				{
 					title = "{npc:259353}",
-					when = { { k = "onquest", q = { 94679 } } },
+					when = { { k = "complete", q = 94679 }, { k = "onquest", q = { 94679 } } },
 					goals = {
 						{ t = "turnin", quest = 94679, title = "Snargl's Snout", npc = 259353, npcName = "Cedric Dalton", map = 2548, x = 39.47, y = 74.64, z = 48.5 },
 					},
@@ -30010,9 +30010,9 @@ do
 					title = "{area:16736}",
 					note = "North up the road to the lumber camp.",
 					goals = {
-						{ t = "turnin", quest = 94931, title = "Stolen Saws", npc = 256438, npcName = "Halligan Turner", map = 2548, x = 40.71, y = 63.43, spotsPacked = "40.9,63.2,13.3,15,2" },
-						{ t = "turnin", quest = 94842, title = "Unsavory Plant Food", npc = 256438, npcName = "Halligan Turner", map = 2548, x = 40.71, y = 63.43, spotsPacked = "40.9,63.2,13.3,15,2" },
-						{ t = "accept", quest = 94843, title = "From Seed to Sprout", npc = 256438, npcName = "Halligan Turner", minLevel = 36, qlvl = 38, pre = { 94842 }, preTitles = { [94842] = "Unsavory Plant Food" }, map = 2548, x = 40.71, y = 63.43, spotsPacked = "40.9,63.2,13.3,15,2", note = "{quest:94843}" },
+						{ t = "turnin", quest = 94931, title = "Stolen Saws", npc = 256438, npcName = "Halligan Turner", map = 2548, x = 40.71, y = 63.43, z = 13.3, spotsPacked = "40.9,63.2,13.3,15,2" },
+						{ t = "turnin", quest = 94842, title = "Unsavory Plant Food", npc = 256438, npcName = "Halligan Turner", map = 2548, x = 40.71, y = 63.43, z = 13.3, spotsPacked = "40.9,63.2,13.3,15,2" },
+						{ t = "accept", quest = 94843, title = "From Seed to Sprout", npc = 256438, npcName = "Halligan Turner", minLevel = 36, qlvl = 38, pre = { 94842 }, preTitles = { [94842] = "Unsavory Plant Food" }, map = 2548, x = 40.71, y = 63.43, z = 13.3, spotsPacked = "40.9,63.2,13.3,15,2", note = "{quest:94843}" },
 					},
 				},
 				{
@@ -30528,8 +30528,8 @@ do
 					title = "{area:16726}",
 					note = "North-west to {area:16726}, the ogres' town. Its ogres side with the Horde and attack you on sight, and Clugfist on his hill in the middle is an elite (level 50): keep to the town's north-eastern edge, where {npc:259057} hides.",
 					goals = {
-						{ t = "turnin", quest = 96125, title = "In Need of Relief", npc = 259057, npcName = "Dunston Willis", map = 2548, x = 68.46, y = 13.16, spotsPacked = "68.6,12.9,91.2,15,2" },
-						{ t = "accept", quest = 96126, title = "An Ogre's Captive", npc = 259057, npcName = "Dunston Willis", minLevel = 38, qlvl = 44, pre = { 96125 }, preTitles = { [96125] = "In Need of Relief" }, map = 2548, x = 68.46, y = 13.16, spotsPacked = "68.6,12.9,91.2,15,2", note = "{quest:96126}" },
+						{ t = "turnin", quest = 96125, title = "In Need of Relief", npc = 259057, npcName = "Dunston Willis", map = 2548, x = 68.46, y = 13.16, z = 91.2, spotsPacked = "68.6,12.9,91.2,15,2" },
+						{ t = "accept", quest = 96126, title = "An Ogre's Captive", npc = 259057, npcName = "Dunston Willis", minLevel = 38, qlvl = 44, pre = { 96125 }, preTitles = { [96125] = "In Need of Relief" }, map = 2548, x = 68.46, y = 13.16, z = 91.2, spotsPacked = "68.6,12.9,91.2,15,2", note = "{quest:96126}" },
 					},
 				},
 				{
@@ -30543,8 +30543,8 @@ do
 					title = "{npc:259057}",
 					note = "Free him, then get him out: {npc:259057} fights his way out of {area:16726}, and you keep the ogres off him. If he falls, take the quest from him again.",
 					goals = {
-						{ t = "turnin", quest = 96126, title = "An Ogre's Captive", npc = 259057, npcName = "Dunston Willis", map = 2548, x = 68.46, y = 13.16, spotsPacked = "68.6,12.9,91.2,15,2" },
-						{ t = "accept", quest = 94927, title = "Dunston Checks Out", npc = 259057, npcName = "Dunston Willis", minLevel = 38, qlvl = 44, pre = { 96126 }, preTitles = { [96126] = "An Ogre's Captive" }, map = 2548, x = 68.46, y = 13.16, spotsPacked = "68.6,12.9,91.2,15,2", note = "{quest:94927}" },
+						{ t = "turnin", quest = 96126, title = "An Ogre's Captive", npc = 259057, npcName = "Dunston Willis", map = 2548, x = 68.46, y = 13.16, z = 91.2, spotsPacked = "68.6,12.9,91.2,15,2" },
+						{ t = "accept", quest = 94927, title = "Dunston Checks Out", npc = 259057, npcName = "Dunston Willis", minLevel = 38, qlvl = 44, pre = { 96126 }, preTitles = { [96126] = "An Ogre's Captive" }, map = 2548, x = 68.46, y = 13.16, z = 91.2, spotsPacked = "68.6,12.9,91.2,15,2", note = "{quest:94927}" },
 						{ t = "complete", quest = 94927, title = "Dunston Checks Out", map = 2548, x = 68.7, y = 12.6, note = "help {npc:259057} break out of {area:16726}", objs = { { text = "Help Dunston break out of Bolder'ok", count = 1 } } },
 					},
 				},
@@ -30613,7 +30613,7 @@ do
 				},
 				{
 					title = "{npc:260080}",
-					when = { { k = "onquest", q = { 95912 } } },
+					when = { { k = "complete", q = 95912 }, { k = "onquest", q = { 95912 } } },
 					goals = {
 						{ t = "turnin", quest = 95912, title = "WANTED: Blademaster Kaijo", npc = 260080, npcName = "Ember Bladewhisper", map = 2548, x = 66.06, y = 79.63, z = 39.8 },
 					},
@@ -30648,7 +30648,7 @@ do
 				},
 				{
 					title = "{npc:259859}",
-					when = { { k = "onquest", q = { 95991 } } },
+					when = { { k = "complete", q = 95991 }, { k = "onquest", q = { 95991 } } },
 					goals = {
 						{ t = "turnin", quest = 95991, title = "WANTED: Ghostmaw", npc = 259859, npcName = "Wheatley", map = 2548, x = 63.52, y = 84.95, z = 37.4 },
 					},
@@ -30671,7 +30671,7 @@ do
 				},
 				{
 					title = "{npc:259352}",
-					when = { { k = "onquest", q = { 95986 } } },
+					when = { { k = "complete", q = 95986 }, { k = "onquest", q = { 95986 } } },
 					goals = {
 						{ t = "turnin", quest = 95986, title = "King of the Wild Plains", npc = 259352, npcName = "Watcher Cornelius", map = 2548, x = 59.43, y = 63.92, z = 32.6 },
 					},
@@ -30808,7 +30808,7 @@ do
 					title = "{object:2117}",
 					when = { { k = "onquest", q = { 94894 } } },
 					goals = {
-						{ t = "turnin", quest = 94894, title = "The Twilight Threat", npc = 1748, npcName = "Highlord Bolvar Fordragon", map = 1453, x = 79.5, y = 39.14, spotsPacked = "79.9,38.6,122.6,15,7" },
+						{ t = "turnin", quest = 94894, title = "The Twilight Threat", npc = 1748, npcName = "Highlord Bolvar Fordragon", map = 1453, x = 79.5, y = 39.14, z = 122.6, spotsPacked = "79.9,38.6,122.6,15,7" },
 					},
 				},
 				{
@@ -31468,7 +31468,7 @@ do
 					note = "Ride north-east to the night elf outpost on the {zone:1441} border.",
 					when = { { k = "onquest", q = { 4281 } } },
 					goals = {
-						{ t = "turnin", quest = 4281, title = "Thalanaar Delivery", npc = 4048, npcName = "Falfindel Waywarder", map = 1444, x = 89.36, y = 45.77, spotsPacked = "89.5,46.1,,21,2", note = "{npc:4048} walks around {area:489}: look inside the circle on the map" },
+						{ t = "turnin", quest = 4281, title = "Thalanaar Delivery", npc = 4048, npcName = "Falfindel Waywarder", map = 1444, x = 89.36, y = 45.77, z = -41.6, spotsPacked = "89.5,46.1,,21,2", note = "{npc:4048} walks around {area:489}: look inside the circle on the map" },
 					},
 				},
 				{
@@ -32612,7 +32612,7 @@ do
 					title = "{object:32356}",
 					goals = {
 						{ t = "accept", quest = 3448, title = "Passing the Burden", npc = 2916, npcName = "Historian Karnik", minLevel = 45, qlvl = 52, map = 1455, x = 77.14, y = 11.66, z = 503.5, spotsPacked = "77.1,11.7,503.5,15,7" },
-						{ t = "turnin", quest = 3368, title = "Suntara Stones", npc = 8256, npcName = "Curator Thorius", map = 1455, x = 73.9, y = 17.04, spotsPacked = "75.6,22.3,,26,10;70.4,13.1,,58,22" },
+						{ t = "turnin", quest = 3368, title = "Suntara Stones", npc = 8256, npcName = "Curator Thorius", map = 1455, x = 73.9, y = 17.04, z = 503.5, spotsPacked = "75.6,22.3,,26,10;70.4,13.1,,58,22" },
 						{ t = "accept", quest = 4512, title = "A Little Slime Goes a Long Way", npc = 9616, npcName = "Laris Geardawdle", minLevel = 48, qlvl = 52, map = 1455, x = 75.36, y = 22.62, z = 503.4, spotsPacked = "75.5,23.3,503.4,15,9", note = "{npc:9616}: the oozes are in {zone:1448}, keep it" },
 					},
 				},
@@ -33349,7 +33349,7 @@ do
 				{
 					title = "{npc:8879}",
 					note = "Archesonus stands beside King Magni in the {object:171709}: the relics you read in the Steppes are his.",
-					when = { { k = "onquest", q = { 3701 } } },
+					when = { { k = "complete", q = 3701 }, { k = "onquest", q = { 3701 } } },
 					goals = {
 						{ t = "turnin", quest = 3701, title = "The Smoldering Ruins of Thaurissan", npc = 8879, npcName = "Royal Historian Archesonus", map = 1455, x = 39, y = 55.44, z = 505.8, spotsPacked = "38.7,55.4,505.8,15,5" },
 					},
@@ -33481,9 +33481,9 @@ do
 					title = "The {area:1221}",
 					note = "The Spitelash naga of the {area:1221} carry {item:13815}. Tymor's runes stand among the ruins: use his {item:10445} on each.",
 					goals = {
-						{ t = "collect", quest = 3449, title = "Arcane Runes", item = 10563, itemName = "Rubbing: Rune of Beth'Amara", count = 1, oi = 1, map = 1447, x = 36.72, y = 53.19, z = 82.9, f = "e", spotsPacked = "36.72,53.19,82.9,0;36.93,52.95,82.9,0;37.03,53.34,82.9,0", from = "Rune of Beth'Amara", fromKind = "object", fromId = 149481 },
-						{ t = "collect", quest = 3449, title = "Arcane Runes", item = 10564, itemName = "Rubbing: Rune of Jin'yael", count = 1, oi = 2, map = 1447, x = 39.33, y = 50.22, z = 90.3, f = "e", spotsPacked = "39.33,50.22,90.3,0;39.56,50.49,90.3,0;39.67,50.03,90.3,0", from = "Rune of Jin'yael", fromKind = "object", fromId = 149480 },
-						{ t = "collect", quest = 3449, title = "Arcane Runes", item = 10565, itemName = "Rubbing: Rune of Markri", count = 1, oi = 3, map = 1447, x = 39.27, y = 55.2, z = 89.2, f = "e", spotsPacked = "39.15,55.67,89.2,0;39.27,55.2,89.2,0;39.48,55.44,89.2,0", from = "Rune of Markri", fromKind = "object", fromId = 149482 },
+						{ t = "collect", quest = 3449, title = "Arcane Runes", item = 10563, itemName = "Rubbing: Rune of Beth'Amara", count = 1, oi = 1, map = 1447, x = 37.03, y = 53.34, z = 82.9, f = "e", spotsPacked = "36.72,53.19,82.9,0;36.93,52.95,82.9,0;37.03,53.34,82.9,0", from = "Rune of Beth'Amara", fromKind = "object", fromId = 149481 },
+						{ t = "collect", quest = 3449, title = "Arcane Runes", item = 10564, itemName = "Rubbing: Rune of Jin'yael", count = 1, oi = 2, map = 1447, x = 39.67, y = 50.03, z = 90.3, f = "e", spotsPacked = "39.33,50.22,90.3,0;39.56,50.49,90.3,0;39.67,50.03,90.3,0", from = "Rune of Jin'yael", fromKind = "object", fromId = 149480 },
+						{ t = "collect", quest = 3449, title = "Arcane Runes", item = 10565, itemName = "Rubbing: Rune of Markri", count = 1, oi = 3, map = 1447, x = 39.48, y = 55.44, z = 89.2, f = "e", spotsPacked = "39.15,55.67,89.2,0;39.27,55.2,89.2,0;39.48,55.44,89.2,0", from = "Rune of Markri", fromKind = "object", fromId = 149482 },
 					},
 				},
 				{
@@ -33844,7 +33844,7 @@ do
 					note = "Step into the cave: {npc:11558} stands just inside. She needs Neutral with the Timbermaw; the reputation guide gets you there.",
 					when = { { k = "rep", name = "Timbermaw Hold", faction = 576, standing = 4 }, { k = "onquest", q = { 8470 } } },
 					goals = {
-						{ t = "turnin", quest = 8470, title = "Deadwood Ritual Totem", npc = 11558, npcName = "Kernda", map = 1448, x = 65.41, y = 2.76, spotsPacked = "65.4,2.1,,27,3", note = "{npc:11558}: walks around here: look inside the circle on the map" },
+						{ t = "turnin", quest = 8470, title = "Deadwood Ritual Totem", npc = 11558, npcName = "Kernda", map = 1448, x = 65.41, y = 2.76, z = 589.2, spotsPacked = "65.4,2.1,,27,3", note = "{npc:11558}: walks around here: look inside the circle on the map" },
 					},
 				},
 				{
@@ -34116,7 +34116,7 @@ do
 					title = "{area:2255}",
 					note = "The flight lands in {area:2255}: {npc:11754} and Umi stand around the town before you ride west.",
 					goals = {
-						{ t = "accept", quest = 6603, title = "Trouble in Winterspring!", npc = 11754, npcName = "Meggi Peppinrocker", minLevel = 52, qlvl = 56, closedBy = { 5082 }, endNpcs = { 9298 }, xp = 575, preTitles = { [5082] = "Threat of the Winterfall" }, map = 1452, x = 61.22, y = 38.09, spotsPacked = "61.2,38.1,,24,3", note = "{npc:11754}, for {npc:9298}: walks around {area:2255}, look inside the circle on the map" },
+						{ t = "accept", quest = 6603, title = "Trouble in Winterspring!", npc = 11754, npcName = "Meggi Peppinrocker", minLevel = 52, qlvl = 56, closedBy = { 5082 }, endNpcs = { 9298 }, xp = 575, preTitles = { [5082] = "Threat of the Winterfall" }, map = 1452, x = 61.22, y = 38.09, z = 721.1, spotsPacked = "61.2,38.1,,24,3", note = "{npc:11754}, for {npc:9298}: walks around {area:2255}, look inside the circle on the map" },
 						{ t = "accept", quest = 3783, title = "Are We There, Yeti?", npc = 10305, npcName = "Umi Rumplesnicker", minLevel = 52, qlvl = 56, map = 1452, x = 60.88, y = 37.69, z = 721.8, note = "{npc:10305}: the Rogue Ice Thistles on the road west carry the furs" },
 					},
 				},
@@ -34499,7 +34499,7 @@ do
 				{
 					title = "{npc:9997}",
 					goals = {
-						{ t = "turnin", quest = 4491, title = "A Little Help From My Friends", npc = 9997, npcName = "Spraggle Frock", map = 1449, x = 43.57, y = 8.33, z = -203.8, spotsPacked = "43.6,8.5,-203.8,15,2" },
+						{ t = "turnin", quest = 4491, title = "A Little Help From My Friends", npc = 9997, npcName = "Spraggle Frock", map = 1449, x = 43.6, y = 8.65, z = -203.8, spotsPacked = "43.6,8.5,-203.8,15,2" },
 						{ t = "turnin", quest = 3882, title = "Roll the Bones", npc = 9272, npcName = "Spark Nilminer", map = 1449, x = 43.43, y = 7.54, z = -198.9 },
 						{ t = "turnin", quest = 3883, title = "Alien Ecology", npc = 9271, npcName = "Hol'anyee Marshal", map = 1449, x = 43.78, y = 7.35, z = -200.2 },
 						{ t = "turnin", quest = 3881, title = "Expedition Salvation", npc = 9270, npcName = "Williden Marshal", map = 1449, x = 43.82, y = 7.24, z = -200.2 },
@@ -34659,14 +34659,14 @@ do
 					note = "{npc:11558} stands just inside the {area:1769} cave: she needs Neutral with the Timbermaw; the reputation guide gets you there.",
 					when = { { k = "onquest", q = { 8470 } } },
 					goals = {
-						{ t = "turnin", quest = 8470, title = "Deadwood Ritual Totem", npc = 11558, npcName = "Kernda", map = 1448, x = 65.41, y = 2.76, spotsPacked = "65.4,2.1,,27,3", note = "{npc:11558}: walks around here: look inside the circle on the map" },
+						{ t = "turnin", quest = 8470, title = "Deadwood Ritual Totem", npc = 11558, npcName = "Kernda", map = 1448, x = 65.41, y = 2.76, z = 589.2, spotsPacked = "65.4,2.1,,27,3", note = "{npc:11558}: walks around here: look inside the circle on the map" },
 					},
 				},
 				{
 					title = "{npc:11558}",
 					when = { { k = "onquest", q = { 8471 } } },
 					goals = {
-						{ t = "turnin", quest = 8471, title = "Winterfall Ritual Totem", npc = 11558, npcName = "Kernda", map = 1448, x = 65.41, y = 2.76, spotsPacked = "65.4,2.1,,27,3", note = "{npc:11558}: walks around here: look inside the circle on the map" },
+						{ t = "turnin", quest = 8471, title = "Winterfall Ritual Totem", npc = 11558, npcName = "Kernda", map = 1448, x = 65.41, y = 2.76, z = 589.2, spotsPacked = "65.4,2.1,,27,3", note = "{npc:11558}: walks around here: look inside the circle on the map" },
 					},
 				},
 				{

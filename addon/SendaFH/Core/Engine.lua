@@ -427,6 +427,10 @@ end
 function Own.appliesLive(goal)
 	if goal.t == "die" and not Engine.DeathskipsEnabled() then return false end
 	if not Guides.Matches(goal.only, player) then return false end
+	if goal.either and goal.gather and goal.gather.skillLine then
+		local C = Compat()
+		if C.Supports("skill") and (C.GetSkillRank(goal.gather.skillLine) or 0) == 0 then return false end
+	end
 	local db = ns.QuestDB
 	if (goal.t == "accept" or goal.t == "turnin") and db and db.MissingLibraryBook and db.MissingLibraryBook(goal.quest)
 		and not Compat().IsOnQuest(goal.quest) and not questDone(goal.quest) then return false end
@@ -725,6 +729,16 @@ function Own.groupOpen(step, q)
 end
 
 local fpKnown -- shared with getfp; assigned before any guide is evaluated
+-- The profession learned in game takes precedence over a planned branch.
+function Own.professionPick(group)
+	local C = Compat()
+	for _, id in ipairs(group) do
+		if C.IsSpellKnown(id) or C.IsPlayerSpell(id) == true then return id, true end
+	end
+	local picks = ns.CharState().professionPicks
+	return picks and picks[table.concat(group, ",")]
+end
+
 function Own.predicateHolds(p)
 	local C, k, ok = Compat(), p.k, false
 	if k == "level" then
@@ -778,6 +792,8 @@ function Own.predicateHolds(p)
 		ok = Own.onCooldown(p)
     elseif k == "taxi" then
         ok = fpKnown({ node = p.node, location = p.name })
+	elseif k == "spec" then
+		ok = Own.professionPick(p.specs) == p.spell
 	elseif k == "knows" then
 		-- IsPlayerSpell too: Forever's spellbook check says no for weapon skills.
 		ok = C.IsSpellKnown(p.spell) or C.IsPlayerSpell(p.spell) == true
@@ -1308,6 +1324,9 @@ local function isManual(goal)
 	if (t == "kill" or t == "interact" or t == "use") and not goal.quest then return true end
 	if t == "skill" then return not supports("skill") end
 	if t == "learn" then return not supports("spell") end
+	if t == "equip" then return Compat().IsItemEquipped(goal.item) == nil end
+	if t == "buff" then return Compat().HasPlayerBuff(goal.spell) == nil end
+	if t == "spec" then return true end
 	if t == "rep" then return not supports("faction") end
 	if t == "achieve" then return not supports("achievement") end
 	if t == "craft" then return craftMode(goal) == "manual" end
@@ -1380,7 +1399,8 @@ local function pickFor(goal, here)
 	local list, tier, cost, extra, order, gap = {}, {}, {}, {}, {}, {}
 	local reasonable = false
 	for i, c in ipairs(goal.candidates) do
-		if Guides.CandidateMatches(c, player) then
+		local areaLevel = c.poly and tonumber(type(c.lvl) == "table" and (c.lvl[1] or c.lvl.min) or c.lvl)
+		if Guides.CandidateMatches(c, player) and (not areaLevel or areaLevel <= (player.level or 1)) then
 			list[#list + 1] = c
 			order[c] = i * 1e-6 -- stable among equals
 			if farm then
@@ -1642,6 +1662,9 @@ end
 local function posOf(goal)
 	local c = chosen(goal)
 	if c then return c.map, c.x, c.y, c.f, nil, c.z end
+	-- The exported coordinates are the first gathering area, even when it
+	-- is too dangerous or belongs to the other faction.
+	if goal.candidates and goal.candidates[1] and goal.candidates[1].poly then return nil end
 	local s = goal.spots and Spots.get(goal)
 	-- A cluster of sightings is not a talking radius. Retain search areas
 	-- for loot, combat and other field work.
@@ -1680,7 +1703,7 @@ local function latchable(goal)
 	local t = goal.t
 	return t == "goto" or t == "explore" or t == "sethome" or t == "hearth" or t == "fly" or t == "getfp"
 		or t == "buy" or (t == "collect" and not goal.quest) or (t == "craft" and craftMode(goal) == "count")
-		or (t == "train" and goal.class == true) or t == "enter" or t == "money" or t == "destroy" or t == "abandon" or t == "die" or t == "wait"
+		or (t == "train" and goal.class == true) or t == "enter" or t == "money" or t == "destroy" or t == "abandon" or t == "die" or t == "wait" or t == "buff"
 end
 
 -- Check-offs and latched results share CharState().manual[guideId]["s:g"].
@@ -1766,6 +1789,17 @@ Own.OBJECTIVE_NAME = {
 }
 function Own.objectiveLine(goal, objs)
 	local oi = goal.oi
+	if goal.t == "complete" and goal.area and oi then
+		-- Exploration is an event in the log. Some clients list it before the kills.
+		local eventIndex
+		for i, o in ipairs(objs) do
+			if o.type == "event" then
+				if eventIndex then return oi end
+				eventIndex = i
+			end
+		end
+		return eventIndex or oi
+	end
 	local nameOf = #objs > 1 and Own.OBJECTIVE_NAME[goal.t]
 	local name = nameOf and nameOf(goal, ns.Names)
 	if type(name) ~= "string" or name == "" then return oi end
@@ -1800,7 +1834,7 @@ end
 -- finished or the quest is ready for turn-in or turned in. Returns done, cur, max.
 local function objectiveState(goal)
 	local q = goal.quest
-	if questDone(q) then return true end
+	if not goal.currentLog and questDone(q) then return true end
 	local C = Compat()
 	if not C.IsOnQuest(q) then return false end
 	-- A carried lure is useful before the quest log credits the summoned creature.
@@ -1820,6 +1854,29 @@ local function objectiveState(goal)
 	end
 	if C.IsQuestReadyForTurnIn(q) then return true, cur, max end
 	return finished and true or false, cur, max
+end
+
+-- These hand-ins consume the water pouches or Blasted Lands reagents.
+-- The quest log credits the same bag stack to every open quest that needs it.
+Own.sharedHandIns = { [379]=true, [1707]=true, [2581]=true, [2583]=true,
+	[2585]=true, [2601]=true, [2603]=true }
+function Own.handInCollect(s, g, goal)
+	local done, cur, need = objectiveState(goal)
+	if not cur or not need then return done, cur, need end
+	local C, reserved = Compat(), 0
+	for j = 1, g - 1 do
+		local other = guide.steps[s].goals[j]
+		if other.t == "collect" and other.item == goal.item and other.quest ~= goal.quest
+			and Own.sharedHandIns[other.quest] and not other.optional and goalApplies(other)
+			and C.IsOnQuest(other.quest) and not questDone(other.quest) and not Own.questSkipped(other.quest)
+			and not Own.goalSkipped(s, j) then
+			local _, _, required = objectiveState(other)
+			reserved = reserved + (required or other.count or 1)
+		end
+	end
+	if reserved == 0 then return done, cur, need end
+	cur = math.min(cur, math.max(0, C.GetItemCount(goal.item) - reserved))
+	return done and cur >= need, cur, need
 end
 
 -- Whether talking to a quest `talk` goal's NPC checks it off (latch). The
@@ -1847,22 +1904,16 @@ end
 -- capped at what it needs ("Plainstrider Meat 3/7, Feathers 5/7": 8/14), the
 -- goal's progress (the window shows each line: Own.objectiveLines). Nil when
 -- the quest is not in the log. (On Own: the main chunk is at 200 locals.)
-function Own.completeState(q, open)
+function Own.completeState(q)
 	local objs = Own.questObjectives(q)
 	if not objs then return nil end
-	local cur, max, list = 0, 0, nil
+	local cur, max = 0, 0
 	for i = 1, #objs do
 		local o = objs[i]
 		max = max + o.numRequired
 		cur = cur + math.min(o.numFulfilled, o.numRequired)
-		if open and #objs > 1 and not o.finished and o.text ~= "" then
-			local text = o.text
-			if not text:find("%d+%s*/%s*%d+") then text = ("%s %d/%d"):format(text, o.numFulfilled, o.numRequired) end
-			list = list or {}
-			list[#list + 1] = text
-		end
 	end
-	return cur, max, list
+	return cur, max
 end
 
 -- What a `complete` goal reads as (#942: "Complete Plagued Lands" said
@@ -1875,11 +1926,20 @@ end
 -- <quest>"). The compiled text is the data's English: a translated client
 -- reads each as the name of what it counts (Own.objectiveName), and keeps
 -- "Complete <quest>" in its own words when one has no name to give.
-function Own.objectiveLines(goal, done)
+function Own.objectiveLines(goal, done, live)
 	local C, out = Compat(), {}
-	for _, o in ipairs(C.GetQuestObjectives(goal.quest) or NONE) do
+	for index, o in ipairs(live or NONE) do
 		local text = C.ObjectiveLabel(o.text)
-		if text ~= "" then out[#out + 1] = { text = text, cur = math.min(o.numFulfilled, o.numRequired), max = o.numRequired } end
+		if text ~= "" then
+			local cur = math.min(o.numFulfilled, o.numRequired)
+			local line = { text = text, cur = cur, max = o.numRequired, index = index }
+			if #live > 1 and not o.finished then
+				local count = ("%d/%d"):format(cur, o.numRequired)
+				local label, replacements = o.text:gsub("%d+%s*/%s*%d+", count, 1)
+				line.openText = replacements > 0 and label or (label .. " " .. count)
+			end
+			out[#out + 1] = line
+		end
 	end
 	if #out > 0 then return out end
 	local translated = ns.Names.Localised()
@@ -1895,6 +1955,17 @@ function Own.objectiveLines(goal, done)
 		end
 	end
 	return #out > 0 and out or nil
+end
+
+function Own.openObjectiveText(lines, covered)
+	local out
+	for _, line in ipairs(lines or NONE) do
+		if line.openText and not (covered and covered[line.index]) then
+			out = out or {}
+			out[#out + 1] = line.openText
+		end
+	end
+	return out
 end
 
 -- The client's name for objective `text` (the quest data's English) of quest
@@ -2232,11 +2303,25 @@ end
 goalDone = function(s, g, goal)
 	local t = goal.t
 	local C = Compat()
+	-- A generated journal route follows the current attempt at repeatable
+	-- quests. Historical completions and ticks from a previous run can coexist.
+	if goal.currentLog then
+		if t == "turnin" then return not C.IsOnQuest(goal.quest) end
+		if t == "complete" and not goal.oi then
+			if C.IsQuestReadyForTurnIn(goal.quest) then return true end
+			local cur, max = Own.completeState(goal.quest)
+			return false, cur, max
+		end
+		return objectiveState(goal)
+	end
 	if t == "accept" then
 		return (C.IsOnQuest(goal.quest) and not Own.awaitingAbandon(goal.quest, s)) or questDone(goal.quest)
 			or Own.abandonedByGuide(goal.quest, s) or Own.lostHeld(goal.quest, s)
 	end
+	if t == "spec" then return Own.professionPick(goal.specs) == goal.spell end
 	if checked(s, g) then return true end
+	if t == "buff" then return C.HasPlayerBuff(goal.spell) == true end
+	if t == "equip" then return C.IsItemEquipped(goal.item) == true end
 	local now = Own.passedNow[guide.id]
 	if now and now[Own.key(s, g)] then return true end
 	if t == "abandon" then
@@ -2265,6 +2350,7 @@ goalDone = function(s, g, goal)
 		if goal.direct then return (C.IsQuestCompleted(goal.quest) or Own.laterQuestDone(s, g)) and true or false end
 		return questDone(goal.quest) and true or false
 	elseif t == "complete" then
+		if goal.oi then return objectiveState(goal) end
 		if questDone(goal.quest) or C.IsQuestReadyForTurnIn(goal.quest) then return true end
 		local cur, max = Own.completeState(goal.quest)
 		return false, cur, max
@@ -2284,6 +2370,7 @@ goalDone = function(s, g, goal)
 		end
 		return false
 	elseif t == "collect" then
+		if Own.sharedHandIns[goal.quest] then return Own.handInCollect(s, g, goal) end
 		if goal.quest then return objectiveState(goal) end
 		if Own.starterTaken(s, g, goal) then return true end
 		return countState(goal)
@@ -2414,11 +2501,17 @@ end
 -- Every goal of step s that holds the route is done (or cannot be done).
 function Own.goalsDone(s)
 	local goals = guide.steps[s].goals
+	local alternatives, chosen = false, false
 	for g = 1, #goals do
 		local goal = goals[g]
-		if Own.holds(s, goal) and goalApplies(goal) and not unavailableFor(goal) and not goalDone(s, g, goal) then return false end
+		if Own.holds(s, goal) and goalApplies(goal) and not unavailableFor(goal) then
+			if goal.either then
+				alternatives = true
+				chosen = chosen or goalDone(s, g, goal)
+			elseif not goalDone(s, g, goal) then return false end
+		end
 	end
-	return true
+	return not alternatives or chosen
 end
 
 local function stepDone(s)
@@ -2904,7 +2997,7 @@ local function latchInStep(s, live)
 	if not stepApplies(step) then return end
 	for g, goal in ipairs(step.goals) do
 		local t = goal.t
-		if (isBagCount(goal) or (live and (t == "fly" or t == "hearth" or t == "enter" or t == "wait"))) and goalApplies(goal) and not checked(s, g) and goalDone(s, g, goal) then
+		if (isBagCount(goal) or (live and (t == "fly" or t == "hearth" or t == "enter" or t == "wait" or t == "buff"))) and goalApplies(goal) and not checked(s, g) and goalDone(s, g, goal) then
 			manualFor(guide.id, true)[s .. ":" .. g] = true
 			Own.memoReset()
 		end
@@ -3164,6 +3257,13 @@ local function describe(goal)
   local amount = goal.money
   return L["Have at least"], L["%d g %d s %d c"]:format(math.floor(amount / 10000), math.floor(amount / 100) % 100, amount % 100), "text", nil
  elseif t == "complete" then
+		if goal.oi then
+			local objs = Own.questObjectives(goal.quest)
+			local o = objs and objs[Own.objectiveLine(goal, objs)]
+			local label = o and C.ObjectiveLabel(o.text)
+			if label and label ~= "" then return "", label, "text", nil end
+			if goal.area then return L["Explore"], place or questTitle(goal), "area", nil end
+		end
   return L["Complete"], questTitle(goal), "quest", nil
 	elseif t == "kill" then
 		return L["Kill"], N.Npc(goal.npc) or goal.target, "npc", goal.quest and fmt(L["for %s"], questTitle(goal)) or nil
@@ -3183,6 +3283,12 @@ local function describe(goal)
 		return L["Click"], N.Object(goal.object) or goal.objName, "object", goal.quest and fmt(L["for %s"], questTitle(goal)) or nil
 	elseif t == "use" then
 		return L["Use"], N.Item(goal.item) or goal.itemName, "item", goal.quest and fmt(L["for %s"], questTitle(goal)) or nil
+	elseif t == "spec" then
+		return L["Choose"], N.Spell(goal.spell) or goal.spellName, "spell", nil
+	elseif t == "buff" then
+		return L["Gain the effect"], N.Spell(goal.spell) or goal.spellName, "spell", nil
+	elseif t == "equip" then
+		return L["Equip"], N.Item(goal.item) or goal.itemName, "item", nil
 	elseif t == "sethome" then
 		local _, npcName = npcOf(goal)
 		if goal.location then return L["Set your home to"], place or goal.location, "place", fmt(L["at %s"], npcName) end
@@ -3203,6 +3309,7 @@ local function describe(goal)
 		return L["Train at"], L["your trainer"], "text", nil
 	elseif t == "buy" then
 		local _, npcName = npcOf(goal)
+		if goal.auctionHouse then return L["Auction house"], N.Item(goal.item) or goal.itemName, "item", npcName end
 		return L["Buy"], N.Item(goal.item) or goal.itemName, "item", fmt(L["from %s"], npcName)
 	elseif t == "vendor" then
 		local _, npcName = npcOf(goal)
@@ -3268,6 +3375,16 @@ local function goalText(goal, verb, subject, detail)
 			or (goal.fromFaction == "A" and player and player.faction == "Alliance")
 			or (goal.fromFaction == "H" and player and player.faction == "Horde")),
 	} or nil
+	-- The chapter can specify different local drops than the worldwide item record.
+	if src and goal.t == "collect" and fromKind == "npc" and goal.fromNpcs and goal.fromNpcs[1] then
+		local first, second = goal.fromNpcs[1], goal.fromNpcs[2]
+		local localName = ns.Names.Npc(first.npc) or first.npcName
+		if localName then
+			src.name = localName
+			src.also = second and (ns.Names.Npc(second.npc) or second.npcName)
+			if first.npc ~= goal.fromId then src.rank = nil end
+		end
+	end
 	if goal.text and not TEXT_IS_PLACE[goal.t] then return goal.text, src end
 	if verb == "" then return subject, src end
 	if goal.t == "skill" then return verb .. " " .. tostring(subject) .. " " .. detail, src end
@@ -3303,6 +3420,9 @@ local function goalView(s, g, goal, stepStatus, group)
 		status, cur, max, label, pkind = goalStatus(s, g, goal, stepStatus == "current")
 	end
 	local progress = (cur and max) and { cur = cur, max = max, label = label, kind = pkind or "count" } or nil
+	local wholeQuest = goal.t == "complete" and not goal.oi
+	local live = wholeQuest and status ~= "na" and Own.questObjectives(goal.quest) or nil
+	local lines = wholeQuest and status ~= "na" and Own.objectiveLines(goal, status == "done", live) or nil
 	local verb, subject, kind, detail = describe(goal)
 	local npc, npcName = npcOf(goal)
 	local map, x, y, f, _, z = posOf(goal)
@@ -3347,6 +3467,7 @@ local function goalView(s, g, goal, stepStatus, group)
 		-- (Own.sideVendor).
 		side = Own.sideVendor(s, goal) or nil,
 		note = goal.note,
+		handInTitle = goal.t == "collect" and Own.sharedHandIns[goal.quest] and questTitle(goal) or nil,
 		map = map, x = x, y = y, f = f, z = z,
 		quest = goal.quest, oi = goal.oi, npc = npc, npcName = npcName, item = goal.item,
 		alternatives = alternatives,
@@ -3371,9 +3492,10 @@ local function goalView(s, g, goal, stepStatus, group)
 		rewards = goal.rewards,
 		-- A `complete` goal reads as its quest's objectives (Own.objectiveLines),
 		-- "Use <item>:" first while the item the quest hands over is in the bags.
-		objectives = goal.t == "complete" and (status == "active" or status == "pending") and select(3, Own.completeState(goal.quest, true)) or nil,
-		objectiveLines = goal.t == "complete" and status ~= "na" and Own.objectiveLines(goal, status == "done") or nil,
-		useItem = goal.t == "complete" and (status == "active" or status == "pending") and Own.useItemName(goal) or nil,
+		multipleObjectives = live and #live > 1 or nil,
+		objectives = (status == "active" or status == "pending") and lines and Own.openObjectiveText(lines) or nil,
+		objectiveLines = lines,
+		useItem = wholeQuest and (status == "active" or status == "pending") and Own.useItemName(goal) or nil,
 		-- Group content (compiled `group`: elite, dungeon, raid or an author's
 		-- group size); `group` above is the goal's field group.
 		party = type(goal.group) == "table" and type(goal.group.kind) == "string" and goal.group or nil,
@@ -3544,9 +3666,14 @@ local function waypointOf(g, goal, at, s, held)
 		or (not held and goalDone(s, g, goal)) then return nil end
 	local verb, subject, _, detail = describe(goal)
 	local many = area and #goal.spots > 1
+	local label = walk and L["Walk to %s"]:format(subject) or goalText(goal, verb, subject, detail)
+	if goal.t == "level" and goal.grind and not goal.frac then
+		local name = ns.Names.Npc(goal.grind) or goal.npcName
+		if name then label = L["%s · reach level %d"]:format(name, goal.level) end
+	end
 	return {
 		map = map, x = x, y = y, f = f, z = z,
-		label = walk and L["Walk to %s"]:format(subject) or (goalText(goal, verb, subject, detail)),
+		label = label,
 		stepIndex = s, goalIndex = g, kind = goal.t, quest = goal.quest, stop = Own.stopKind(goal),
 		r = goal.r or DEFAULT_RADIUS, area = area,
 		search = area and goal.spread or nil,
@@ -3771,6 +3898,10 @@ end
 local worldOf = setmetatable({}, { __mode = "k" }) -- goal -> { c, wx, wy }
 
 local function goalWorld(goal)
+	if goal.t == "goto" and goal.candidates then
+		goal = chosen(goal)
+		if not goal then return nil end
+	end
 	local w = worldOf[goal]
 	if not w then
 		local c, wx, wy = Compat().MapToWorld(goal.map, goal.x, goal.y, goal.f)
@@ -4493,7 +4624,7 @@ end
 
 function Own.progressMap(old, new, guideId)
 	local steps, goals, refresh
-	if ns.MaintenanceProgress then steps, goals, refresh = ns.MaintenanceProgress(guideId, old, new) end
+	if ns.MaintenanceProgress then steps, goals, refresh = ns.MaintenanceProgress(guideId, old, new, Own.progressMap) end
 	if steps then return steps, goals, refresh end
 	if ns.Revision3Progress then
 		local steps, goals, refresh = ns.Revision3Progress(guideId, old, new)
@@ -6875,8 +7006,37 @@ function Engine.GetStepView(i)
 			end
 		end
 	end
+	-- A whole-quest checkpoint may accompany explicit kills or items. Only
+	-- suppress details that another visible row in this same group tracks.
+	for _, gv in ipairs(goals) do
+		if gv.objectives and gv.group then
+			local covered
+			for _, j in ipairs(groups[gv.group].goals) do
+				local other = goals[j]
+				if other.quest == gv.quest and other.oi and not other.folded
+					and (other.status == "active" or other.status == "pending") then
+					covered = covered or {}
+					covered[Engine.ObjectiveLine(step.goals[j])] = true
+				end
+			end
+			if covered then gv.objectives = Own.openObjectiveText(gv.objectiveLines, covered) end
+		end
+	end
 	-- A "Go to" naming the step's own place repeats a field group's header.
 	for g, gv in ipairs(goals) do
+		-- Some legacy routes describe the same drop twice, at two farm spots.
+		-- Keep the earlier row and both waypoints, including separate manual marks.
+		local previous = goals[g - 1]
+		if previous and gv.t == "collect" and previous.t == "collect" and gv.quest
+			and gv.quest == previous.quest and gv.oi and gv.oi == previous.oi
+			and gv.item and gv.item == previous.item and gv.group == previous.group
+			and gv.status == previous.status and not previous.folded and not gv.note then
+			local a, b = step.goals[g - 1], step.goals[g]
+			local source = a.npc or (a.fromKind == "npc" and a.fromId)
+			if source and source == (b.npc or (b.fromKind == "npc" and b.fromId))
+				and a.count == b.count and a.optional == b.optional and a.map == b.map
+				and not a.only and not b.only and not a.text and not b.text then gv.folded = true end
+		end
 		local grp = groups[groupOf[g]]
 		if gv.t == "goto" and step.title and step.goals[g].text == step.title and grp and grp.kind == "here" then
 			gv.header = true
@@ -9480,6 +9640,17 @@ function Engine.ToggleGoal(stepIndex, goalIndex)
 	local goal = step and step.goals[goalIndex]
 	if not goal or goal.t == "note" or goal.t == "accept" then return false end
 	refreshPlayer()
+	if goal.t == "spec" then
+		if not goalApplies(goal) then return false end
+		local pick, learned = Own.professionPick(goal.specs)
+		if learned then return false end
+		local state, key = ns.CharState(), table.concat(goal.specs, ",")
+		state.professionPicks = state.professionPicks or {}
+		if pick == goal.spell then state.professionPicks[key] = nil else state.professionPicks[key] = goal.spell end
+		placing, Own.hereDirty = nil, true
+		evaluate()
+		return true
+	end
 	local m = manualFor(guide.id, true)
 	local key = stepIndex .. ":" .. goalIndex
 	if m[key] then
@@ -9766,11 +9937,20 @@ end
 
 local function onUpdateEvent() requestUpdate() end
 
+ns.RegisterEvent("UNIT_AURA", function(_, unit)
+	local step = unit == "player" and guide and computed and guide.steps[computed]
+	if step then
+		for _, goal in ipairs(step.goals) do
+			if goal.t == "buff" then requestUpdate(); return end
+		end
+	end
+end)
+
 -- Every name below is declared in Forever's API documentation; RegisterEvent
 -- skips any a client build does not know.
 for _, event in ipairs({
 	"QUEST_ACCEPTED", "QUEST_REMOVED", "QUEST_LOG_UPDATE", "QUEST_WATCH_UPDATE",
-	"BAG_UPDATE_DELAYED", "PLAYER_ENTERING_WORLD", "PLAYER_MONEY",
+	"BAG_UPDATE_DELAYED", "PLAYER_EQUIPMENT_CHANGED", "PLAYER_ENTERING_WORLD", "PLAYER_MONEY",
 	-- level (a point inside a level: `level 12.5`)
 	"PLAYER_XP_UPDATE",
 	-- skill / craft

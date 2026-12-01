@@ -5,27 +5,25 @@ los arreglos que también sirven para Polestar se proponen al proyecto original.
 
 ## Preparar el proyecto
 
-Clona la rama `sendafh`. Necesitas Node.js 24+, Lua 5.1 y Python 3.
-El repositorio incluye los ocho módulos publicados y sus fuentes editables.
-Los datos generados de esa versión están incluidos; regenerarlos desde las fuentes originales
-del cliente requiere las entradas locales descritas por cada herramienta.
+Clona la rama `sendafh` y entra en el directorio `SendaFH`. Los 18 módulos de la beta y sus datos están en `addon/`. Para construirlos basta con Git y Python 3.10 o posterior. Para las pruebas instala Node.js 24 o posterior y Lua 5.1. En Windows, si el intérprete de Lua está fuera del `PATH`, asigna a la variable de entorno `LUA` la ruta a su ejecutable.
 
 ```sh
 node --test tests/i18n.test.js tests/engine-l10n.test.js tests/names.test.js tests/sendafh-modules.test.js
 node tools/senda-locale-audit.js
 node tools/senda-guide-audit.js
 node tools/sendafh.js nav check
-python tools/sendafh-curseforge.py --output ../dist
+python tools/package-senda.py
 ```
 
-Para comprobar el texto español, ejecuta `node --test tests/text-fit.test.js` con
-la variable de entorno `SENDA_TEST_LOCALE=esES`. La CI incluye esta comprobación.
+El ZIP queda en `dist/`. Para comparar dos compilaciones, indica un directorio de salida distinto en la segunda ejecución, por ejemplo `python tools/package-senda.py dist/comprobacion`. El empaquetador conserva los ZIP que ya existen.
+
+Para comprobar las seis profesiones, ejecuta `node --test tests/upstream-044.test.js`. Para probar el texto español, ejecuta `node --test tests/text-fit.test.js` una vez con `SENDA_TEST_LOCALE=esES` y otra con `SENDA_TEST_LOCALE=esMX`. El flujo de GitHub Actions incluye los comandos completos de navegación y migración de progreso, con los datos de referencia y la versión de Lupa que utiliza. [Ver comprobaciones](.github/workflows/ci.yml)
 
 ## Traducir
 
 - Interfaz: `addon/SendaFH/Locales/esES.lua` y `esMX.lua`.
-- Guías: `locales/esES-guides.json`; genera el Lua con `node tools/senda-build-guide-locale.js`.
-- Nombres: `locales/esES-names.json`; genera los datos con `node tools/senda-build-names.js`.
+- Los textos por guía están en `addon/SendaFH_Guides_esES/Texts.lua` y `addon/SendaFH_Guides_esMX/Texts.lua`. Los pasos y condiciones de las seis profesiones están en `addon/SendaFH_Guides/Professions044.lua`, y las dos rutas AoE están en `addon/SendaFH_Guides/AoE.lua`.
+- Los nombres por identificador están en `addon/SendaFH_Names_esES/Names.lua` y `addon/SendaFH_Names_esMX/Names.lua`. Los catálogos históricos de `locales/` alimentan los diccionarios generales de `Core/`.
 - Preferimos vocabulario de WoW: curar, mobs, leveo, XP, NPC y healer cuando encaje.
 - Respeta los nombres del cliente y documenta los nombres exclusivos de Forever sin traducción confirmada.
 - Mantén placeholders, IDs, condiciones, coordenadas y claves de protocolo.

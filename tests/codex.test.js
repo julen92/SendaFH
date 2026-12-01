@@ -321,7 +321,7 @@ ${addons.filter((a) => a.version).map((a) => `stub.addonMeta["${a.name}"] = { Ve
 		script: `
 local missing, stale = SendaFH.Data.CheckInstall()
 local said = {}
-for _, m in ipairs(stub.messages) do if m:find("installed incompletely", 1, true) then said[#said + 1] = m end end
+for _, m in ipairs(stub.messages) do if m:find("mixed or incomplete", 1, true) then said[#said + 1] = m end end
 emit({ missing = table.concat(missing, ","), stale = table.concat(stale, ","), said = said })`,
 	}).emitted[0];
 }
@@ -336,9 +336,10 @@ test('a complete install of one version says nothing at login; the optional data
 test('a missing Codex and a Guides folder from an old zip are named once in chat, with how to reinstall', () => {
 	const out = loginWith([{ name: 'SendaFH' }, { name: 'SendaFH_Guides', version: '0.2.1' }, { name: 'SendaFH_QuestDB' }]);
 	assert.equal(out.missing, 'SendaFH_Codex');
-	assert.equal(out.stale, 'SendaFH_Guides (0.2.1)');
+	assert.equal(out.stale, 'SendaFH_Guides 0.2.1');
 	assert.equal(out.said.length, 1);
-	assert.match(out.said[0], /SendaFH_Codex not installed; SendaFH_Guides \(0\.2\.1\) from another version/);
+	assert.match(out.said[0], /SendaFH_Guides 0\.2\.1/);
+	assert.match(out.said[0], /SendaFH_Codex not installed/);
 	assert.match(out.said[0], /delete every SendaFH folder.*not "Source code"/);
 });
 

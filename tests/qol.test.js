@@ -201,6 +201,7 @@ test('quest item button: range tint and cooldown follow the item', () => {
 
 test('target button: kill targets and QuestDB droppers, first living match wins and each click cycles', () => {
 	const out = run(`
+		set("targetSimple", true) -- the compact mode shows the cycling name next to its button
 		local t = SendaFHTargetButton
 		q.step({
 			{ t = "kill", target = "Kobold Vermin", quest = 7, oi = 1 },
@@ -235,6 +236,84 @@ test('target button: kill targets and QuestDB droppers, first living match wins 
 	assert.equal(out[4], out[3][0], 'no macro change in combat');
 	assert.equal(out[5], exactTargets('Kobold Vermin', 'Kobold Laborer'), 'cycled once combat ended');
 	assert.deepEqual(out[6], ['nil', false]);
+});
+
+test('portrait loading retries a cold creature and recognizes plates already on screen', () => {
+	const [errors] = run(`
+		local B=SendaFH.QoL.Buttons
+		local cached,requests=false,0
+		C_TooltipInfo={GetHyperlink=function(link)
+			assert(link:find("658",1,true))
+			requests=requests+1
+			return {lines=cached and {{leftText="Sten"}} or {}}
+		end}
+		stub.Methods.SetCreature=function(self,id)
+			self.testModel=cached and id or nil
+		end
+		stub.Methods.GetModelFileID=function(self) return self.testModel end
+		q.step({{t="accept",npc=658,npcName="Sten"}})
+		local b=B.target
+		local row
+		for _,r in ipairs({b:GetChildren()}) do if r.label and r.secure then row=r end end
+		assert(row and row.npc==658 and not row.model.testModel and not b.mouse and not b.portrait:IsShown())
+		cached=true; stub.advance(1.2)
+		assert(requests>=2 and row.model.testModel==658)
+		stub.advance(2.3); assert(row.icon:GetAlpha()==0)
+		local scans, unitId = 0, nil
+		C_TooltipInfo=nil
+		C_NamePlate={GetNamePlates=function()
+			scans=scans+1; return {{namePlateUnitToken="nameplate1"}}
+		end}
+		UnitExists=function(unit) return unit=="nameplate1" end
+		UnitName=function(unit) if unit=="nameplate1" then return "Wolf" end end
+		SendaFH.Compat.GetNpcID=function() return unitId end
+		SetPortraitTexture=function(tex,unit) tex:SetTexture(unit) end
+		q.step({{t="kill",npc=705,npcName="Wolf"},{t="kill",npc=704,npcName="Second wolf"}})
+		assert(scans==1 and not row.hasFace, "unknown NPC ID must not supply a same-name portrait")
+		unitId=705; stub.fire("NAME_PLATE_UNIT_ADDED","nameplate1")
+		assert(row.icon:GetTexture()=="nameplate1" and row.icon:GetAlpha()==1 and not row.model:IsShown())
+		set("targetSimple",true)
+		assert(b.mouse and b.portrait:IsShown() and b.portrait.npc==705 and b.Icon:GetTexture()=="nameplate1" and not row:IsShown())
+		emit(SendaFH.Errors())`);
+	assert.deepEqual(Object.keys(errors), [], JSON.stringify(errors));
+});
+
+test('quest target cards keep independent clicks, live portraits, counters and the selected row', () => {
+	const out = run(`
+		local b = SendaFHTargetButton
+		assert(not SendaFH.Get("qol.targetSimple"))
+		q.step({{ t="kill", npc=91, npcName="Wolf" }, { t="level", grind=92, npcName="Boar", level=22 }})
+		local function rows()
+			local out={}
+			for _, r in ipairs({b:GetChildren()}) do if r.secure and r.label then out[r.label:GetText()]=r end end
+			return out
+		end
+		local cards=rows()
+		local a,c=assert(cards.Wolf),assert(cards.Boar)
+		assert(a.selected:IsShown() and not c.selected:IsShown())
+		assert(a:GetAttribute("macrotext"):find("Wolf",1,true) and not a:GetAttribute("macrotext"):find("Boar",1,true))
+		assert(c:GetAttribute("macrotext"):find("Boar",1,true))
+		q.click(b,false)
+		assert(c.selected:IsShown() and not a.selected:IsShown())
+		SendaFH.UI = {GoalProgress=function(g) return g.progress end}
+		q.engine.view.goals[1].progress="2/5"
+		SendaFH.Fire("STEP_CHANGED",1); stub.runTimers()
+		assert(a.count:GetText()=="2/5" and not (c.count:GetText() or ""):find("2/5",1,true))
+		q.combat(true)
+		local oldExists=UnitExists
+		UnitExists=function(unit) return unit=="nameplate1" or oldExists(unit) end
+		SendaFH.Compat.GetNpcID=function(unit) if unit=="nameplate1" then return 92 end end
+		SetPortraitTexture=function(tex,unit) tex:SetTexture(unit) end
+		stub.fire("NAME_PLATE_UNIT_ADDED","nameplate1")
+		assert(c.icon:GetTexture()=="nameplate1" and not a.hasFace)
+		q.step({{ t="talk", npc=197, npcName="Marshal" }})
+		assert(c:GetAttribute("macrotext"):find("Boar",1,true),"protected row changed in combat")
+		q.combat(false)
+		assert(not c:IsShown() and a.label:GetText()=="Marshal" and not a.hasFace)
+		set("targetSimple",true)
+		assert(not a:IsShown() and b.Label:GetText()=="Marshal")
+		emit(SendaFH.Errors())`);
+	assert.deepEqual(Object.keys(out[0]), [], JSON.stringify(out[0]));
 });
 
 test('step key: one binding does the step\'s next action, the NPC, the quest item, the mobs or the Hearthstone, in guide order', () => {
@@ -495,6 +574,58 @@ test('action buttons: a left-drag moves the whole set and never uses the item; c
 	assert.deepEqual(out[4], [false, 1, 'nil'], 'in combat: no drag, no attribute change; the press acts as before');
 	assert.deepEqual(out[5], ['CENTER', 'CENTER', -300, 50]);
 	assert.deepEqual(out[6], [['CENTER', 'CENTER', 260, -140], false]);
+});
+
+test('anonymous mob and NPC cards drag the HUD, preserve its anchor and keep secure clicks in combat', () => {
+	const [locked, shifted, unlocked, clicks, fighting, interrupted, saved] = run(`${ACTS}
+		set("targetSimple", false)
+		q.step({ { t = "kill", npc = 91, npcName = "Wolf" }, { t = "talk", quest = 7, npc = 658, npcName = "Willem" } })
+		local rows = {}
+		for _, row in ipairs({target:GetChildren()}) do
+			if row.secure and row.label then
+				-- The client's GetName() is independent of the name of the mob painted on a row.
+				row.GetName = function() return nil end
+				row.IsMouseOver = function(self) return self.over == true end
+				row:SetScript("OnClick", secureClick)
+				rows[row.label:GetText()] = row
+			end
+		end
+		local mob, npc = assert(rows.Wolf), assert(rows.Willem)
+		SendaFH.Set("ui.lockHud", true)
+		emit(drag(mob, 12, 14))
+		stub.keys.shift = true
+		emit(drag(mob, 12, 14))
+		stub.keys.shift = false
+		SendaFH.Set("ui.lockHud", false)
+		emit(drag(npc, 31, 42))
+		emit({mouseClick(mob, true), mouseClick(npc, false),
+			mob:GetAttribute("macrotext"):find("Wolf", 1, true) ~= nil,
+			npc:GetAttribute("macrotext"):find("Willem", 1, true) ~= nil})
+		q.combat(true)
+		emit({drag(npc, 0, 0)[1], mouseClick(mob, false), spot()})
+		q.combat(false)
+		hover(mob)
+		R(mob, "OnDragStart", "LeftButton")
+		local stop = holder.StopMovingOrSizing
+		holder.StopMovingOrSizing = function(self) assert(not QoL.InLockdown()); stop(self) end
+		q.combat(true)
+		R(mob, "OnDragStop", "LeftButton")
+		stub.runTimers()
+		q.combat(false)
+		emit(holder.moving == true)
+		emit(SendaFHCharDB.qol.buttonPos)
+	`);
+	assert.deepEqual(locked.slice(0, 2), [false, 0]);
+	assert.deepEqual(shifted.slice(0, 2), [true, 0]);
+	assert.deepEqual(unlocked.slice(0, 2), [true, 0]);
+	assert.deepEqual(clicks, [1, 1, true, true]);
+	assert.deepEqual(fighting, [false, 1, ['CENTER', 'CENTER', 31, 42]]);
+	assert.equal(interrupted, false);
+	assert.deepEqual(saved, fighting[2]);
+	const [restored] = run(`${ACTS} emit(spot())`, {
+		saved: { SendaFH: `SendaFHCharDB = { qol = { buttonPos = { ${saved.map(x => JSON.stringify(x)).join(', ')} } } }` },
+	});
+	assert.deepEqual(restored, saved);
 });
 
 test('action buttons: the set comes back where it was left after a reload', () => {

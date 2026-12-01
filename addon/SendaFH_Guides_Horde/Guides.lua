@@ -11233,7 +11233,7 @@ do
 					note = "The bandits and thieves camp in the dunes east of {area:976}. Every Wastewander can carry a water pouch: keep ten, five for each of Luglunket's bounties.\nCareful: Wastewander Rogues (level 43-44) move stealthed, so they can approach unseen.",
 					goals = {
 						{ t = "collect", quest = 1707, title = "Water Pouch Bounty", item = 8483, itemName = "Wastewander Water Pouch", count = 5, oi = 1, lvl = 45, map = 1446, x = 59.01, y = 23.42, f = "e", spotsPacked = "59.6,23.7,,49,5;63.2,30.8,,53,6;63.3,33.3,,43,7;61.9,35,,40,4;60.7,32.8,,40,6;58.7,36.8,,47,6;58.8,39.3,,40,5;61.7,38.2,,40,1;63.5,38,,40,4;65,39.6,,40,5;66.2,35,,40,1;65.3,32.8,,40,4;60.5,22.9,,40,3,1;60.7,24.1,,40,3,1;63.8,29.4,,40,5,1;60,37.2,,40,3,1;60.7,39,,40,5,1;65.4,36.8,,52,8,1;63.8,39.9,,40,5,1;73.4,47.1,,40,1,1", spotLevels = "1:42;2:42;3:42;4:44;8:44;9:44;12:42;13:42;14:42;15:42", spread = true, from = "Wastewander Shadow Mage", fromKind = "npc", fromAlso = "Wastewander Thief", fromId = 5617, fromAlsoId = 5616, fromNpcs = _spots[1], fromNpcsAt = "1,3;1,3;1,3;2,4;2,4,5;2,5,4;2,4,5;4;4,2;2,4,5;6;1,3;1,3;3;3,1;2,4,5;2,4,5;2,4,5;4,2,5;7" },
-						{ t = "collect", quest = 1707, title = "Water Pouch Bounty", item = 8483, itemName = "Wastewander Water Pouch", count = 10, oi = 1, lvl = 45, map = 1446, x = 59.01, y = 23.42, f = "e", spotsPacked = "59.6,23.7,,49,5;63.2,30.8,,53,6;63.3,33.3,,43,7;61.9,35,,40,4;60.7,32.8,,40,6;58.7,36.8,,47,6;58.8,39.3,,40,5;61.7,38.2,,40,1;63.5,38,,40,4;65,39.6,,40,5;66.2,35,,40,1;65.3,32.8,,40,4;60.5,22.9,,40,3,1;60.7,24.1,,40,3,1;63.8,29.4,,40,5,1;60,37.2,,40,3,1;60.7,39,,40,5,1;65.4,36.8,,52,8,1;63.8,39.9,,40,5,1;73.4,47.1,,40,1,1", spotLevels = "1:42;2:42;3:42;4:44;8:44;9:44;12:42;13:42;14:42;15:42", spread = true, note = "water pouches in your bags", from = "Wastewander Shadow Mage", fromKind = "npc", fromAlso = "Wastewander Thief", fromId = 5617, fromAlsoId = 5616, fromNpcs = _spots[1], fromNpcsAt = "1,3;1,3;1,3;2,4;2,4,5;2,5,4;2,4,5;4;4,2;2,4,5;6;1,3;1,3;3;3,1;2,4,5;2,4,5;2,4,5;4,2,5;7" },
+						{ t = "collect", item = 8483, itemName = "Wastewander Water Pouch", count = 10, lvl = 45, map = 1446, x = 59.01, y = 23.42, f = "e", spotsPacked = "59.6,23.7,,49,5;63.2,30.8,,53,6;63.3,33.3,,43,7;61.9,35,,40,4;60.7,32.8,,40,6;58.7,36.8,,47,6;58.8,39.3,,40,5;61.7,38.2,,40,1;63.5,38,,40,4;65,39.6,,40,5;66.2,35,,40,1;65.3,32.8,,40,4;60.5,22.9,,40,3,1;60.7,24.1,,40,3,1;63.8,29.4,,40,5,1;60,37.2,,40,3,1;60.7,39,,40,5,1;65.4,36.8,,52,8,1;63.8,39.9,,40,5,1;73.4,47.1,,40,1,1", spotLevels = "1:42;2:42;3:42;4:44;8:44;9:44;12:42;13:42;14:42;15:42", spread = true, note = "water pouches in your bags", from = "Wastewander Shadow Mage", fromKind = "npc", fromAlso = "Wastewander Thief", fromId = 5617, fromAlsoId = 5616, fromNpcs = _spots[1], fromNpcsAt = "1,3;1,3;1,3;2,4;2,4,5;2,5,4;2,4,5;4;4,2;2,4,5;6;1,3;1,3;3;3,1;2,4,5;2,4,5;2,4,5;4,2,5;7" },
 						{ t = "kill", quest = 1690, title = "Wastewander Justice", target = "Wastewander Thief", npc = 5616, oi = 2, lvl = 41, map = 1446, x = 59.01, y = 23.42, z = 9.4, f = "e", spotsPacked = "60,23.2,11.4,70,7;63.9,29.3,9,40,2;63.2,30.8,,49,4;63.4,33.1,9,40,5;65.2,33.1,9.2,40,2", spread = true },
 						{ t = "kill", quest = 1690, title = "Wastewander Justice", target = "Wastewander Bandit", npc = 5618, count = 10, oi = 1, lvl = 42, map = 1446, x = 59.4, y = 24.71, z = 10.7, f = "e", spotsPacked = "60.4,24.3,,72,4;63.5,30,,63,5;65.4,32.4,,43,2;63.2,33.7,,43,2", spread = true },
 					},
@@ -19735,8 +19735,8 @@ do
 						{ t = "fly", location = "Thunder Bluff", node = 22, area = 1638 },
 						{ t = "turnin", quest = 853, title = "Apothecary Zamah", npc = 3419, npcName = "Apothecary Zamah", map = 1456, x = 22.94, y = 20.88, z = 112, spotsPacked = "22.9,20.9,112,15,5", note = "{quest:853}, in the {area:2197}" },
 						{ t = "train", class = true, zone = 1456, candidates = { candidateRecords[1], { npc = 3033, npcName = "Turak Runetotem", map = 1456, x = 76.28, y = 27.59, z = 159.1, faction = "H", classes = { "DRUID" } }, candidateRecords[2], candidateRecords[3], candidateRecords[4], candidateRecords[5], candidateRecords[6], candidateRecords[7], candidateRecords[8] } },
-						{ t = "accept", quest = 27, title = "A Lesson to Learn", npc = 3033, npcName = "Turak Runetotem", minLevel = 16, qlvl = 16, map = 1456, x = 75.03, y = 28.26, spotsPacked = "76.2,27.6,159.1,15,9", only = { races = { "Tauren", "Skyborne" } } },
-						{ t = "accept", quest = 6126, title = "Lessons Anew", npc = 3033, npcName = "Turak Runetotem", minLevel = 14, qlvl = 14, map = 1456, x = 75.03, y = 28.26, spotsPacked = "76.2,27.6,159.1,15,9", only = { races = { "Tauren", "Skyborne" } }, note = "{npc:3033}: {quest:6126}" },
+						{ t = "accept", quest = 27, title = "A Lesson to Learn", npc = 3033, npcName = "Turak Runetotem", minLevel = 16, qlvl = 16, map = 1456, x = 75.03, y = 28.26, z = 159.1, spotsPacked = "76.2,27.6,159.1,15,9", only = { races = { "Tauren", "Skyborne" } } },
+						{ t = "accept", quest = 6126, title = "Lessons Anew", npc = 3033, npcName = "Turak Runetotem", minLevel = 14, qlvl = 14, map = 1456, x = 75.03, y = 28.26, z = 159.1, spotsPacked = "76.2,27.6,159.1,15,9", only = { races = { "Tauren", "Skyborne" } }, note = "{npc:3033}: {quest:6126}" },
 					},
 				},
 				{
@@ -23875,7 +23875,7 @@ do
 					title = "{area:288}",
 					note = "Head south-west past {area:287} town to the {area:288}. Miners (26-27) work the tunnels; {npc:2305} (30) and {npc:2450} (29) are deep inside. Keep killing Miners until Samsa's thirty skulls are in your bags: most {area:287} humans drop one.",
 					goals = {
-						{ t = "kill", quest = 539, title = "Battle of Hillsbrad", target = "Hillsbrad Miner", npc = 2269, count = 10, oi = 2, map = 1424, x = 28.3, y = 54.8, z = 21.3, f = "e", spotsPacked = "28.2,56.5,20.2,53,10;29.7,53.7,14.5,74,9;30.9,58.3,3.7,46,7;31.9,54.7,14.1,22,3;31.8,52.5,9.6,23,5", lvl = 27 },
+						{ t = "kill", quest = 539, title = "Battle of Hillsbrad", target = "Hillsbrad Miner", npc = 2269, count = 10, oi = 2, map = 1424, x = 26.99, y = 58.02, z = 7.1, f = "e", spotsPacked = "28.2,56.5,20.2,53,10;29.7,53.7,14.5,74,9;30.9,58.3,3.7,46,7;31.9,54.7,14.1,22,3;31.8,52.5,9.6,23,5", lvl = 27 },
 						{ t = "kill", quest = 567, title = "Dangerous!", target = "Miner Hackett", npc = 2450, count = 1, oi = 3, map = 1424, x = 31.8, y = 52.7, f = "e" },
 						{ t = "kill", quest = 539, title = "Battle of Hillsbrad", target = "Foreman Bonds", npc = 2305, count = 1, oi = 1, map = 1424, x = 31.21, y = 56.01, z = 9.1, f = "e", note = "Inside {area:288}" },
 						{ t = "collect", quest = 546, title = "Souvenirs of Death", item = 3692, itemName = "Hillsbrad Human Skull", count = 30, oi = 1, map = 1424, x = 31.21, y = 56.01, z = 9.1, f = "e", spotsPacked = "31.3,55.2,,40,8;29.3,54.3,,77,16;31,58.6,3.1,40,6;27.6,58.7,16.1,76,16;31.6,45.8,50,79,13;33.5,42.4,56.2,47,8;36.1,42.3,,52,4;35.4,39.5,54.5,52,17;32.9,35.7,,52,11;30.1,41.9,59.1,50,18;35.2,46.2,46.1,61,17;53.5,58.2,16.2,40,1;66.3,47.3,,52,12;75.7,41.1,52.6,70,18;79.2,40.9,88.2,61,19;82.3,41,,49,11;81,45.5,52.8,66,18;78.1,45.4,,60,14;60.1,9.1,154.6,40,1;31.8,52.5,11.2,40,7,1;30.9,37.8,54.6,63,15,1;16,80.9,,40,2,1;67,50.4,57.5,40,3,1", spotLevels = "1:30;2:30;3:27;4:28;5:26;6:26;7:25;8:24;9:26;10:30;11:26;12:25;15:24;19:34;20:29;21:26;22:35", spread = true, lvl = 22, note = "{item:3692}, from the Miners and every {area:287} human", fromNpcs = { { npc = 2305, npcName = "Foreman Bonds" }, { npc = 232, npcName = "Farmer Ray" }, { npc = 2244, npcName = "Syndicate Shadow Mage" }, { npc = 2264, npcName = "Hillsbrad Tailor" }, { npc = 2265, npcName = "Hillsbrad Apprentice Blacksmith" }, { npc = 2261, npcName = "Syndicate Watchman" }, { npc = 2269, npcName = "Hillsbrad Miner" }, { npc = 2360, npcName = "Hillsbrad Farmhand" }, { npc = 2266, npcName = "Hillsbrad Farmer" }, { npc = 2268, npcName = "Hillsbrad Footman" }, { npc = 2267, npcName = "Hillsbrad Peasant" }, { npc = 2260, npcName = "Syndicate Rogue" }, { npc = 2503, npcName = "Hillsbrad Foreman" }, { npc = 2387, npcName = "Hillsbrad Councilman" }, { npc = 2270, npcName = "Hillsbrad Sentry" }, { npc = 2403, npcName = "Farmer Getz" }, { npc = 2449, npcName = "Citizen Wilkes" }, { npc = 2335, npcName = "Magistrate Burnside" }, { npc = 2404, npcName = "Blacksmith Verringtan" }, { npc = 2427, npcName = "Jailor Eston" }, { npc = 2428, npcName = "Jailor Marlgen" }, { npc = 2436, npcName = "Farmer Kent" }, { npc = 2448, npcName = "Clerk Horrace Whitesteed" }, { npc = 2450, npcName = "Miner Hackett" }, { npc = 2451, npcName = "Farmer Kalaba" }, { npc = 7073, npcName = "Arados the Damned" }, { npc = 14281, npcName = "Jimmy the Bleeder" }, { npc = 7074, npcName = "Judge Thelgram" } }, fromNpcsAt = "7,13,1,8,9,10,11,14,15,5,16,2,4,18,19,23,17,24,25;7,13,1,8,9,10,11,14,15,5,16,2,4,18,19,23,17,24,25;7,8,9,10,11,13,14,15,5,16,2,4,1,18,19,23,17,24,25;7,15,13,8,9,10,11,14,5,16,2,4,1,18,19,23,17,24,25;10,5,11,14,9,19,7,8,13,15,16,2,4,1,18,23,17,24,25;10,8,9,14,7,11,13,15,5,16,2,4,1,18,19,23,17,24,25;8,9,11,4,16,7,10,13,14,15,5,2,1,18,19,23,17,24,25;8,9,16,7,10,11,13,14,15,5,2,4,1,18,19,23,17,24,25;9,8,10,2,7,11,13,14,15,5,16,4,1,18,19,23,17,24,25;14,11,10,18,23,17,7,8,9,13,15,5,16,2,4,1,19,24,25;11,9,10,4,25,7,8,13,14,15,5,16,2,1,18,19,23,17,24;22;3,12,6,20,21;6,3,12,20,21;6,3,20,21,12;6,3,12,20,21;6,3,12,20,21;6,12,3,20,21;27;7,24,13,8,9,10,11,14,15,5,16,2,4,1,18,19,23,17,25;8,9,11,10,14,17,7,13,15,5,16,2,4,1,18,19,23,24,25;26,28;3,12,6,20,21" },
@@ -26947,7 +26947,7 @@ do
 				},
 				{
 					title = "{npc:258031}'s elites",
-					when = { { k = "onquest", q = { 96105 } } },
+					when = { { k = "complete", q = 96105 }, { k = "onquest", q = { 96105 } } },
 					goals = {
 						{ t = "turnin", quest = 96105, title = "King of the Wild Plains", npc = 258031, npcName = "Neza Bloodsnout", map = 2548, x = 60.5, y = 47.8, z = 22.8 },
 					},
@@ -27044,7 +27044,7 @@ do
 				},
 				{
 					title = "{npc:258031}",
-					when = { { k = "onquest", q = { 94533 } } },
+					when = { { k = "complete", q = 94533 }, { k = "onquest", q = { 94533 } } },
 					goals = {
 						{ t = "turnin", quest = 94533, title = "Snargl's Snout", npc = 258031, npcName = "Neza Bloodsnout", map = 2548, x = 60.5, y = 47.8, z = 22.8 },
 					},
@@ -27095,7 +27095,7 @@ do
 				},
 				{
 					title = "{npc:263190}",
-					when = { { k = "onquest", q = { 95992 } } },
+					when = { { k = "complete", q = 95992 }, { k = "onquest", q = { 95992 } } },
 					goals = {
 						{ t = "turnin", quest = 95992, title = "WANTED: Ghostmaw", npc = 263190, npcName = "Tan'jani", map = 2548, x = 58.05, y = 45.27, z = 23.7 },
 					},
@@ -27588,7 +27588,7 @@ do
 				},
 				{
 					title = "{npc:258031}",
-					when = { { k = "onquest", q = { 95882 } } },
+					when = { { k = "complete", q = 95882 }, { k = "onquest", q = { 95882 } } },
 					goals = {
 						{ t = "turnin", quest = 95882, title = "WANTED: Scoutmaster Vargas", npc = 258031, npcName = "Neza Bloodsnout", map = 2548, x = 60.5, y = 47.8, z = 22.8 },
 					},
@@ -30173,7 +30173,7 @@ do
 				},
 				{
 					title = "{npc:7776}",
-					when = { { k = "onquest", q = { 3062 } } },
+					when = { { k = "complete", q = 3062 }, { k = "onquest", q = { 3062 } } },
 					goals = {
 						{ t = "turnin", quest = 3062, title = "Dark Heart", npc = 7776, npcName = "Talo Thornhoof", map = 1444, x = 76.11, y = 43.7, z = 25.6 },
 					},
@@ -30575,8 +30575,8 @@ do
 					title = "{npc:9117}",
 					note = "{area:541}: {npc:9997} beside the flight master, {npc:9117} below ground.",
 					goals = {
-						{ t = "turnin", quest = 4491, title = "A Little Help From My Friends", npc = 9997, npcName = "Spraggle Frock", map = 1449, x = 43.57, y = 8.33, z = -203.8, spotsPacked = "43.6,8.5,-203.8,15,2", note = "{npc:9997}, beside the flight master" },
-						{ t = "turnin", quest = 4501, title = "Beware of Pterrordax", npc = 9997, npcName = "Spraggle Frock", map = 1449, x = 43.57, y = 8.33, z = -203.8, spotsPacked = "43.6,8.5,-203.8,15,2" },
+						{ t = "turnin", quest = 4491, title = "A Little Help From My Friends", npc = 9997, npcName = "Spraggle Frock", map = 1449, x = 43.6, y = 8.65, z = -203.8, spotsPacked = "43.6,8.5,-203.8,15,2", note = "{npc:9997}, beside the flight master" },
+						{ t = "turnin", quest = 4501, title = "Beware of Pterrordax", npc = 9997, npcName = "Spraggle Frock", map = 1449, x = 43.6, y = 8.65, z = -203.8, spotsPacked = "43.6,8.5,-203.8,15,2" },
 						{ t = "turnin", quest = 4285, title = "The Northern Pylon", npc = 9117, npcName = "J.D. Collie", map = 1449, x = 41.83, y = 2.57, z = -217.1, note = "Below ground" },
 						{ t = "turnin", quest = 4287, title = "The Eastern Pylon", npc = 9117, npcName = "J.D. Collie", map = 1449, x = 41.83, y = 2.57, z = -217.1 },
 						{ t = "turnin", quest = 4288, title = "The Western Pylon", npc = 9117, npcName = "J.D. Collie", map = 1449, x = 41.83, y = 2.57, z = -217.1 },
@@ -30855,7 +30855,7 @@ do
 				{
 					title = "{npc:10879}",
 					goals = {
-						{ t = "accept", quest = 5094, title = "A Call to Arms: The Plaguelands!", npc = 10879, npcName = "Harbinger Balthazad", minLevel = 50, qlvl = 50, closedBy = { 5096, 5093, 5095 }, endNpcs = { 10837 }, xp = 470, preTitles = { [5093] = "A Call to Arms: The Plaguelands!", [5095] = "A Call to Arms: The Plaguelands!", [5096] = "Scarlet Diversions" }, map = 1458, x = 67.01, y = 42.74, spotsPacked = "66.1,39.5,,58,11;72.6,43.5,,31,4;63.1,53.4,,18,3", note = "{npc:10879}, the {object:36078}, beside the bat master" },
+						{ t = "accept", quest = 5094, title = "A Call to Arms: The Plaguelands!", npc = 10879, npcName = "Harbinger Balthazad", minLevel = 50, qlvl = 50, closedBy = { 5096, 5093, 5095 }, endNpcs = { 10837 }, xp = 470, preTitles = { [5093] = "A Call to Arms: The Plaguelands!", [5095] = "A Call to Arms: The Plaguelands!", [5096] = "Scarlet Diversions" }, map = 1458, x = 67.01, y = 42.74, z = -62, spotsPacked = "66.1,39.5,,58,11;72.6,43.5,,31,4;63.1,53.4,,18,3", note = "{npc:10879}, the {object:36078}, beside the bat master" },
 					},
 				},
 				{
@@ -31410,7 +31410,7 @@ do
 					note = "Step into the cave: {npc:11558} stands just inside. She speaks to you only from Neutral with the Timbermaw.",
 					when = { { k = "onquest", q = { 8470 } }, { k = "rep", name = "Timbermaw Hold", faction = 576, standing = 4 } },
 					goals = {
-						{ t = "turnin", quest = 8470, title = "Deadwood Ritual Totem", npc = 11558, npcName = "Kernda", map = 1448, x = 65.41, y = 2.76, spotsPacked = "65.4,2.1,,27,3", optional = true, note = "{npc:11558} walks around here: look inside the circle on the map" },
+						{ t = "turnin", quest = 8470, title = "Deadwood Ritual Totem", npc = 11558, npcName = "Kernda", map = 1448, x = 65.41, y = 2.76, z = 589.2, spotsPacked = "65.4,2.1,,27,3", optional = true, note = "{npc:11558} walks around here: look inside the circle on the map" },
 					},
 				},
 			},
@@ -31647,7 +31647,7 @@ do
 					title = "{npc:10881}",
 					note = "{npc:10881} and {npc:14728} stand on {area:1641}. Each of Rumstag's donations takes sixty Wool, Silk or Mageweave from your bags: hand in what you carry, skip the rest.",
 					goals = {
-						{ t = "accept", quest = 1000, title = "The New Frontier", npc = 10881, npcName = "Bluff Runner Windstrider", minLevel = 54, qlvl = 55, closedBy = { 1004, 1018 }, endNpcs = { 5769 }, xp = 550, preTitles = { [1004] = "The New Frontier", [1018] = "The New Frontier" }, map = 1456, x = 45.95, y = 56.39, spotsPacked = "42.2,56.6,,63,27;50.2,64.7,,34,2;54.7,52.4,,51,6" },
+						{ t = "accept", quest = 1000, title = "The New Frontier", npc = 10881, npcName = "Bluff Runner Windstrider", minLevel = 54, qlvl = 55, closedBy = { 1004, 1018 }, endNpcs = { 5769 }, xp = 550, preTitles = { [1004] = "The New Frontier", [1018] = "The New Frontier" }, map = 1456, x = 45.95, y = 56.39, z = 127, spotsPacked = "42.2,56.6,,63,27;50.2,64.7,,34,2;54.7,52.4,,51,6" },
 						{ t = "turnin", quest = 7820, title = "A Donation of Wool", npc = 14728, npcName = "Rumstag Proudstrider", minLevel = 12, qlvl = 60, map = 1456, x = 43.23, y = 43.24, z = 145.9, spotsPacked = "43.1,43,145.9,15,6", optional = true, direct = true },
 						{ t = "turnin", quest = 7821, title = "A Donation of Silk", npc = 14728, npcName = "Rumstag Proudstrider", minLevel = 26, qlvl = 60, map = 1456, x = 43.23, y = 43.24, z = 145.9, spotsPacked = "43.1,43,145.9,15,6", optional = true, direct = true },
 						{ t = "turnin", quest = 7822, title = "A Donation of Mageweave", npc = 14728, npcName = "Rumstag Proudstrider", minLevel = 40, qlvl = 60, map = 1456, x = 43.23, y = 43.24, z = 145.9, spotsPacked = "43.1,43,145.9,15,6", optional = true, direct = true },
@@ -32618,7 +32618,7 @@ do
 					note = "{npc:10881} stands on {area:1641}.",
 					when = { { k = "available", q = 1000, minLevel = 54, closedBy = { 1004, 1018 } } },
 					goals = {
-						{ t = "accept", quest = 1000, title = "The New Frontier", npc = 10881, npcName = "Bluff Runner Windstrider", minLevel = 54, qlvl = 55, closedBy = { 1004, 1018 }, endNpcs = { 5769 }, xp = 550, preTitles = { [1004] = "The New Frontier", [1018] = "The New Frontier" }, map = 1456, x = 45.95, y = 56.39, spotsPacked = "42.2,56.6,,63,27;50.2,64.7,,34,2;54.7,52.4,,51,6" },
+						{ t = "accept", quest = 1000, title = "The New Frontier", npc = 10881, npcName = "Bluff Runner Windstrider", minLevel = 54, qlvl = 55, closedBy = { 1004, 1018 }, endNpcs = { 5769 }, xp = 550, preTitles = { [1004] = "The New Frontier", [1018] = "The New Frontier" }, map = 1456, x = 45.95, y = 56.39, z = 127, spotsPacked = "42.2,56.6,,63,27;50.2,64.7,,34,2;54.7,52.4,,51,6" },
 					},
 				},
 				{
@@ -32735,7 +32735,7 @@ do
 					note = "Only if a {quest:8471} dropped for you and you are Neutral with the Timbermaw (the {area:1769} reputation guide gets you there): {npc:11558} waits at the {zone:1448} entrance of {area:1769}.",
 					when = { { k = "onquest", q = { 8471 } }, { k = "rep", name = "Timbermaw Hold", faction = 576, standing = 4 } },
 					goals = {
-						{ t = "turnin", quest = 8471, title = "Winterfall Ritual Totem", npc = 11558, npcName = "Kernda", map = 1448, x = 65.41, y = 2.76, spotsPacked = "65.4,2.1,,27,3", optional = true, note = "{npc:11558} walks around here: look inside the circle on the map" },
+						{ t = "turnin", quest = 8471, title = "Winterfall Ritual Totem", npc = 11558, npcName = "Kernda", map = 1448, x = 65.41, y = 2.76, z = 589.2, spotsPacked = "65.4,2.1,,27,3", optional = true, note = "{npc:11558} walks around here: look inside the circle on the map" },
 					},
 				},
 				{
@@ -33165,7 +33165,7 @@ do
 				{
 					title = "{npc:15182}",
 					note = "{npc:15182}, Captain of the Guard, pays out for {npc:15196}'s pincer.",
-					when = { { k = "onquest", q = { 8283 } } },
+					when = { { k = "complete", q = 8283 }, { k = "onquest", q = { 8283 } } },
 					goals = {
 						{ t = "turnin", quest = 8283, title = "WANTED: Deathclasp, Terror of the Sands", npc = 15182, npcName = "Vish Kozus", map = 1451, x = 50.75, y = 33.65, z = 128.5, f = "e" },
 					},
@@ -33278,7 +33278,7 @@ do
 					title = "{area:541}",
 					when = { { k = "onquest", q = { 4491 } } },
 					goals = {
-						{ t = "turnin", quest = 4491, title = "A Little Help From My Friends", npc = 9997, npcName = "Spraggle Frock", map = 1449, x = 43.57, y = 8.33, z = -203.8, spotsPacked = "43.6,8.5,-203.8,15,2" },
+						{ t = "turnin", quest = 4491, title = "A Little Help From My Friends", npc = 9997, npcName = "Spraggle Frock", map = 1449, x = 43.6, y = 8.65, z = -203.8, spotsPacked = "43.6,8.5,-203.8,15,2" },
 					},
 				},
 				{
@@ -33555,7 +33555,7 @@ do
 					note = "The Deadwood totem from {area:1762}, if you are Neutral with the Timbermaw now (the {area:1769} reputation guide gets you there): {npc:11558} waits at the tunnel mouth of {area:1769}.",
 					when = { { k = "onquest", q = { 8470 } }, { k = "rep", name = "Timbermaw Hold", faction = 576, standing = 4 } },
 					goals = {
-						{ t = "turnin", quest = 8470, title = "Deadwood Ritual Totem", npc = 11558, npcName = "Kernda", map = 1448, x = 65.41, y = 2.76, spotsPacked = "65.4,2.1,,27,3", note = "{npc:11558} walks around here: look inside the circle on the map" },
+						{ t = "turnin", quest = 8470, title = "Deadwood Ritual Totem", npc = 11558, npcName = "Kernda", map = 1448, x = 65.41, y = 2.76, z = 589.2, spotsPacked = "65.4,2.1,,27,3", note = "{npc:11558} walks around here: look inside the circle on the map" },
 					},
 				},
 				{

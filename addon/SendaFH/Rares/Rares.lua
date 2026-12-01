@@ -107,6 +107,7 @@ function Rares.Decide(s, ctx)
 	local ignored = cfg("ignored")
 	if type(ignored) == "table" and ignored[key] then return "skip", "ignored" end
 	if s.dead then return "record", "dead" end
+	if ctx.playerDead then return "record", "playerDead" end
 	if not cfg("alerts") then return "record", "alertsOff" end
 	if kind == "treasure" and not cfg("treasureAlerts") then return "record", "treasuresOff" end
 	local entry = ctx.history and ctx.history[key]
@@ -306,6 +307,7 @@ local function context()
 	return {
 		get = get, now = serverTime(), history = Rares.History(),
 		inCombat = ns.Compat.InCombat(), inInstance = ns.Compat.IsInInstance(), known = known,
+		playerDead = ns.Compat.IsDeadOrGhost(),
 	}
 end
 Rares.Context = context
@@ -341,7 +343,7 @@ local function alertOf(s, where, exact)
 		level = unitLevel or (info and info.level), levelMax = not unitLevel and info and info.levelMax or nil,
 		elite = s.classification == "rareelite" or (info and info.elite) or false,
 		loot = info and #info.loot or nil,
-		vignette = s.vignette, guid = s.guid,
+		vignette = s.vignette, guid = s.guid, unit = s.unit,
 	}
 	local me = ns.PlayerPoint()
 	if exact and where and where.map then
@@ -479,7 +481,7 @@ end
 function Rares.Release()
 	local h = held
 	held = nil
-	if not h or serverTime() - h.at > HOLD_FOR then return false end
+	if not h or serverTime() - h.at > HOLD_FOR or ns.Compat.IsDeadOrGhost() then return false end
 	local key = Rares.Key(h.s.kind, h.s.id, h.s.name)
 	local entry = key and Rares.History()[key]
 	if entry then entry.alerted = serverTime() end
@@ -488,6 +490,8 @@ function Rares.Release()
 end
 
 function Rares.Held() return held end
+
+ns.RegisterEvent("PLAYER_DEAD", function() held = nil end)
 
 function Rares.Show(kind, id)
 	ns.Fire("SHOW_RARES", kind, id)

@@ -158,13 +158,15 @@ test('train class asks nothing when there is nothing new: trained at this level,
 	assert.equal(at(13, 12, 'stub.world.setLevel(14) stub.advance(0.5)'), 2, 'passed at 13, then 14');
 });
 
-test('opening a class trainer records the visit\'s level; a first sight does not', () => {
+test('learning at a class trainer records the level; opening the trainer does not', () => {
 	const [out] = run({
 		script: `
 			stub.advance(0.5)
 			local before = SendaFHCharDB.classTrainVisit
 			stub.world.trainer(3353); stub.advance(0.5)
-			emit({ before = before or false, visit = SendaFHCharDB.classTrainVisit })`,
+			local opened = SendaFHCharDB.classTrainVisit
+			stub.world.learnSpell(78); stub.advance(.5)
+			emit({ before = before or false, opened = opened or false, visit = SendaFHCharDB.classTrainVisit })`,
 	});
-	assert.deepEqual(out, { before: false, visit: 12 });
+	assert.deepEqual(out, { before: false, opened: false, visit: 12 });
 });

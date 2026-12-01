@@ -1584,7 +1584,9 @@ local function renderBosses(key, f, plevel)
 		r:ClearAllPoints()
 		r:SetPoint("TOPLEFT", pg.Body, "TOPLEFT", 0, -y)
 		r:SetWidth(MW)
-		r.Num:SetText(tostring(boss.order or i))
+		local order = boss.order or i
+		local run = D().Run
+		r.Num:SetText(run and run.IsDead(key, order) and "|TInterface\\RaidFrame\\ReadyCheck-Ready:14|t" or tostring(order))
 		r.Name:SetText(boss.name or L["Boss"])
 		r.Level:SetText(bossFacts(boss))
 		local h = 48
@@ -2186,6 +2188,9 @@ local function listChanged()
 end
 ns.On("CODEX_LOADED", listChanged)
 ns.On("NAMES_LOADED", listChanged)
+ns.On("DUNGEON_RUN_CHANGED", function()
+	if tab == "bosses" and page and root and root:IsVisible() then DS.Render() end
+end)
 Theme.OnChanged(function() if root and root:IsVisible() then DS.Render() end end)
 local function questsChanged()
 	if root and root:IsVisible() and (page or band == "access") then DS.Render() end

@@ -62,7 +62,7 @@ ${guides}
 	}).emitted;
 }
 
-test('accepts their giver does not offer are skipped with a reason; the same quest\'s later goals too', () => {
+test('known unavailable accepts are skipped with a reason; an absent offer alone stays active', () => {
 	const [out] = run({
 		script: `
 			local w = stub.world
@@ -71,6 +71,8 @@ test('accepts their giver does not offer are skipped with a reason; the same que
 			r.at = E.GetStepIndex()
 			w.gossip(3464, { available = { { questID = 869 } } }); w.close(); w.accept(869, { 12 }); flush()
 			r.step1 = brief(1)
+			assert(E.GetStepView(1).goals[3].noticeText)
+			w.accept(870, {}); flush()
 			r.atAfter = E.GetStepIndex()
 			r.step2 = brief(2)
 			r.step3 = brief(3)
@@ -81,7 +83,7 @@ test('accepts their giver does not offer are skipped with a reason; the same que
 	assert.deepEqual(out.step1, [
 		'skipped:pre:Requires Disrupt the Attacks first',
 		'skipped:level:Requires level 14',
-		'skipped:offer:Not offered by Thork',
+		'active:nil:nil',
 		'done:nil:nil',
 	]);
 	assert.equal(out.at, 1); // Gazrog's accept still open
@@ -154,6 +156,7 @@ test('the follow-up a turn-in pops up says nothing about the giver\'s other ques
 
 test('the marks clear on level-up and on any turn-in, and the guide goes back to them', () => {
 	const [out] = run({
+		guides: GUIDE.replace('quest = 870, title', 'quest = 870, minLevel = 13, title'),
 		script: `
 			local w = stub.world
 			w.gossip(3429, { available = {} }); w.close()
@@ -170,8 +173,8 @@ test('the marks clear on level-up and on any turn-in, and the guide goes back to
 	});
 	assert.equal(out.before, 2);
 	// The window's marks go; 872 keeps its missing prerequisite until 871 is done.
-	assert.deepEqual(out.levelUp, [1, ['skipped:pre:Requires Disrupt the Attacks first', 'active:nil:nil', 'active:nil:nil', 'done:nil:nil']]);
-	assert.equal(out.again, 2);
+	assert.deepEqual(out.levelUp, [1, ['skipped:pre:Requires Disrupt the Attacks first', 'skipped:level:Requires level 14', 'active:nil:nil', 'done:nil:nil']]);
+	assert.equal(out.again, 1);
 	assert.deepEqual(out.turnIn, [1, 'active:nil:nil']);
 });
 
@@ -194,7 +197,7 @@ test('prerequisites: every `preAll` must be done, one `pre` suffices; the text n
 			emit(brief(1))
 		`,
 	});
-	assert.deepEqual(out, ['skipped:pre:Requires The Other Errand first', 'skipped:offer:Not offered by Thork']);
+	assert.deepEqual(out, ['skipped:pre:Requires The Other Errand first', 'active:nil:nil']);
 });
 
 // Issue #70 (The Barrens 19-24, step 9): Sergra Darkthorn's Jorn Skyseer
@@ -338,7 +341,7 @@ test('an accept closed for good (its breadcrumb target or an exclusive quest tak
 test('when a mark moves the guide on, the guide window says which quest was skipped and why; a normal completion says nothing', () => {
 	const guide = `
 	SendaFH.RegisterGuide({ id = "test/xr", pack = "test", title = "Crossroads", faction = "Horde", minLevel = 10, maxLevel = 30, steps = {
-		{ title = "Thork", goals = { { t = "accept", quest = 870, title = "The Forgotten Pools", npc = 3429, npcName = "Thork", map = 1413, x = 51.5, y = 30.3 } } },
+		{ title = "Thork", goals = { { t = "accept", quest = 870, title = "The Forgotten Pools", minLevel = 13, npc = 3429, npcName = "Thork", map = 1413, x = 51.5, y = 30.3 } } },
 		{ title = "Gazrog", goals = { { t = "accept", quest = 869, title = "Raptor Thieves", npc = 3464, npcName = "Gazrog", map = 1413, x = 51.9, y = 30.8 } } },
 		{ goals = { { t = "level", level = 30 } } },
 	} })`;
@@ -357,8 +360,11 @@ ${guide}
 			stub.fire("QUEST_LOG_UPDATE") -- the client fills the quest log after login
 			SendaFH.Set("behavior.autoAccept", false)
 			stub.advance(0.5)
+			w.gossip(3429, { available = { { questID = 870 } } }); w.close(); stub.advance(.5)
+			assert(E.GetStepIndex() == 1)
 			local r = { before = banner() }
 			w.gossip(3429, { available = {} }); w.close(); stub.advance(0.5)
+			assert(E.GetStepView(1).goals[1].unavailable == "level")
 			r.skipped = { E.GetStepIndex(), banner() }
 			w.accept(869, {}); stub.advance(0.5)
 			r.completed = { E.GetStepIndex(), banner() }
@@ -366,7 +372,7 @@ ${guide}
 	}).emitted;
 	assert.deepEqual(out, {
 		before: false,
-		skipped: [2, 'Skipped The Forgotten Pools  \u00b7  Not offered by Thork'],
+		skipped: [2, 'Skipped The Forgotten Pools  \u00b7  Requires level 13'],
 		completed: [3, false],
 	});
 });
@@ -417,10 +423,11 @@ test('farm spots: drop rate, spawn density and grey mobs weigh against distance'
 	const grey = '{ npcName = "Grey", map = 1413, x = 56, y = 30, faction = "AH", lvl = { 10, 12 }, rate = 0.3, spawns = 8 }';
 	const even = '{ npcName = "Even", map = 1413, x = 51, y = 30, faction = "AH", lvl = { 29, 31 }, rate = 0.3, spawns = 8 }';
 	assert.equal(farmPick(`${even}, ${grey}`, 'stub.world.level = 30').name, 'Grey');
-	// Only too-high spots: still a target, the smallest level gap first, then farm cost.
+	// Unsafe camps are withheld until the player is strong enough.
 	const higher = '{ npcName = "Higher", map = 1413, x = 51, y = 30, faction = "AH", lvl = { 25, 27 }, rate = 0.9, spawns = 20 }';
 	const high = '{ npcName = "High", map = 1413, x = 52, y = 90, faction = "AH", lvl = { 18, 20 }, rate = 0.2, spawns = 4 }';
 	const alliance = '{ npcName = "Alliance only", map = 1413, x = 51, y = 31, faction = "A", lvl = { 12, 12 }, rate = 0.9, spawns = 8 }';
 	const onlyRed = farmPick(`${higher}, ${alliance}, ${high}`);
-	assert.deepEqual(onlyRed, { name: 'High', lvl: [18, 20], alts: 1, detail: 'from High' });
+	assert.deepEqual(onlyRed, { name: false, lvl: false, alts: 0, detail: 'No suitable farming spot at your level; buy the material or return later.' });
+	assert.equal(farmPick(high, 'stub.world.level = 18').name, 'High');
 });

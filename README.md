@@ -16,7 +16,11 @@
 
 ## Descarga y versión
 
-**En CurseForge se distribuye la 0.6.5 revisión 3.** Esta rama contiene la **beta 0.6.6** para WoW Forever 1.60.1. [Descargar la revisión publicada](https://www.curseforge.com/wow/addons/sendafh/files/9829714) · [Cambios de la beta](addon/SendaFH/CHANGELOG.txt)
+**SendaFH 0.7.1 beta** está publicada para WoW Forever 1.60.1. [Descargar en CurseForge](https://www.curseforge.com/wow/addons/sendafh/files/9942677) · [Cambios de la beta](addon/SendaFH/CHANGELOG.txt)
+
+[![SendaFH 0.7.1 · Profesiones del 1 al 300 y modo libre](docs/sendafh/0.7.1/profesiones-modo-libre.webp)](https://www.curseforge.com/wow/addons/sendafh/files/9942677)
+
+Anuncio de la comunidad · [Texto para Discord](docs/sendafh/0.7.1/changelog-discord.txt) · [Imagen en PNG](docs/sendafh/0.7.1/profesiones-modo-libre.png)
 
 ## Elige tu guía
 
@@ -24,6 +28,7 @@
 - **Paladín Protección, niveles 20–60.** La ruta empieza al 20 con escudo y Consagración. Alianza y Horda tienen campamentos iniciales distintos y referencias para cada tramo.
 - **Clarofluvial, Shen’dralas y Monte Hyjal.** Hay recorridos para ambas facciones, indicaciones para llegar a las cuevas y conexiones con los capítulos siguientes. Senda conserva la edición de la ruta que tu personaje ya había empezado.
 - **Reputación y talentos.** En Desolace puedes escoger entre Gelkis y Magram. El asesor incluye 28 planes de talentos de Forever Hispano para nueve clases, con el reparto punto a punto hasta nivel 30 y enlaces a la guía de cada rama.
+- **Profesiones.** En la categoría Profesiones puedes abrir Acampada y cinco recorridos de recolección y fabricación hasta 300. Las rutas combinan Herboristería y Alquimia, Minería y Herrería, Minería e Ingeniería, Desuello y Peletería, o Sastrería y Encantamiento. Al llegar a una especialización, marca tu elección en la guía.
 
 ![Selección de una guía AoE y consulta del campamento dentro de WoW](docs/sendafh/guias-0.6.4/senda-en-el-juego.gif)
 
@@ -33,11 +38,13 @@
 
 La flecha combina rutas a pie, vuelos, barcos, portales y ascensores. En los edificios Cielonatos tiene en cuenta la planta del instructor. En Gnomeregan espera a que llegues a la puerta inferior. Al quedarte quieto reduce la frecuencia con la que consulta tu posición.
 
-Los avisos de objetos indican qué misión necesita una pieza antes de borrarla y permiten recomprar una pila que acabas de vender. Usa `/senda grupo` para ver el paso compartido por un compañero y `/senda diario` para consultar el espacio del registro de misiones.
+Los avisos de objetos indican qué misión necesita una pieza antes de borrarla y permiten recomprar una pila que acabas de vender. SendaFH avisa por el chat de grupo cuando completas un objetivo o una misión queda lista para entregar. Puedes desactivar los avisos en Ajustes, Misiones, Grupo. Usa `/senda grupo` para ver el paso compartido por un compañero y `/senda diario` para consultar el espacio del registro de misiones.
+
+La 0.7.0 incorpora el configurador con Senda Original como aspecto inicial, las tarjetas de objetivos y la elección entre misiones y campamentos AoE para magos y paladines. El comando `/sendafh leveo` permite volver al capítulo de misiones que estabas siguiendo.
 
 La beta 0.6.6 recupera las peticiones pendientes de la flecha, corrige el orden de Fine Feathered Friend en Hyjal, los dos pilones de Shen’dralas, el inicio de Delivering Closure y los instructores de Sastrería. Las guías de mazmorra comprueban la clase, la facción y los requisitos de los conjuntos de nivel 60.
 
-**Configuración inicial.** Senda Original es el aspecto de una cuenta nueva. El asistente de siete pasos permite ajustar misiones, objetivos, grupos, el trazado en el mapa y la apariencia. Puedes volver a abrirlo con `/senda install`. Las cuentas existentes conservan su tema y su progreso. En Apariencia puedes probar los temas de Senda y Polestar antes de elegirlos.
+**Configuración inicial.** Senda Original es el aspecto de una cuenta nueva. El asistente de siete pasos permite ajustar misiones, objetivos, grupos, el trazado en el mapa y la apariencia. Puedes volver a abrirlo con `/senda install`. Las cuentas existentes conservan su tema y su progreso. En Apariencia puedes previsualizar los cinco aspectos. Pergamino combina un fondo claro con letras oscuras.
 
 Al restaurar copias de 25 personajes se conservaron 34 capítulos, 117 marcas manuales, cinco pasos omitidos y tres fijados. También se probaron las dos ediciones de las rutas y la actualización directa desde las revisiones 2 y 3. Estas pruebas se hicieron fuera del juego.
 
@@ -49,9 +56,17 @@ Al restaurar copias de 25 personajes se conservaron 34 capítulos, 117 marcas ma
 
 ## Desarrollo y procedencia
 
-Los módulos instalables de la 0.6.6 y sus datos están en `addon/`. Para reproducir el instalable desde la raíz del repositorio, ejecuta `python tools/package-senda.py` con Python 3.10 o posterior. El programa escribe el ZIP y su huella SHA-256 en `dist/`. Puedes ejecutar la regresión de esta beta con `lua5.1 tests/maintenance-066.lua addon`. Los directorios históricos de guías y herramientas de compilación corresponden a etapas anteriores del proyecto.
+Para continuar el proyecto en otro PC, clona la rama de desarrollo y construye el ZIP desde la raíz con Python 3.10 o posterior.
 
-Senda se basa en Polestar. Los capítulos 12–60, datos de misiones y parte de la navegación proceden de sus publicaciones. Forever Hispano mantiene los recorridos AoE, los planes de talentos, los textos españoles, los ajustes de navegación y las migraciones para las partidas de Senda. Las referencias de estrategia, los datos de terceros y los cambios incorporados hasta Polestar 0.4.3.1 se detallan en los créditos de la distribución. [Procedencia de los componentes](addon/SendaFH/THIRD_PARTY.md) · [Polestar](https://github.com/fitzforge/polestar)
+```sh
+git clone --branch sendafh https://github.com/julen92/SendaFH.git
+cd SendaFH
+python tools/package-senda.py
+```
+
+Los 18 módulos editables y sus datos están en `addon/`. El empaquetador escribe el ZIP y su huella SHA-256 en `dist/`. La suma del archivo publicado con el ID 9942677 es `9f58e6a76e6bd374102dd78f205d52e5d70aad72b4c7e217025e7b915772c954`. Las pruebas de guías, navegación, traducciones y progreso se pueden ejecutar fuera del juego. [Preparar el entorno y ejecutar las pruebas](CONTRIBUTING.md#preparar-el-proyecto)
+
+Senda se basa en Polestar. Los capítulos 12–60, datos de misiones y parte de la navegación proceden de sus publicaciones. Forever Hispano mantiene los recorridos AoE, los planes de talentos, los textos españoles, los ajustes de navegación y las migraciones para las partidas de Senda. La 0.7.1 incorpora mejoras seleccionadas de Polestar 0.4.4 y 0.4.4.1. [Procedencia de los componentes](addon/SendaFH/THIRD_PARTY.md) · [Polestar](https://github.com/fitzforge/polestar)
 
 ## Ayúdanos a mejorarlo
 

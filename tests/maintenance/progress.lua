@@ -1,6 +1,7 @@
 -- Both route editions on both factions, including two consecutive logins.
 -- Pass a previously published addon directory as the second argument.
 local target, origin = assert(arg[1]), assert(arg[2])
+local identical = arg[3] == "same"
 local function check(side, legacy)
     local H = dofile("tests/maintenance/harness.lua")
     local ns = H.ns
@@ -21,6 +22,14 @@ local function check(side, legacy)
     for _,id in ipairs({'forever/50-60/mount-hyjal','forever/40-50/shendralas','forever/professions/tailoring','forever/alliance/40-50/01b-riverglades'})do
      local old,new=a[id],b[id];local keys=O.progressKeys(old)
      local steps,goals,refresh=ns.MaintenanceProgress(id,keys.steps,O.progressKeys(new).steps)
+     if identical then
+      assert(O.sameProgress(keys,O.progressKeys(new)),id..' changed objective identities')
+      steps,goals,refresh={},{},{}
+      for i,step in ipairs(old.steps) do
+       steps[i]=i
+       for j=1,#step.goals do local key=i..':'..j;goals[key]=key end
+      end
+     end
      assert(steps and goals,id)
      local manual,skipped,expected,skippedNew,held={},{},{},{},{}
      for i,s in ipairs(old.steps) do
@@ -32,7 +41,7 @@ local function check(side, legacy)
        local x,y=to:match('^(%d+):(%d+)$');local nextGoal=new.steps[tonumber(x)].goals[tonumber(y)]
        assert(nextGoal.quest==g.quest and nextGoal.spell==g.spell,id..' target '..key)
        if g.quest==96018 and g.t=='kill' then assert(nextGoal.t=='use' and nextGoal.oi==g.oi and nextGoal.item==271882) end
-       if g.spell==12072 and g.t=='learn' then assert(nextGoal.only.factions[1]==side)end
+       if not identical and g.spell==12072 and g.t=='learn' then assert(nextGoal.only.factions[1]==side)end
        if g.t~='accept' then manual[key]=true;expected[to]=true end
        if j==1 then skipped[key]=true;skippedNew[to]=true end
       end

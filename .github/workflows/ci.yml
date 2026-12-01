@@ -33,10 +33,11 @@ jobs:
       - name: Build the installable and unpack it for the tests
         run: |
           python tools/package-senda.py dist
-          python -m zipfile -e dist/SendaFH-0.6.6.zip "$RUNNER_TEMP/senda-current"
+          python -m zipfile -e dist/SendaFH-*.zip "$RUNNER_TEMP/senda-current"
       - name: Check guides, class sets and navigation from the ZIP
         run: |
           lua5.1 tests/maintenance-066.lua "$RUNNER_TEMP/senda-current"
+          lua5.1 tests/maintenance/group-handin-progress.lua "$RUNNER_TEMP/senda-current"
           python tests/maintenance/walk.py "$RUNNER_TEMP/senda-current"
       - name: Restore progress written with the published 0.6.5 revision 3 routes
         working-directory: ${{ runner.temp }}
@@ -58,7 +59,11 @@ jobs:
       - name: Install Lua 5.1
         run: sudo apt-get update -q && sudo apt-get install -y -q lua5.1
       - name: Translation and module tests
-        run: node --test tests/i18n.test.js tests/engine-l10n.test.js tests/names.test.js tests/sendafh-modules.test.js tests/ui-welcome.test.js tests/theme.test.js tests/qol.test.js
+        run: node --test tests/i18n.test.js tests/engine*.test.js tests/names.test.js tests/sendafh-modules.test.js tests/ui-welcome.test.js tests/theme.test.js tests/qol.test.js
+      - name: Route lines, external navigation and quest regression tests
+        run: node --test tests/nav-crossings.test.js tests/nav-handoff.test.js tests/nav-route-lines.test.js tests/nav-load.test.js tests/nav-transit.test.js tests/automation.test.js tests/party-chat.test.js tests/rares.test.js tests/quests.test.js tests/ui.test.js tests/ui-options.test.js tests/qol-tools.test.js
+      - name: Journal routes, dungeon tracking and upstream guide compatibility
+        run: node --test tests/upstream-044.test.js tests/dungeons-runtime.test.js tests/ui-dungeons.test.js
       - name: Spanish layout tests
         env:
           SENDA_TEST_LOCALE: esES

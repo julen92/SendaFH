@@ -184,7 +184,7 @@ local function readPlateGuide()
 				-- A tool replaces a collect row without changing its native
 				-- objective. Mark its targets, never droppers of the tool. Match
 				-- the client line when the tracker has resolved its ordering.
-				local oi = rg.oi or gv.oi
+				local oi = E.ObjectiveLine(rg)
 				for j, o in ipairs(Q.ObjectivesForQuest(gv.quest) or {}) do
 					if (o.ci or j) == oi and not o.done and not o.entry.ready then
 						if o.kind == 1 or o.kind == 2 then add(rg.npc or gv.npc, 2, gv.progress) end
@@ -193,9 +193,10 @@ local function readPlateGuide()
 					end
 				end
 			elseif gv.t == "complete" then
-				-- "Complete quest" can cover several kill and collect objectives.
-				for _, o in ipairs(Q.ObjectivesForQuest(gv.quest) or {}) do
-					if not o.done and not o.entry.ready then
+				-- A scoped exploration row must not re-mark the other enemies of the quest.
+				local oi = E.ObjectiveLine(rg)
+				for j, o in ipairs(Q.ObjectivesForQuest(gv.quest) or {}) do
+					if (not oi or (o.ci or j) == oi) and not o.done and not o.entry.ready then
 						if o.kind == 1 then add(o.id, 1, o)
 						elseif o.kind == 2 then droppers(o.id, o) end
 					end

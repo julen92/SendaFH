@@ -435,13 +435,14 @@ local function questStep(q, from, isTarget, opts)
 		end
 		list[#list + 1] = name
 	end
-	local giver = Lookup.QuestEnd(q.start, from)
+	local held = opts and opts.held
+	local giver = not held and Lookup.QuestEnd(q.start, from)
 	if not giver then
 		giver = insideEnd(q.start, inside)
 		if giver then mark(giver.spawn, giver.name) end
 	end
 	local startItem = q.start and q.start.item and q.start.item[1]
-	local finish = Lookup.QuestEnd(q["end"], giver and giver.spawn or from)
+	local finish = (opts and opts.finish) or Lookup.QuestEnd(q["end"], giver and giver.spawn or from)
 	if not finish then
 		finish = insideEnd(q["end"], inside)
 		if finish then mark(finish.spawn, finish.name) end
@@ -450,7 +451,7 @@ local function questStep(q, from, isTarget, opts)
 		giver = giver or (not startItem and bareEnd(q.start)) or nil
 		finish = finish or bareEnd(q["end"])
 	end
-	if not finish or not (giver or startItem) then
+	if not finish or not (held or giver or startItem) then
 		if isTarget then return nil, "nolocation" end
 		return { title = q.title, goals = { { t = "note", text = L["First do the quest"] .. " " .. q.title } } }
 	end
@@ -458,11 +459,13 @@ local function questStep(q, from, isTarget, opts)
 	local accept
 	if giver then
 		accept = endGoal("accept", q, giver)
-	else
+	elseif not held then
 		accept = { t = "accept", quest = q.id, title = q.title, item = startItem, itemName = itemName(startItem) }
 	end
-	accept.minLevel = q.minLevel
-	goals[1] = accept
+	if accept then
+		accept.minLevel = q.minLevel
+		goals[1] = accept
+	end
 	local here = giver and giver.spawn or from
 	local event = nil
 	for oi, o in ipairs(q.objectives or {}) do
@@ -539,6 +542,19 @@ local function questSteps(questId, player, from)
 end
 Lookup.QuestChain = questChain
 Lookup.QuestStep = function(q, from, opts) return questStep(q, from, false, opts) end
+
+-- A journal route already owns its quests. A turn-in only needs its
+-- recipient, including quests started by items or otherwise unknown givers.
+function Lookup.JournalStep(q, from, ready)
+	local finish = Lookup.QuestEnd(q["end"], from)
+	if not finish or finish.hostile then return end
+	local goals = ready and { endGoal("turnin", q, finish) } or questStep(q, from, false, {held=true, finish=finish}).goals
+	if not ready and #goals == 1 then
+		table.insert(goals, 1, { t = "complete", quest = q.id, title = q.title })
+	end
+	for _, goal in ipairs(goals) do goal.currentLog = true end
+	return { title = q.title, goals = goals, when = { { k = "onquest", q = { q.id } } } }
+end
 
 local RANK_CAPS = { 75, 150, 225, 300 }
 

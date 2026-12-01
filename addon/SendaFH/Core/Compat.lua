@@ -293,6 +293,12 @@ function Compat.IsInInstance()
 	return true, kind
 end
 
+function Compat.GetInstanceMapID()
+	if not (Compat.IsInInstance() and GetInstanceInfo) then return nil end
+	local id = readable((select(8, GetInstanceInfo())))
+	return type(id) == "number" and id or nil
+end
+
 -- The client's indoor state (the minimap's indoor zoom): true indoors, false
 -- outdoors, nil when the client lacks IsIndoors, it errors, or keeps it secret.
 -- Nav/Walk.lua seeds the walking floor with it.
@@ -401,6 +407,7 @@ end
 function Compat.ObjectiveLabel(text)
 	if type(text) ~= "string" then return "" end
 	local s = text:gsub("^%s*%d+%s*/%s*%d+%s+", ""):gsub("%s*:%s*%d+%s*/%s*%d+%s*$", "")
+	s = s:gsub("%s+%d+%s*/%s*%d+%s*$", "")
 	s = s:gsub("^%s+", ""):gsub("%s+$", "")
 	if s == "slain" then return "" end
 	return (s:gsub("%s+slain$", ""))
@@ -693,6 +700,37 @@ function Compat.GetQuestLevel(questID)
 end
 
 -- includeBank: the bank's too (a key left there still counts as owned).
+function Compat.IsItemEquipped(itemID)
+	local check = (C_Item and C_Item.IsEquippedItem) or IsEquippedItem
+	if check then return readable(check(itemID)) == true end
+	if GetInventoryItemID then
+		for slot = 1, 19 do
+			if readable(GetInventoryItemID("player", slot)) == itemID then return true end
+		end
+		return false
+	end
+end
+
+-- Unknown or restricted aura data leaves the camp objective manually tickable.
+function Compat.HasPlayerBuff(spellID)
+	local modern = C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID
+	if modern then
+		local ok, aura = pcall(modern, spellID)
+		if not ok or isSecret(aura) then return nil end
+		return aura ~= nil
+	end
+	local classic = UnitBuff or UnitAura
+	if classic then
+		for i = 1, 40 do
+			local ok, name, _, _, _, _, _, _, _, _, id = pcall(classic, "player", i, "HELPFUL")
+			if not ok or isSecret(name) or isSecret(id) then return nil end
+			if not name then return false end
+			if id == spellID then return true end
+		end
+		return false
+	end
+end
+
 function Compat.GetItemCount(itemID, includeBank)
 	local fn = (C_Item and C_Item.GetItemCount) or GetItemCount
 	if not fn then return 0 end

@@ -511,10 +511,14 @@ function buildPages(inputs, codex, warnings = []) {
 		// (object) ties the quests whose item it holds; role marks the bosses
 		// after the encounters (rare, event, optional).
 		const bossList = d
-			? (d.bosses || []).map((b) => ({ name: b.name, npc: b.npc ?? null, level: b.level ?? null }))
+			? (d.bosses || []).map((b) => {
+				const source = (inst.bosses || []).find((x) => b.npc && x.npc === b.npc)
+					|| (inst.bosses || []).find((x) => norm(x.name) === norm(b.name));
+				return { name: b.name, npc: b.npc ?? null, level: b.level ?? null, encounter: source?.encounter, loot: source?.loot };
+			})
 			: (inst.bosses || [])
 					.filter((b) => b.name && b.name !== 'Trash')
-					.map((b) => ({ name: b.name, npc: b.npc ?? null, object: b.object ?? null, role: b.role ?? null, items: b.items || [], level: (npcs[b.npc] && npcs[b.npc].level) || null }));
+					.map((b) => ({ name: b.name, npc: b.npc ?? null, object: b.object ?? null, role: b.role ?? null, encounter: b.encounter, loot: b.loot, items: b.items || [], level: (npcs[b.npc] && npcs[b.npc].level) || null }));
 		const bosses = bossList.map((b, i) => {
 			const tied = [];
 			const add = (id, how, item) => {
@@ -538,6 +542,8 @@ function buildPages(inputs, codex, warnings = []) {
 				if (q.bosses.includes(b.name) && !tied.some((t) => t.id === q.id)) add(q.id, 'involved');
 			}
 			const page = { order: i + 1, name: b.name, npc: b.npc, level: b.level, quests: tied };
+			if (b.encounter) page.encounter = b.encounter;
+			if (b.loot?.length) page.loot = b.loot;
 			if (b.object) page.object = b.object;
 			if (b.role) page.role = b.role;
 			return page;
@@ -547,6 +553,7 @@ function buildPages(inputs, codex, warnings = []) {
 		pages[key] = {
 			key,
 			name: inst.name || key,
+			map: inst.map ?? m?.id ?? null,
 			kind: inst.kind === 'raid' || (m && m.raid) ? 'raid' : 'dungeon',
 			forever: !!inst.forever,
 			minLevel: lv ? (lv[1] ?? lv[0]) : null,
@@ -636,6 +643,7 @@ function summaryOf(p) {
 	const count = (side) => p.quests.filter((q) => !q.faction || q.faction === side).length;
 	return {
 		name: p.name,
+		map: p.map,
 		kind: p.kind,
 		forever: p.forever || null,
 		minLevel: p.minLevel,

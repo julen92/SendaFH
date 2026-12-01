@@ -105,10 +105,11 @@ ns.RegisterCommand("status", function()
 	local view = Engine.GetStepView(i)
 	ns.Print((L["%s: step %d of %d (%d/%d done)"]):format(g.title, (Engine.StepNumber(i)), Engine.StepTotal(), done, total))
 	for _, goal in ipairs(view.goals) do
-		if goal.status ~= "na" then
+		if goal.status ~= "na" and not goal.folded then
 			local mark = goal.status == "done" and "|cff4fd1c5[x]|r " or "[ ] "
-			local progress = goal.progress and (" (%d/%d)"):format(goal.progress.cur, goal.progress.max) or ""
+			local progress = goal.progress and not goal.multipleObjectives and (" (%d/%d)"):format(goal.progress.cur, goal.progress.max) or ""
 			DEFAULT_CHAT_FRAME:AddMessage("  " .. mark .. goal.text .. progress)
+			for _, text in ipairs(goal.objectives or {}) do DEFAULT_CHAT_FRAME:AddMessage("      " .. text) end
 		end
 	end
 end, L["Show the current guide and step"])

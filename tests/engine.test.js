@@ -5,7 +5,7 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { runAddon } = require('./helpers/lua');
+const { ADDONS, runAddon } = require('./helpers/lua');
 const { TEST_PACK, TEST_SOURCE } = require('./helpers/packs');
 
 const CORE = { name: 'SendaFH', files: ['Core/Core.xml'] };
@@ -107,7 +107,7 @@ test('accept, objectives and turn-in advance the steps and fire messages in orde
 			local v = E.GetStepView(3)
 			local wp = E.GetWaypoint()
 			w.progress(7, 1, 10); flush()
-			w.trainer(911); flush()
+			w.trainer(911); w.learnSpell(78); flush()
 			w.close()
 			w.turnIn(7); flush()
 			w.setLevel(4); flush()
@@ -142,7 +142,7 @@ test('accept, objectives and turn-in advance the steps and fire messages in orde
 	assert.equal(view3.goals[1].oi, 1);
 	assert.equal(view3.goals[1].npc, 6);
 	// The camp's Go to names the step (its header): the arrow leads to the kobolds.
-	assert.deepEqual(wp, { map: 1429, x: 47.6, y: 35.1, label: 'Kill Kobold Vermin', stepIndex: 3, goalIndex: 2, kind: 'kill', r: 8 });
+	assert.deepEqual(wp, { map: 1429, x: 47.6, y: 35.1, label: 'Kill Kobold Vermin', quest: 7, stepIndex: 3, goalIndex: 2, kind: 'kill', r: 8 });
 });
 
 test('an alt with quests already done starts at the first step that is not done', () => {
@@ -173,7 +173,7 @@ test('`only` on steps and goals filters by class and race', () => {
 		script: `
 			local at = E.GetStepIndex()
 			local v4, v6 = E.GetStepView(4), E.GetStepView(6)
-			stub.world.trainer(198); flush()
+			stub.world.trainer(198); stub.world.learnSpell(116); flush()
 			local g = {}
 			for i, goal in ipairs(v6.goals) do g[i] = goal.status end
 			emit({ at = at, s4 = v4.status, s4goal = v4.goals[1].status, s6 = v6.status, goals6 = g,
@@ -840,7 +840,7 @@ test('talk, sethome, getfp, fly, vendor, buy, collect and hearth complete from i
 			local function mark(label) trail[#trail + 1] = label .. "=" .. tostring(E.GetStepIndex()) end
 			w.merchant(54); w.close(); flush(); mark("early-vendor")
 			w.gossip(198); w.close(); flush(); mark("wrong-npc")
-			w.gossip(197); flush(); w.close(); mark("talk")
+			w.gossip(197); flush(); mark("opened"); C_GossipInfo.SelectOption(1); flush(); w.close(); mark("talk")
 			w.bind("Goldshire"); flush(); mark("bind")
 			w.taxi(352, "Stormwind, Elwynn", { "Sentinel Hill, Westfall" }); w.close(); flush(); mark("fp")
 			w.setZone("Stormwind City", "Trade District"); flush(); mark("fly")
@@ -859,7 +859,7 @@ test('talk, sethome, getfp, fly, vendor, buy, collect and hearth complete from i
 		`,
 	});
 	assert.deepEqual(out.trail, [
-		'early-vendor=1', 'wrong-npc=1', 'talk=2', 'bind=3', 'fp=4', 'fly=5', 'vendor=6', 'buy=7', 'collect-2=7', 'collect-3=8', 'hearth=9', 'moved-on=9',
+		'early-vendor=1', 'wrong-npc=1', 'opened=1', 'talk=2', 'bind=3', 'fp=4', 'fly=5', 'vendor=6', 'buy=7', 'collect-2=7', 'collect-3=8', 'hearth=9', 'moved-on=9',
 	]);
 	assert.deepEqual(out.fp, { 'Stormwind, Elwynn': true });
 	assert.deepEqual(out.progress, { cur: 2, max: 3, kind: 'count' });
@@ -936,7 +936,7 @@ test('slash commands drive the engine and report status', () => {
 		`,
 	});
 	assert.deepEqual(out.status, [
-		'|cff4fd1c5SendaFH|r: Northshire Valley: step 3 of 6 (2/5 done)',
+		'|cff4fd1c5SendaFH|r: Northshire Valley: step 3 of 5 (2/5 done)',
 		'  [ ] Go to Kobold camp',
 		'  [ ] Kill Kobold Vermin (4/10)',
 	]);
@@ -999,4 +999,96 @@ test('a quest to complete shows its objectives\' count, and the open ones when i
 	// Looting past the need counts the need; a finished objective leaves the list.
 	assert.deepEqual(fed, [{ cur: 7, max: 14, kind: 'count' }, ['Plainstrider Feathers: 0/7'], { cur: 0, max: 1, kind: 'count' }, false]);
 	assert.deepEqual(log, ['STEP_UPDATED 1', 'STEP_UPDATED 1'], 'each count change redraws the step');
+});
+
+for (const locale of ['esES', 'esMX']) {
+	test(`a mixed quest in ${locale} shows the exploration once beside its own kill row`, () => {
+		const [view, after] = run({
+			guides: NORTHSHIRE + `
+SendaFH.RegisterGuide({ id="test/cave", pack="test", title="Cueva", faction="Alliance", zone=1429,
+	minLevel=1, maxLevel=9, steps={{goals={
+		{t="kill", quest=287, oi=1, npc=1123, target="Rebanacabezas", count=5},
+		{t="complete", quest=287, title="Poblado Peloescarcha"}
+	}}} })`,
+			before: `GetLocale=function() return "${locale}" end
+				w.onQuest(287, {{text="Explora la cueva: 0/0", type="event", required=1},
+					{text="Rebanacabezas: 0/5", type="monster", required=5, fulfilled=3}})`,
+			script: `E.SetGuide("test/cave"); flush()
+				local function read()
+					local rows = E.GetStepView(1).goals
+					return { rows[1].progress.cur, rows[1].progress.max, rows[2].multipleObjectives, rows[2].objectives or false }
+				end
+				emit(read())
+				stub.world.progress(287, 1, 1); flush(); emit(read())`,
+		});
+		assert.deepEqual(view, [3, 5, true, ['Explora la cueva: 0/1']]);
+		assert.deepEqual(after, [3, 5, true, false], 'the finished exploration disappears while the kills remain open');
+	});
+}
+
+test('the shipped farming steps count the stock for both hand-ins and show one row for the Badlands slabs', () => {
+	const root = JSON.stringify(ADDONS.replace(/\\/g, '/'));
+	const [initial, almost, more, spent, reagents] = run({
+		guides: NORTHSHIRE + `
+local N=SendaFH
+local register, keep, wants, retire=N.RegisterGuide,N.KeepLevelingRoute,N.PartWants,N.RetireGuides
+local steps={}
+local function take(faction, id, index, legacy)
+	N.KeepLevelingRoute=function() return legacy end
+	N.PartWants=function() return true end
+	N.RetireGuides=function() end
+	N.RegisterGuide=function(g)
+		if g.id==id then
+			local contents=g.steps or assert(loadstring(g.stepsSrc))()
+			steps[#steps+1]={goals=contents[index].goals}
+		end
+	end
+	assert(loadfile(${root}.."/SendaFH_Guides_"..faction.."/Guides.lua"))()
+end
+take("Horde","forever/horde/40-50/02-feralas",80,false)
+take("Horde","forever/horde/40-50/02-feralas",24,true)
+take("Alliance","forever/alliance/50-60/06-silithus",23,true)
+take("Horde","forever/horde/30-40/06-badlands",8,true)
+take("Horde","forever/horde/40-50/05-the-hinterlands",37,false)
+N.RegisterGuide,N.KeepLevelingRoute,N.PartWants,N.RetireGuides=register,keep,wants,retire
+register({id="test/shared-items",pack="test",title="Testing",faction="Alliance",minLevel=1,maxLevel=60,zone=1429,steps=steps})
+`,
+		before: `w.onQuest(379,{5}); w.onQuest(1707,{5}); w.onQuest(8318,{10})
+			w.progress(379,1,5); w.progress(1707,1,5); w.progress(8318,1,10)
+			w.addItem(8483,5); w.addItem(20404,10); w.onQuest(711,{3})`,
+		script: `E.SetGuide("test/shared-items"); flush()
+			local function counts(s,g)
+				local v=E.GetStepView(s).goals[g]
+				if not v.progress then return v.status end
+				return {v.progress.cur,v.progress.max,v.status=="done"}
+			end
+			local v=E.GetStepView(4)
+			emit({counts(1,1),counts(1,2),counts(2,2),counts(3,3),v.goals[1].folded or false,v.goals[2].folded or false})
+			stub.world.addItem(8483,4); stub.world.addItem(20404,9); flush()
+			emit({counts(1,2),counts(2,2),counts(3,3)})
+			stub.world.addItem(8483,1); stub.world.addItem(20404,1); flush()
+			emit({counts(1,2),counts(2,2),counts(3,3)})
+			stub.world.turnIn(1707); stub.world.addItem(8483,-5); flush()
+			emit(counts(1,2))
+			local byQuest={}
+			for _,goal in ipairs(E.GetGuide().steps[5].goals) do
+				local q=goal.quest
+				if goal.t=="collect" then
+					byQuest[q]=byQuest[q] or {}
+					byQuest[q][goal.oi]={text=goal.itemName,type="item",required=goal.count,fulfilled=goal.count}
+				end
+			end
+			for q,objectives in pairs(byQuest) do stub.world.onQuest(q,objectives) end
+			stub.world.addItem(8393,3); flush()
+			local third=counts(5,3)
+			stub.world.addItem(8393,2); flush()
+			local fifth=counts(5,3)
+			stub.world.addItem(8393,1); flush()
+			emit({third,fifth,counts(5,3)})`,
+	});
+	assert.deepEqual(initial, [[5,5,true],[0,5,false],[5,10,false],[10,20,false],false,true]);
+	assert.deepEqual(almost, [[4,5,false],[9,10,false],[19,20,false]]);
+	assert.deepEqual(more, [[5,5,true],'done','done']);
+	assert.deepEqual(spent, [5,5,true], 'handing in five frees the remaining five for the other quest');
+	assert.deepEqual(reagents, [[0,3,false],[2,3,false],[3,3,true]], 'three simultaneous hand-ins require six units altogether');
 });

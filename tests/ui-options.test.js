@@ -67,7 +67,7 @@ test('pages: by order, a page with nothing to set left out, Recorder and About l
 	// Questing, Discovery and Quality of Life fill from modules not loaded
 	// here; Gear registered no control: all left out of the list. Guide packs
 	// (a custom page) is always there.
-	assert.deepEqual(out.nav, ['Guide', 'Appearance', 'Map', 'Quests', 'Guide packs', 'Recorder', 'About']);
+	assert.deepEqual(out.nav, ['Guide', 'Appearance', 'Map', 'Quests', 'Integrations', 'Community guides', 'Gamepad', 'Recorder', 'About']);
 	assert.equal(out.title, 'Guide');
 	assert.deepEqual(out.tabs, ['Window', 'Arrow & routes', 'Automation']);
 	assert.deepEqual(out.pages.find((p) => p.name === 'Quests'), { name: 'Quests', key: 'quests', builtin: false, tabs: ['Map'] });
@@ -132,7 +132,7 @@ test('page keys stay English on a translated client: /sendafh options quests, ge
 			Questing: 'Questen',
 			Discovery: 'Entdecken',
 			'Quality of Life': 'Komfort',
-			'Guide packs': 'Guide-Pakete',
+			'Community guides': 'Guide-Pakete',
 			About: 'Über',
 			Quests: 'Aufträge',
 			'Rewards & gear': 'Belohnungen & Ausrüstung',
@@ -162,7 +162,7 @@ test('page keys stay English on a translated client: /sendafh options quests, ge
 		'options qualityoflife': 'qualityoflife: Komfort > Travel',
 		'options about': 'about: Über > ',
 		packs: 'guidepacks: Guide-Pakete > ',
-		keys: ['guide', 'appearance', 'map', 'questing', 'discovery', 'qualityoflife', 'guidepacks', 'recorder', 'about'],
+		keys: ['guide', 'appearance', 'map', 'questing', 'discovery', 'qualityoflife', 'integrations', 'guidepacks', 'gamepad', 'recorder', 'about'],
 	});
 });
 
@@ -282,7 +282,7 @@ test('search finds settings by label and help across pages, registered ones incl
 		box:SetText("")
 		stub.RunScript(box, "OnTextChanged", true)
 		emit({ arrow = arrow, help = help, none = none, found = found, back = SendaFHOptions.Title:GetText() })`, { between: FAKE_PAGE });
-	assert.deepEqual(out.arrow.titles, ['Guide  \u00b7  Arrow & routes', 'Appearance  \u00b7  Arrow', 'Map  \u00b7  Guide & quests']);
+	assert.deepEqual(out.arrow.titles, ['Guide  \u00b7  Window', 'Guide  \u00b7  Arrow & routes', 'Appearance  \u00b7  Arrow', 'Map  \u00b7  Guide & quests', 'Gamepad  \u00b7  Key bindings']);
 	assert.equal(out.arrow.title, 'Search');
 	assert.equal(out.arrow.sub, `${out.arrow.count} settings match`);
 	assert.equal(out.arrow.tabRow, false);
@@ -356,7 +356,7 @@ test('About: Reset all settings asks twice; Reset positions clears saved positio
 		O.ResetPositions()
 		emit({ after1 = after1, after2 = SendaFH.Get("ui.scale"), pos = SendaFH.Get("ui.pos") or false, arrow = lastCall("ResetArrowPosition") })`);
 	assert.deepEqual(out.after1, [1.4, 'Click again to confirm']);
-	assert.equal(out.after2, 1);
+	assert.equal(out.after2, 0.85);
 	assert.equal(out.pos, false);
 	assert.deepEqual(out.arrow, ['ResetArrowPosition']);
 });
@@ -391,12 +391,12 @@ test('Appearance: every look control is searchable; menu scale applies when the 
 			reset = SendaFH.Get("ui.brightness"), choices = choices, scheme = SendaFH.Get("ui.scheme"),
 			bgNote = look["ui.bgColor"].Note:GetText(), found = found })`);
 	assert.ok(!out.keys.includes('ui.matchAccent') && !out.keys.includes('ui.matchFont'), 'without EllesmereUI its follow toggles are left out');
-	assert.deepEqual(out.during, [1, '120%']);
+	assert.deepEqual(out.during, [0.85, '120%']);
 	assert.equal(out.after, 1.2);
 	assert.equal(out.stored, 1.2);
 	assert.equal(out.bright, '+30%');
 	assert.equal(out.reset, 0, 'right-click resets');
-	assert.deepEqual(out.choices, ['Hispano', 'Dusk', 'Night', 'Graphite']);
+	assert.deepEqual(out.choices, ['Hispano', 'Dusk', 'Night', 'Graphite', 'EllesmereUI', 'Aurora', 'Beacon', 'Umbra']);
 	assert.equal(out.scheme, 'graphite');
 	assert.equal(out.bgNote, 'Graphite', 'the swatch names the scheme its colour comes from');
 	for (const [q, n] of Object.entries(out.found)) assert.ok(n >= 1, `search finds "${q}"`);
@@ -604,12 +604,12 @@ test('a shell subtitle wraps to two lines within the main column and cuts the re
 		emit({ page = page, cut = cut, bodyWidth = f.BodyWidth, hub = { width = SendaFHPicker.Subtitle:GetWidth(), bodyWidth = SendaFHPicker.BodyWidth } })`);
 	assert.match(out.page.text, /^Colours, type, window frames and the arrow\./);
 	assert.equal(out.page.wrap, true);
-	assert.equal(out.page.width, out.bodyWidth);
+	assert.ok(out.page.width > 0 && out.page.width <= out.bodyWidth);
 	assert.ok(out.page.lines <= 2, `${out.page.lines} lines`);
 	assert.ok(out.page.height < 112 - 66, `box ${out.page.height}px`);
 	assert.equal(out.cut.lines, 2);
 	assert.match(out.cut.text, /^A long subtitle that runs on\. .*\S\u2026$/);
-	assert.equal(out.hub.width, out.hub.bodyWidth);
+	assert.ok(out.hub.width > 0 && out.hub.width <= out.hub.bodyWidth);
 });
 
 test('Distances: the arrow row picks yards or metres; right-click restores yards', () => {

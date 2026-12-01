@@ -168,7 +168,7 @@ test('a reload keeps the position: a skipped step stays skipped even with its qu
 	assert.deepEqual(out, { at: 4, skipped: '3' });
 });
 
-test('a reload keeps the position: quests their giver did not offer stay passed until a level or a turn-in', () => {
+test('a reload keeps the position: an empty offer list never skips a quest after reload', () => {
 	const GUIDE = `
 		SendaFH.RegisterGuide({ id = "test/xr", pack = "test", title = "Crossroads", minLevel = 10, maxLevel = 20, steps = {
 			{ title = "Thork", goals = {
@@ -193,10 +193,10 @@ test('a reload keeps the position: quests their giver did not offer stay passed 
 			emit({ at = at, db = SendaFHCharDB })
 		`,
 	});
-	assert.equal(first.at, 2);
+	assert.equal(first.at, 1);
 	const script = `emit({ at = E.GetStepIndex(), status = E.GetStepView(1).goals[1].status, why = E.GetStepView(1).goals[1].unavailable or false })`;
 	const [reload] = run({ guides: GUIDE, before: `${before}; w.onQuest(869, { 12 })`, saved: reloadOf(first.db), script });
-	assert.deepEqual(reload, { at: 2, status: 'skipped', why: 'offer' }, 'the reload keeps the player at the raptors');
+	assert.deepEqual(reload, { at: 1, status: 'active', why: false }, 'the reload keeps the unfinished accept');
 	const [levelled] = run({ guides: GUIDE, before: `w.level = 13; w.onQuest(869, { 12 })`, saved: reloadOf(first.db), script });
 	assert.deepEqual(levelled, { at: 1, status: 'active', why: false }, 'a level later Thork may offer it: asked again');
 });
@@ -204,7 +204,7 @@ test('a reload keeps the position: quests their giver did not offer stay passed 
 test('a pack update that moves steps keeps check-offs, skips and the place the player was looking at', () => {
 	const v1 = `
 		SendaFH.RegisterGuide({ id = "test/mv", pack = "test", title = "Moves", minLevel = 1, maxLevel = 60, steps = {
-			{ goals = { { t = "accept", quest = 901, title = "One", npc = 1 } } },
+			{ goals = { { t = "talk", npc = 1, npcName = "One" } } },
 			{ goals = { { t = "accept", quest = 902, title = "Two", npc = 2 } } },
 			{ goals = { { t = "accept", quest = 903, title = "Three", npc = 3 } } },
 			{ goals = { { t = "accept", quest = 904, title = "Four", npc = 4 } } },
@@ -249,7 +249,7 @@ test('a look-ahead survives a reload, and a step left behind by the guide releas
 		script: `
 			local w = stub.world
 			w.progress(7, 1, 10); flush()
-			w.trainer(911); w.close(); flush()
+			w.trainer(911); w.learnSpell(78); w.close(); flush()
 			emit({ E.GetStepIndex(), E.GetLiveStep() })
 		`,
 	});
@@ -292,7 +292,7 @@ test('every goal ticks done and back; ticks are saved, place the guide after a r
 	assert.deepEqual(reload, { at: 4, untick: 3, saved: '3:1' });
 });
 
-test('an accept ticked without taking the quest drops its later goals; taking it brings them back', () => {
+test('an accept cannot be ticked without taking the quest; actual acceptance unlocks its goals', () => {
 	const [out] = run({
 		saved: 'SendaFHCharDB = { schema = 1, guide = "test/route" }',
 		script: `
@@ -304,7 +304,7 @@ test('an accept ticked without taking the quest drops its later goals; taking it
 			emit(r)
 		`,
 	});
-	assert.deepEqual(out.ticked, ['na', 'active', 2], "the turn-in of a quest never taken is not work; the step's other accept is");
+	assert.deepEqual(out.ticked, ['pending', 'pending', 1], 'the unchecked accept remains the live step');
 	assert.deepEqual(out.taken, ['active', 2]);
 });
 

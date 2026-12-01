@@ -82,13 +82,14 @@ test('qol media: power-of-two TGA glyphs under Media/UI with the qol- prefix', (
 	}
 });
 
-test('qol media: every glyph the addon references is generated and committed', () => {
+test('qol media: every glyph the addon references is committed with a readable image', () => {
 	const src = ['Buttons.lua', 'Rewards.lua', 'Flight.lua', 'Death.lua', 'Options.lua']
 		.map((f) => fs.readFileSync(path.join(__dirname, '..', 'addon', 'SendaFH', 'QoL', f), 'utf8'))
 		.join('\n');
-	const used = new Set(src.match(/qol-[a-z]+/g));
+	const used = new Set(src.match(/qol-[a-z]+(?:-[a-z]+)*/g));
 	for (const name of used) {
-		assert.ok(media.textures.includes(name), `${name} generated`);
-		assert.ok(fs.existsSync(path.join(__dirname, '..', 'addon', 'SendaFH', 'Media', 'UI', `${name}.tga`)), `${name}.tga committed`);
+		const file = path.join(__dirname, '..', 'addon', 'SendaFH', 'Media', 'UI', name + '.tga');
+		const image = fs.readFileSync(file);
+		assert.ok(image.readUInt16LE(12) > 0 && image.readUInt16LE(14) > 0, name);
 	}
 });

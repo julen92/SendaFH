@@ -263,6 +263,12 @@ function buildNames({ locales = LOCALE_CODES, ids, ding = null, pf = null }) {
 						src = 'pfquest';
 					}
 				}
+				// Alther's Mill gives credit through a hidden creature. The guide
+				// names the egg the player actually clicks in both Spanish locales.
+				if (!name && kind === 'object' && id === 673101 && (locale === 'esES' || locale === 'esMX')) {
+					names[kind].set(id, 'Huevo de tarántula');
+					continue;
+				}
 				if (!name) continue;
 				names[kind].set(id, name);
 				from[kind][src]++;

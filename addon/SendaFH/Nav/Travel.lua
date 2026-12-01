@@ -217,7 +217,7 @@ function Nav.RegisterTravelData(d, replace)
 		local a, b = t.a, t.b
 		if type(a) == "table" and type(b) == "table" then
 			portals[#portals + 1] = {
-				id = t.id, kind = "portal", name = t.name, area = t.area, faction = t.faction or 3, seconds = t.seconds or 5,
+				id = t.id, kind = "portal", name = t.name, area = t.area, faction = t.faction or 3, race = t.race, npc = t.npc, seconds = t.seconds or 5,
 				a = withBoard(point(a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8] or "e", a[9]), a[10]),
 				b = withBoard(point(b[1], b[2], b[3], b[4], b[5], b[6], b[7], b[8] or "e", b[9]), b[10]),
 			}
@@ -430,7 +430,11 @@ end
 -- preferences (the Hearthstone's margin) on top.
 ---------------------------------------------------------------------------
 
-local function allowed(mask, faction)
+local function allowed(mask, faction, class, race)
+	if class or race then
+		local info = ns.Compat.GetPlayerInfo()
+		if not info or (class and info.class ~= class) or (race and info.race ~= race) then return false end
+	end
 	return mask == 3 or (faction ~= 0 and mask == faction)
 end
 
@@ -584,7 +588,7 @@ local function planRoute(p)
 	end
 	-- Walk-in portals: a ride one way, from a to b.
 	for _, t in ipairs(walkOnly and {} or portals) do
-		if allowed(t.faction, faction) and not (skip and skip.transports[t]) then
+		if allowed(t.faction, faction, nil, t.race) and not (skip and skip.transports[t]) then
 			local va = add(DOCK, t.a.c, t.a.wx, t.a.wy, t, t.a.map)
 			local vb = add(DOCK, t.b.c, t.b.wx, t.b.wy, t, t.b.map)
 			rideTo[va], rideCost[va] = vb, t.seconds
@@ -1116,7 +1120,7 @@ local function planRoute(p)
 		elseif how == RIDE then
 			local t = dockOf[u]
 			leg.kind = t.kind
-			leg.label = format(TAKE[t.kind] or TAKE.boat, Travel.PlaceName(dockEnd[to]))
+			leg.label = t.npc and format(L["Speak with %s"], t.npc) or format(TAKE[t.kind] or TAKE.boat, Travel.PlaceName(dockEnd[to]))
 			leg.transport, leg.side = t, dockSide[u]
 		elseif teleV[to] then
 			local e = teleV[to]
@@ -1181,7 +1185,7 @@ local function markByName(known, name)
 	if not ids then return false end
 	local added = false
 	for _, id in ipairs(ids) do
-		if allowed(taxi[id].faction, playerFaction) and not known[id] then
+		if allowed(taxi[id].faction, playerFaction, taxi[id].class) and not known[id] then
 			known[id] = true
 			added = true
 		end
@@ -1209,7 +1213,7 @@ function Nav.UnknownTaxiOn(c, out)
 	if playerFaction == 0 then refreshFaction() end
 	local known, n = knownNodes(), 0
 	for _, node in ipairs(taxiList) do
-		if node.c == c and not known[node.id] and allowed(node.faction, playerFaction) and (not node.class or node.class == select(2, UnitClass("player"))) then
+		if node.c == c and not known[node.id] and allowed(node.faction, playerFaction, node.class) then
 			n = n + 1
 			out[n] = node
 		end
@@ -1399,6 +1403,18 @@ local dirty = false
 local wasTaxi = false
 local lastHearth
 local planSpeed = RUN_SPEED
+Travel.walkSpeed = RUN_SPEED
+function Travel.GroundSpeed(onFoot)
+	if onFoot then return RUN_SPEED end
+	local now = GetTime()
+	if Travel.ridingAt == now then return Travel.ridingSpeed end
+	local C = ns.Compat
+	local rank = C and C.GetSkillRank and C.GetSkillRank(762)
+	Travel.ridingAt = now
+	Travel.ridingSpeed = type(rank) == "number" and rank > 0 and RUN_SPEED * (rank >= 150 and 2 or 1.6) or RUN_SPEED
+	return Travel.ridingSpeed
+end
+ns.RegisterEvent("SKILL_LINES_CHANGED", function() Travel.ridingAt = nil end)
 local planAt, planC, planX, planY = 0, nil, 0, 0 -- when and where the route was planned
 local lastMoveCheck = 0
 local skipFor      -- the target the skipped legs below were for
@@ -1575,7 +1591,7 @@ local function pricePaths()
 		if leg.kind == "walk" and leg.engine ~= "path" and not leg.handmade and not leg.parent and not (gotoLast and k == #legs) then
 			local yd, hubs = W.LegPath(leg.from, leg.to)
 			if yd then
-				leg.yards, leg.seconds, leg.engine, leg.hubs = floor(yd + 0.5), floor(yd / RUN_SPEED + 0.5), "path", hubs
+				leg.yards, leg.seconds, leg.engine, leg.hubs = floor(yd + 0.5), floor(yd / Travel.walkSpeed + 0.5), "path", hubs
 				changed = true
 			end
 		end
@@ -1616,6 +1632,7 @@ local function plan(target)
 	lastHearth = hearthReady()
 	questTimed, timedCheck = readTimed(), false
 	local ghost = isGhost()
+	Travel.walkSpeed = Travel.GroundSpeed(ghost or questTimed)
 	local inn, bindName
 	if lastHearth and not ghost and not questTimed then inn, bindName = bindInn() end
 	-- The walks to the target the walking engine measured, and the places it measures next (Nav/Walk.lua).
@@ -1644,10 +1661,7 @@ local function plan(target)
 		target = { c = tc, wx = twx, wy = twy, z = tz, label = target.label, map = target.map, x = target.x, y = target.y, f = target.f, kind = target.kind },
 		faction = playerFaction,
 		known = knownNodes(),
-		-- Walk edges are priced unmounted: straight lines may cross water, and a
-		-- mount's speed would make swimming a sea look faster than the boat.
-		-- planSpeed (the live speed) only scales the ETA of the current walk.
-		speed = RUN_SPEED,
+		speed = Travel.walkSpeed,
 		hearth = inn,
 		hearthName = bindName,
 		noHearth = skipped.hearth,
@@ -1751,8 +1765,10 @@ function Nav.EstimateTravel(from, to, budgeted)
 	end
 	-- The level too: the plan's walk danger is the level's (Nav/Danger.lua).
 	local D = Nav.danger
-	local key = format("%d:%d:%d>%d:%.1f:%.1f:%d:%d", fc, floor(fwx / CACHE_CELL), floor(fwy / CACHE_CELL),
-		tc, twx, twy, from == nil and (timed and 3 or 1) or 0, D and D.Level() or 0)
+	local ghost = from == nil and isGhost()
+	local speed = Travel.GroundSpeed(ghost or timed)
+	local key = format("%d:%d:%d>%d:%.1f:%.1f:%d:%d:%.1f", fc, floor(fwx / CACHE_CELL), floor(fwy / CACHE_CELL),
+		tc, twx, twy, from == nil and (timed and 3 or 1) or 0, D and D.Level() or 0, speed)
 	local now = GetTime()
 	local hit = estimates[key]
 	if hit and now - hit.at < CACHE_SECONDS then return hit.seconds end
@@ -1761,7 +1777,6 @@ function Nav.EstimateTravel(from, to, budgeted)
 	local clock = debugprofilestop
 	local t0 = clock and clock()
 	refreshFaction()
-	local ghost = from == nil and isGhost()
 	local inn, bindName
 	if from == nil and not ghost and not timed and hearthReady() then inn, bindName = bindInn() end
 	local plan = Nav.PlanRoute({
@@ -1769,7 +1784,7 @@ function Nav.EstimateTravel(from, to, budgeted)
 		target = { c = tc, wx = twx, wy = twy, map = to.map },
 		faction = playerFaction,
 		known = knownNodes(),
-		speed = RUN_SPEED,
+		speed = speed,
 		hearth = inn,
 		hearthName = bindName,
 		teleports = from == nil and not ghost and not timed and teleportList() or nil,
@@ -2085,7 +2100,7 @@ function Travel.SplitWalk(c, x, y, stops, total, hubs)
 	end
 	if #kept == 0 and not parent then
 		if type(total) ~= "number" or total ~= total or total < 0 or total == huge then return false end
-		local py, ps = floor(total + 0.5), floor(total / RUN_SPEED + 0.5)
+		local py, ps = floor(total + 0.5), floor(total / Travel.walkSpeed + 0.5)
 		if leg.yards == py and leg.seconds == ps and sameHubs(leg.hubs, hubs) then return false end
 		if not leg.straightSeconds then leg.straightYards, leg.straightSeconds = leg.yards, leg.seconds end
 		leg.yards, leg.seconds, leg.hubs = py, ps, hubs
@@ -2098,7 +2113,7 @@ function Travel.SplitWalk(c, x, y, stops, total, hubs)
 	local now = transitNow()
 	for _, s in ipairs(kept) do
 		local at = point(nil, c, s.wx, s.wy)
-		local secs = floor(s.along / RUN_SPEED + 0.5)
+		local secs = floor(s.along / Travel.walkSpeed + 0.5)
 		pieces[#pieces + 1] = {
 			kind = "walk", from = from, to = at, label = stopLabel(s, c), step = s.kind,
 			choke = { kind = s.kind, name = present(s.to) or present(s.name) or stopZone(s, c) },
@@ -2121,7 +2136,7 @@ function Travel.SplitWalk(c, x, y, stops, total, hubs)
 			from = other
 		end
 	end
-	local totalSecs = floor(total / RUN_SPEED + 0.5)
+	local totalSecs = floor(total / Travel.walkSpeed + 0.5)
 	pieces[#pieces + 1] = {
 		kind = "walk", from = from, to = whole.to, label = whole.label, step = whole.step,
 		radius = whole.radius, waypoint = whole.waypoint, tail = 0, parent = P,
@@ -2444,7 +2459,7 @@ keepLive = function(old, i, progress, fresh, target, pc, px, py)
 		if along then along = along - (cur.tail or 0) else along = progress end
 	end
 	if not (along and along >= keep.AHEAD) then return false end
-	local left = along / RUN_SPEED + (cur.rest or 0)
+	local left = along / Travel.walkSpeed + (cur.rest or 0)
 	local cost = fresh[1].seconds + (fresh[1].rest or 0)
 	local ways = keep.ways
 	for _, w in ipairs(ways) do
@@ -2597,7 +2612,7 @@ local function onInfoMessage(_, _, message)
 	local known, best, node = knownSet(), LEARN_FP, nil
 	for _, t in ipairs(taxiList) do
 		local d = yards(pc, px, py, t.c, t.wx, t.wy)
-		if d <= best and allowed(t.faction, playerFaction) then best, node = d, t end
+		if d <= best and allowed(t.faction, playerFaction, t.class) then best, node = d, t end
 	end
 	if node and not known[node.id] then
 		known[node.id] = true

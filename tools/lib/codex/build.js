@@ -1049,10 +1049,16 @@ function mergeCodex(inputs) {
 	for (const it of Object.values(items)) for (const s of it.sources) if (s.type === 'object') wantObjects.add(s.object);
 	for (const inst of Object.values(instances)) for (const b of inst.bosses || []) if (b.object) wantObjects.add(b.object);
 	const questsIn = fv.quests || {};
-	for (const q of Object.values(questsIn)) {
+	// Forever quest records and their matching guide steps. The older import
+	// treats Ran as a second group of guards and drops the eggs' hidden kill credit.
+	const reviewedObjectives = {
+		1045: [{ type: 'kill', id: 3932, count: 4, text: 'Bloodtooth Guard' }, { type: 'item', id: 5388, count: 1, text: "Ran Bloodtooth's Skull" }],
+		98386: [{ type: 'kill', id: 505, count: 12, text: 'Greater Tarantula' }, { type: 'object', id: 673101, count: 6, text: 'Tarantula Egg' }],
+	};
+	for (const [id, q] of Object.entries(questsIn)) {
 		for (const o of (q.start && q.start.object) || []) wantObjects.add(o);
 		for (const o of (q.end && q.end.object) || []) wantObjects.add(o);
-		for (const o of q.objectives || []) if (o.type === 'object' && o.id) wantObjects.add(o.id);
+		for (const o of reviewedObjectives[id] || q.objectives || []) if (o.type === 'object' && o.id) wantObjects.add(o.id);
 	}
 	const objects = {};
 	for (const [id, o] of Object.entries(fv.objects || {})) {
@@ -1100,7 +1106,7 @@ function mergeCodex(inputs) {
 				classes: int(q.classes),
 				start: { npc: (q.start && q.start.npc) || [], object: (q.start && q.start.object) || [], item: (q.start && q.start.item) || [] },
 				end: { npc: (q.end && q.end.npc) || [], object: (q.end && q.end.object) || [] },
-				objectives: (q.objectives || []).filter((o) => ['kill', 'item', 'object', 'event'].includes(o.type)).map((o) => ({ type: o.type, id: o.id ?? null, count: o.count ?? null, text: o.text ?? null })),
+				objectives: (reviewedObjectives[id] || q.objectives || []).filter((o) => ['kill', 'item', 'object', 'event'].includes(o.type)).map((o) => ({ type: o.type, id: o.id ?? null, count: o.count ?? null, text: o.text ?? null })),
 				...prereqs(q),
 				zone: int(q.zone),
 				rewards,

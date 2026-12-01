@@ -561,7 +561,7 @@ mage.id = SendaFH.Import.FrostLibraryId(mage, frames)
 mage.pack = "guides"
 mage.folder = "Mage"
 mage.version = 2
-mage.why = "Del 14 al 60. Al principio practica con dos enemigos cuerpo a cuerpo y Explosión Arcana. Cuando aprendas Ventisca, la ralentización depende de Ventisca mejorada. Si una Nova falla, interrumpe la canalización y gana distancia. Antes del 14 puedes seguir tu ruta de misiones. Las dos guías se pueden alternar en pestañas distintas."
+mage.why = "Elige la guía AoE con /senda leveo para seguir las misiones de tu zona hasta el nivel 22. Recomendamos 3/3 en Ventisca mejorada para grupos grandes. Con Ventisca aprendida, la flecha te llevará al campamento de tu nivel. Si abres esta guía desde el catálogo, puedes practicar desde el 14 con dos enemigos cuerpo a cuerpo y Explosión Arcana. Cuando aprendas Ventisca, la ralentización depende de Ventisca mejorada. Si una Nova falla, interrumpe la canalización y gana distancia. Las dos guías se pueden alternar en pestañas distintas."
 mage.steps[17].note = "En la cala de Tanaris, atrae a los piratas que te siguen a pie hacia la playa. Si se suma un tirador, corta su línea de visión tras una choza antes de reunir el grupo."
 SendaFH.RegisterGuide(mage)
 
@@ -599,7 +599,7 @@ local paladin = {
 	steps = {
 		{
 			title = "20–22 · Lobos del Bosque del Ocaso",
-			note = "Aprende Consagración en el instructor y equipa un escudo. Junta dos lobos delante de ti y espera a que se acerquen antes de consagrar el suelo.",
+			note = "Equipa un escudo y comprueba que tienes Consagración en la barra. Junta dos lobos delante de ti y espera a que se acerquen antes de consagrar el suelo.",
 			goals = {
 				{
 					t = "level",
@@ -1056,7 +1056,7 @@ local paladin = {
 		}
 	},
 	keywords = { "paladín", "paladin", "protección", "proteccion", "AoE", "área", "escudo", "consagración" },
-	why = "Del 20 al 60 con escudo y Consagración. Empieza con dos enemigos de cuerpo a cuerpo y mantenlos delante para bloquear. En los tramos finales visitarás los no-muertos de las Tierras de la Peste. Puedes alternar esta guía con las misiones de tu otra pestaña.",
+	why = "Elige la guía AoE con /senda leveo para empezar con misiones. Desde el nivel 20, al aprender Consagración, la flecha te llevará al campamento de tu nivel. Equipa un escudo. Empieza con dos enemigos de cuerpo a cuerpo y mantenlos delante para bloquear. En los tramos finales visitarás los no-muertos de las Tierras de la Peste. Puedes alternar esta guía con las misiones de tu otra pestaña.",
 	folder = "Paladin",
 	pack = "guides"
 }

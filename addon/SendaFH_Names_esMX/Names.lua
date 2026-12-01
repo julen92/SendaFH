@@ -12008,6 +12008,7 @@ add("esMX", "object", {
 [181333]="Llama de Forjaz",
 [181334]="Llama de Darnassus",
 [181335]="Llama de Entrañas",
+[673101]="Huevo de tarántula",
 })
 add("esMX", "object", {
 [181336]="Llama de Orgrimmar",
@@ -34322,4 +34323,13 @@ add("esMX", "objective", {
 [8286]="Ve a las Cavernas del Tiempo en Tanaris y encuentra a Anacronos, del Linaje de Nozdormu.",
 [8519]="Aprende todo lo que puedas del pasado y habla con Anacronos en las Cavernas del Tiempo de Tanaris.|n",
 [92401]="Level 22 Investiga la desaparición de Edward Tejecorazones en las Ruinas de Lordaeron.",
+})
+
+-- Missing localized game names used by the 0.4.4 profession and Dungeon Set 2 guides.
+add("esMX", "object", {
+[174825]="Yunquenegro",
+[179486]="Baúl maltrecho",
+[179487]="Baúl encharcado",
+[179492]="Baúl abollado",
+[180466]="Piedra de viento superior",
 })

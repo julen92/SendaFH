@@ -1,0 +1,26 @@
+@everyone
+
+📣 **SendaFH 0.7.1 beta · Del campamento a la forja**
+
+🔥 **Seis nuevas guías de profesiones**
+• **Acampada** os enseña a preparar la hoguera, colocar el objeto de vuestra profesión y conseguir su beneficio.
+• Para subir hasta **300**, elegid vuestra pareja: **Herboristería + Alquimia**, **Minería + Herrería**, **Minería + Ingeniería**, **Desuello + Peletería** o **Sastrería + Encantamiento**.
+• Son **1.239 pasos** entre las seis guías. Senda os marca dónde ir, qué reunir y qué fabricar. Abrid **Guías → Profesiones** para empezar con Alianza u Horda.
+• También llegan **Ganzúas**, **Herboristería + Minería** y **Pesca + Cocina**.
+
+🎯 **Las tarjetas vuelven a moverse**
+• Con la interfaz bloqueada, usad **Mayús + arrastrar**. Si la desbloqueáis, basta con arrastrar. Un clic sigue seleccionando al enemigo o PNJ.
+• Cada personaje conserva su posición tras `/reload`. ¡Gracias, **Crispross**, por dar con el fallo!
+
+🧭 **Misiones, mazmorras y flecha**
+• `/senda libre` prepara una ruta con las misiones de vuestro diario. Para hacer solo las entregas pendientes, usad `/senda entregas`.
+• Las **nueve clases** tienen guía para su segundo conjunto de mazmorra. Dentro de la instancia veréis qué jefes han caído y qué botín de misión os falta.
+• Corregimos **46 ubicaciones en 19 rutas**, revisamos los avisos en el chat de grupo y quitamos el objetivo duplicado de **Poblado Peloescarcha**.
+
+💾 **Vuestro progreso**
+• Hemos comprobado que al actualizar se conserven las marcas, los pasos omitidos y los objetivos fijados, también en las 14 entregas de grupo que hemos ajustado.
+
+❤️ **¡Gracias por las más de 30.000 descargas!** Vuestras capturas nos han ayudado a encontrar desde una tarjeta que no se dejaba mover hasta una misión que salía dos veces. Si algo os manda al sitio equivocado, enviad `/senda report` con vuestra zona y nivel.
+
+🔄 Cerrad WoW por completo antes de actualizar y volved a abrirlo después.
+📥 <https://www.curseforge.com/wow/addons/sendafh/files>

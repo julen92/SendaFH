@@ -147,12 +147,12 @@ test('the focus move fires STEP_UPDATED and WAYPOINT_CHANGED', () => {
 	assert.deepEqual(out, ['U1', 'W3']);
 });
 
-test('skipped and unavailable goals do not hold the focus', () => {
+test('a known level requirement releases the focus to the next NPC', () => {
 	const [out] = run({
+		guides: GUIDE.replace('quest = 842, title', 'quest = 842, minLevel = 40, title'),
 		before: 'stub.world.onQuest(840, {})',
 		script: `
 			local w = stub.world
-			-- Thork does not offer 842 (unavailable), and the turn-in is done: Thork's group is done.
 			w.turnIn(840); flush()
 			w.gossip(3429, { available = {} }); w.close(); flush()
 			local r = groups(1)

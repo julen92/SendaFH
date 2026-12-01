@@ -1880,8 +1880,47 @@ local maintenanceKeys = {
 	"{14:string:faction15:string:Alliance20:string:goal_minLevel9:number:3615:string:goal_npc13:number:25755815:string:goal_pre{8:number:112:number:94892}17:string:goal_quest12:number:9489313:string:goal_t13:string:accept15:string:stepWhen{8:number:1{8:string:k14:string:onquest8:string:q{8:number:112:number:94892}}}}",
 	"{17:string:goal_count8:number:115:string:goal_npc13:number:25271114:string:goal_oi8:number:217:string:goal_quest12:number:9601813:string:goal_t11:string:kill}",
 	"{16:string:goal_item13:number:27188214:string:goal_oi8:number:217:string:goal_quest12:number:9601813:string:goal_t10:string:use}",
+	-- 0.7.0 stored the same whole-quest action on both sides of the cave waypoint.
+	"{14:string:classes{8:number:114:string:WARRIOR8:number:212:string:ROGUE8:number:313:string:PRIEST8:number:411:string:MAGE8:number:514:string:WARLOCK}14:string:faction15:string:Alliance17:string:goal_quest10:number:28713:string:goal_t15:string:complete12:string:races{8:number:112:string:Gnome}}",
+	"{14:string:classes{8:number:114:string:WARRIOR8:number:212:string:ROGUE8:number:313:string:PRIEST8:number:411:string:MAGE8:number:514:string:WARLOCK}8:string:f8:string:e14:string:faction15:string:Alliance13:string:goal_t11:string:goto10:string:map11:number:142612:string:races{8:number:112:string:Gnome}8:string:x11:number:22.88:string:y11:number:52.1}",
+	"{14:string:classes{8:number:114:string:WARRIOR8:number:212:string:ROGUE8:number:313:string:PRIEST8:number:411:string:MAGE8:number:514:string:WARLOCK}14:string:faction15:string:Alliance17:string:goal_count8:number:515:string:goal_npc11:number:112314:string:goal_oi8:number:117:string:goal_quest10:number:28713:string:goal_t11:string:kill12:string:races{8:number:112:string:Gnome}}",
+	"{14:string:classes{8:number:114:string:WARRIOR8:number:212:string:ROGUE8:number:313:string:PRIEST8:number:411:string:MAGE8:number:514:string:WARLOCK}14:string:faction15:string:Alliance14:string:goal_oi8:number:217:string:goal_quest10:number:28713:string:goal_t15:string:complete12:string:races{8:number:112:string:Gnome}}",
+	"{14:string:classes{8:number:114:string:WARRIOR8:number:214:string:PALADIN8:number:313:string:HUNTER8:number:412:string:ROGUE8:number:513:string:PRIEST8:number:613:string:SHAMAN}14:string:faction15:string:Alliance17:string:goal_quest10:number:28713:string:goal_t15:string:complete12:string:races{8:number:112:string:Dwarf}}",
+	"{14:string:classes{8:number:114:string:WARRIOR8:number:214:string:PALADIN8:number:313:string:HUNTER8:number:412:string:ROGUE8:number:513:string:PRIEST8:number:613:string:SHAMAN}8:string:f8:string:e14:string:faction15:string:Alliance13:string:goal_t11:string:goto10:string:map11:number:142612:string:races{8:number:112:string:Dwarf}8:string:x11:number:22.88:string:y11:number:52.1}",
+	"{14:string:classes{8:number:114:string:WARRIOR8:number:214:string:PALADIN8:number:313:string:HUNTER8:number:412:string:ROGUE8:number:513:string:PRIEST8:number:613:string:SHAMAN}14:string:faction15:string:Alliance17:string:goal_count8:number:515:string:goal_npc11:number:112314:string:goal_oi8:number:117:string:goal_quest10:number:28713:string:goal_t11:string:kill12:string:races{8:number:112:string:Dwarf}}",
+	"{14:string:classes{8:number:114:string:WARRIOR8:number:214:string:PALADIN8:number:313:string:HUNTER8:number:412:string:ROGUE8:number:513:string:PRIEST8:number:613:string:SHAMAN}14:string:faction15:string:Alliance14:string:goal_oi8:number:217:string:goal_quest10:number:28713:string:goal_t15:string:complete12:string:races{8:number:112:string:Dwarf}}",
+	-- Legacy farming steps counted with the quest log before the inventory fix.
+	"{14:string:faction15:string:Alliance17:string:goal_count9:number:1016:string:goal_item12:number:2040414:string:goal_oi8:number:117:string:goal_quest11:number:831813:string:goal_t14:string:collect}",
+	"{14:string:faction15:string:Alliance17:string:goal_count8:number:816:string:goal_item12:number:2037814:string:goal_oi8:number:117:string:goal_quest11:number:828413:string:goal_t14:string:collect}",
+	"{14:string:faction15:string:Alliance17:string:goal_count9:number:2016:string:goal_item12:number:2040414:string:goal_oi8:number:120:string:goal_optional12:boolean:true17:string:goal_quest11:number:831813:string:goal_t14:string:collect}",
+	"{8:string:f8:string:e14:string:faction15:string:Alliance17:string:goal_count9:number:2016:string:goal_item12:number:2040420:string:goal_optional12:boolean:true13:string:goal_t14:string:collect10:string:map11:number:14518:string:x12:number:28.388:string:y12:number:30.99}",
+	"{14:string:faction12:string:Horde17:string:goal_count8:number:516:string:goal_item11:number:848314:string:goal_oi8:number:117:string:goal_quest11:number:170713:string:goal_t14:string:collect}",
+	"{14:string:faction12:string:Horde17:string:goal_count9:number:1016:string:goal_item11:number:848314:string:goal_oi8:number:117:string:goal_quest11:number:170713:string:goal_t14:string:collect}",
+	"{14:string:faction12:string:Horde15:string:goal_npc11:number:561614:string:goal_oi8:number:217:string:goal_quest11:number:169013:string:goal_t11:string:kill}",
+	"{14:string:faction12:string:Horde17:string:goal_count9:number:1015:string:goal_npc11:number:561814:string:goal_oi8:number:117:string:goal_quest11:number:169013:string:goal_t11:string:kill}",
+	"{8:string:f8:string:e14:string:faction12:string:Horde17:string:goal_count9:number:1016:string:goal_item11:number:848313:string:goal_t14:string:collect10:string:map11:number:14468:string:x12:number:59.018:string:y12:number:23.42}",
 }
 local maintenance = {
+	["forever/alliance/50-60/06-silithus"] = {
+		{ count = 93, insert = 0, added = {}, changed = {
+			[23] = { old = { 46, 47, 48 }, new = { 46, 47, 49 } },
+		} },
+	},
+	["forever/horde/40-50/02-feralas"] = {
+		{ count = 49, insert = 0, added = {}, changed = {
+			[24] = { old = { 50, 51, 52, 53 }, new = { 50, 54, 52, 53 } },
+		} },
+	},
+	["forever/alliance/gnome/01-dun-morogh"] = {
+		{ count = 79, insert = 0, added = {}, changed = {
+			[39] = { old = { 38, 39, 38 }, new = { 40, 39, 41 } },
+		} },
+	},
+	["forever/alliance/dwarf/01-dun-morogh"] = {
+		{ count = 87, insert = 0, added = {}, changed = {
+			[40] = { old = { 42, 43, 42 }, new = { 44, 43, 45 } },
+		} },
+	},
 	["forever/40-50/shendralas"] = {
 		{ count = 33, insert = 0, added = {  }, changed = {
 			[19] = { new = { 10 }, old = { 9 }, refresh = true },
@@ -1960,4 +1999,82 @@ function ns.MaintenanceProgress(id, old, new)
             end
         end
     end
+end
+
+do
+
+-- Exact goal identities changed by the 0.4.4 group hand-in changes.
+-- Indexed by guide so a similar objective on another route cannot match.
+local changes = {
+	["forever/50-60/mount-hyjal"] = {
+		["{15:string:goal_npc13:number:24451117:string:goal_quest12:number:9244613:string:goal_t13:string:turnin15:string:stepOnly{15:string:factions{8:number:112:string:Horde}}15:string:stepWhen{8:number:1{8:string:k15:string:complete8:string:q12:number:92446}8:number:2{8:string:k14:string:onquest8:string:q{8:number:112:number:92446}}}}"] = { "{15:string:goal_npc13:number:24451117:string:goal_quest12:number:9244613:string:goal_t13:string:turnin15:string:stepOnly{15:string:factions{8:number:112:string:Horde}}15:string:stepWhen{8:number:1{8:string:k14:string:onquest8:string:q{8:number:112:number:92446}}}}" },
+		["{15:string:goal_npc13:number:24836617:string:goal_quest12:number:9295913:string:goal_t13:string:turnin15:string:stepWhen{8:number:1{8:string:k15:string:complete8:string:q12:number:92959}8:number:2{8:string:k14:string:onquest8:string:q{8:number:112:number:92959}}}}"] = { "{15:string:goal_npc13:number:24836617:string:goal_quest12:number:9295913:string:goal_t13:string:turnin15:string:stepWhen{8:number:1{8:string:k14:string:onquest8:string:q{8:number:112:number:92959}}}}" },
+		["{15:string:goal_npc13:number:26558617:string:goal_quest12:number:9192313:string:goal_t13:string:turnin15:string:stepWhen{8:number:1{8:string:k15:string:complete8:string:q12:number:91923}8:number:2{8:string:k14:string:onquest8:string:q{8:number:112:number:91923}}}}"] = { "{15:string:goal_npc13:number:26558617:string:goal_quest12:number:9192313:string:goal_t13:string:turnin15:string:stepWhen{8:number:1{8:string:k14:string:onquest8:string:q{8:number:112:number:91923}}}}" },
+	},
+	["forever/alliance/40-50/01b-riverglades"] = {
+		["{14:string:faction15:string:Alliance15:string:goal_npc13:number:25935217:string:goal_quest12:number:9598613:string:goal_t13:string:turnin15:string:stepWhen{8:number:1{8:string:k15:string:complete8:string:q12:number:95986}8:number:2{8:string:k14:string:onquest8:string:q{8:number:112:number:95986}}}}"] = { "{14:string:faction15:string:Alliance15:string:goal_npc13:number:25935217:string:goal_quest12:number:9598613:string:goal_t13:string:turnin15:string:stepWhen{8:number:1{8:string:k14:string:onquest8:string:q{8:number:112:number:95986}}}}" },
+		["{14:string:faction15:string:Alliance15:string:goal_npc13:number:25935317:string:goal_quest12:number:9467913:string:goal_t13:string:turnin15:string:stepWhen{8:number:1{8:string:k15:string:complete8:string:q12:number:94679}8:number:2{8:string:k14:string:onquest8:string:q{8:number:112:number:94679}}}}"] = { "{14:string:faction15:string:Alliance15:string:goal_npc13:number:25935317:string:goal_quest12:number:9467913:string:goal_t13:string:turnin15:string:stepWhen{8:number:1{8:string:k14:string:onquest8:string:q{8:number:112:number:94679}}}}" },
+		["{14:string:faction15:string:Alliance15:string:goal_npc13:number:25985917:string:goal_quest12:number:9599113:string:goal_t13:string:turnin15:string:stepWhen{8:number:1{8:string:k15:string:complete8:string:q12:number:95991}8:number:2{8:string:k14:string:onquest8:string:q{8:number:112:number:95991}}}}"] = { "{14:string:faction15:string:Alliance15:string:goal_npc13:number:25985917:string:goal_quest12:number:9599113:string:goal_t13:string:turnin15:string:stepWhen{8:number:1{8:string:k14:string:onquest8:string:q{8:number:112:number:95991}}}}" },
+		["{14:string:faction15:string:Alliance15:string:goal_npc13:number:26008017:string:goal_quest12:number:9591213:string:goal_t13:string:turnin15:string:stepWhen{8:number:1{8:string:k15:string:complete8:string:q12:number:95912}8:number:2{8:string:k14:string:onquest8:string:q{8:number:112:number:95912}}}}"] = { "{14:string:faction15:string:Alliance15:string:goal_npc13:number:26008017:string:goal_quest12:number:9591213:string:goal_t13:string:turnin15:string:stepWhen{8:number:1{8:string:k14:string:onquest8:string:q{8:number:112:number:95912}}}}" },
+	},
+	["forever/alliance/50-60/01-burning-steppes"] = {
+		["{14:string:faction15:string:Alliance15:string:goal_npc11:number:887917:string:goal_quest11:number:370113:string:goal_t13:string:turnin15:string:stepWhen{8:number:1{8:string:k15:string:complete8:string:q11:number:3701}8:number:2{8:string:k14:string:onquest8:string:q{8:number:111:number:3701}}}}"] = { "{14:string:faction15:string:Alliance15:string:goal_npc11:number:887917:string:goal_quest11:number:370113:string:goal_t13:string:turnin15:string:stepWhen{8:number:1{8:string:k14:string:onquest8:string:q{8:number:111:number:3701}}}}" },
+	},
+	["forever/horde/40-50/01b-riverglades"] = {
+		["{14:string:faction12:string:Horde15:string:goal_npc13:number:25803117:string:goal_quest12:number:9453313:string:goal_t13:string:turnin15:string:stepWhen{8:number:1{8:string:k15:string:complete8:string:q12:number:94533}8:number:2{8:string:k14:string:onquest8:string:q{8:number:112:number:94533}}}}"] = { "{14:string:faction12:string:Horde15:string:goal_npc13:number:25803117:string:goal_quest12:number:9453313:string:goal_t13:string:turnin15:string:stepWhen{8:number:1{8:string:k14:string:onquest8:string:q{8:number:112:number:94533}}}}" },
+		["{14:string:faction12:string:Horde15:string:goal_npc13:number:25803117:string:goal_quest12:number:9588213:string:goal_t13:string:turnin15:string:stepWhen{8:number:1{8:string:k15:string:complete8:string:q12:number:95882}8:number:2{8:string:k14:string:onquest8:string:q{8:number:112:number:95882}}}}"] = { "{14:string:faction12:string:Horde15:string:goal_npc13:number:25803117:string:goal_quest12:number:9588213:string:goal_t13:string:turnin15:string:stepWhen{8:number:1{8:string:k14:string:onquest8:string:q{8:number:112:number:95882}}}}" },
+		["{14:string:faction12:string:Horde15:string:goal_npc13:number:25803117:string:goal_quest12:number:9610513:string:goal_t13:string:turnin15:string:stepWhen{8:number:1{8:string:k15:string:complete8:string:q12:number:96105}8:number:2{8:string:k14:string:onquest8:string:q{8:number:112:number:96105}}}}"] = { "{14:string:faction12:string:Horde15:string:goal_npc13:number:25803117:string:goal_quest12:number:9610513:string:goal_t13:string:turnin15:string:stepWhen{8:number:1{8:string:k14:string:onquest8:string:q{8:number:112:number:96105}}}}" },
+		["{14:string:faction12:string:Horde15:string:goal_npc13:number:26319017:string:goal_quest12:number:9599213:string:goal_t13:string:turnin15:string:stepWhen{8:number:1{8:string:k15:string:complete8:string:q12:number:95992}8:number:2{8:string:k14:string:onquest8:string:q{8:number:112:number:95992}}}}"] = { "{14:string:faction12:string:Horde15:string:goal_npc13:number:26319017:string:goal_quest12:number:9599213:string:goal_t13:string:turnin15:string:stepWhen{8:number:1{8:string:k14:string:onquest8:string:q{8:number:112:number:95992}}}}" },
+	},
+	["forever/horde/40-50/06-azshara"] = {
+		["{14:string:faction12:string:Horde15:string:goal_npc11:number:777617:string:goal_quest11:number:306213:string:goal_t13:string:turnin15:string:stepWhen{8:number:1{8:string:k15:string:complete8:string:q11:number:3062}8:number:2{8:string:k14:string:onquest8:string:q{8:number:111:number:3062}}}}"] = { "{14:string:faction12:string:Horde15:string:goal_npc11:number:777617:string:goal_quest11:number:306213:string:goal_t13:string:turnin15:string:stepWhen{8:number:1{8:string:k14:string:onquest8:string:q{8:number:111:number:3062}}}}" },
+	},
+	["forever/horde/50-60/06-silithus"] = {
+		["{14:string:faction12:string:Horde15:string:goal_npc12:number:1518217:string:goal_quest11:number:828313:string:goal_t13:string:turnin15:string:stepWhen{8:number:1{8:string:k15:string:complete8:string:q11:number:8283}8:number:2{8:string:k14:string:onquest8:string:q{8:number:111:number:8283}}}}"] = { "{14:string:faction12:string:Horde15:string:goal_npc12:number:1518217:string:goal_quest11:number:828313:string:goal_t13:string:turnin15:string:stepWhen{8:number:1{8:string:k14:string:onquest8:string:q{8:number:111:number:8283}}}}" },
+	},
+}
+
+local previous = ns.MaintenanceProgress
+function ns.MaintenanceProgress(id, old, new, fallback)
+	local edits = changes[id]
+	if not edits then return previous(id, old, new) end
+	local prior, updated = {}, {}
+	local direct = #old == #new
+	for s, row in ipairs(new) do
+		local before = row
+		for i, key in ipairs(row) do
+			local edit = edits[key]
+			if edit and not (old[s] and old[s][i] == key) then
+				if before == row then before = { unpack(row) } end
+				before[i], updated[s] = edit[1], true
+			end
+		end
+		prior[s] = before
+		if direct and not sameRow(old[s], before) then direct = false end
+	end
+	if not next(updated) then return previous(id, old, new) end
+	local steps, goals, refresh
+	if direct then
+		steps, goals, refresh = {}, {}, {}
+		for s, row in ipairs(old) do
+			steps[s] = s
+			for i = 1, #row do
+				local slot = s .. ":" .. i
+				goals[slot] = slot
+			end
+		end
+	else
+		-- The prior representation has no new hand-in signature left to
+		-- replace. Older saves can use the normal r2/r3 and route migrations.
+		steps, goals, refresh = previous(id, old, prior)
+		if not steps and fallback then steps, goals, refresh = fallback(old, prior, id) end
+	end
+	if steps then
+		refresh = refresh or {}
+		for s, target in pairs(steps) do
+			if updated[target] then refresh[s] = true end
+		end
+		return steps, goals, refresh
+	end
+end
 end

@@ -187,7 +187,7 @@ test('minimap: projected around the player, turned with the facing, clipped to t
 		local buf = S.New()
 		-- Player at the origin, 100 yd view radius, a 100 px minimap. The walk runs 200 yd east (wy -200).
 		local walk = S.Path("walk", { { 0, 0, 0 }, { 0, 0, -200 } })
-		local v = { c = 0, x = 0, y = 0, radius = 100, facing = 0, width = 100, height = 100, scale = 1, colors = COLORS }
+		local v = { c = 0, x = 0, y = 0, radius = 100, facing = 0, width = 200, height = 200, scale = 1, colors = COLORS }
 		S.Minimap(buf, { walk }, v)
 		local east = list(buf)
 		v.facing = math.pi / 2 -- facing west: east is down on a rotating minimap
@@ -197,12 +197,12 @@ test('minimap: projected around the player, turned with the facing, clipped to t
 		v.goalC, v.goalX, v.goalY, v.goalRadius = 0, 0, -50, 8
 		local gx, gy = S.Minimap(buf, { walk }, v)
 		emit({ east = east, turned = turned, gap = list(buf), gx = gx, gy = gy })`);
-	assert.ok(out.east.every((s) => near(s.y, 50) && s.x >= 50), 'east of the centre, on its row');
-	assert.ok(Math.max(...out.east.map((s) => s.x)) < 100, 'clipped inside the face');
-	assert.ok(out.turned.every((s) => near(s.x, 50, 1e-6) && s.y >= 50), 'turned: down from the centre');
+	assert.ok(out.east.every((s) => near(s.y, 100) && s.x >= 100), 'east of the centre, on its row');
+	assert.ok(Math.max(...out.east.map((s) => s.x)) < 200, 'clipped inside the face');
+	assert.ok(out.turned.every((s) => near(s.x, 100, 1e-6) && s.y >= 100), 'turned: down from the centre');
 	assert.ok(near(out.gx, 0.5) && near(out.gy, 0));
 	const reach = 8 + STOP_GAP + DOT / 2 + RIM;
-	assert.ok(out.gap.every((s) => Math.abs(s.x - 75) >= reach), 'no dot under the guide pin');
+	assert.ok(out.gap.every((s) => Math.abs(s.x - 150) >= reach), 'no dot under the guide pin');
 });
 
 test('the live start: the nearest point ahead on the walk, progress never runs back', () => {
@@ -223,6 +223,16 @@ test('the live start: the nearest point ahead on the walk, progress never runs b
 // against tests/lua/stub_nav.lua (map 9000: 2000 yd across, origin at its centre).
 const LINES = { name: 'SendaFH', files: ['Core/Init.lua', 'Nav/Nav.xml', 'Maps/FlightPaths.lua', 'Maps/RouteStrokes.lua', 'Maps/RouteLines.lua'] };
 
+const WORLD_LINES = `
+local function worldPin()
+	local view = SendaFH.MapCanvas.Get(WorldMapFrame)
+	if view then
+		for _, frame in ipairs({ view.frame:GetChildren() }) do
+			if rawget(frame, "outlines") and frame:IsShown() then return frame end
+		end
+	end
+end`;
+
 function painted(script) {
 	return runAddon({
 		stubs: ['stub_nav.lua'],
@@ -235,15 +245,14 @@ local function target(wx, wy)
 	N.SetTarget(m, x, y, "Target")
 end
 WorldMapFrame:GetCanvas():SetSize(1000, 1000)
+SendaFH.Set("ui.reduceMotion", true)
+SendaFH.Set("nav.lineStyle", "dots")
 local function shown(owner)
 	local n = 0
 	for _, line in ipairs(owner and owner.lines or {}) do if line:IsShown() then n = n + 1 end end
 	return n
 end
-local function worldPin()
-	local pool = WorldMapFrame.pinPools.SendaFHRouteLinesTemplate
-	if pool then for pin in pool:EnumerateActive() do return pin end end
-end
+${WORLD_LINES}
 ${script}`,
 	}).emitted;
 }
@@ -306,7 +315,7 @@ test('the minimap redraws only when something changed, and its line pool never s
 	assert.ok(out.limit <= 600);
 });
 
-test('NAV_QA C4: in combat the world map pin is neither acquired nor released; the refresh waits for combat to end', () => {
+test('NAV_QA C4: in combat the private overlay can repaint and hide without acquiring a map pin', () => {
 	const [out] = painted(`
 		local C = SendaFH.Compat
 		function C.InCombat() return stub.inCombat and true or false end
@@ -328,7 +337,7 @@ test('NAV_QA C4: in combat the world map pin is neither acquired nor released; t
 		emit(r)`);
 	assert.equal(out.samePin, true, 'the pin in hand is redrawn, not swapped');
 	assert.ok(out.lines > 10);
-	assert.equal(out.keptInCombat, true, 'turning the lines off in combat waits');
+	assert.equal(out.keptInCombat, false, 'private overlay hides immediately');
 	assert.equal(out.released, true, 'and happens once combat ends');
 });
 
@@ -374,9 +383,10 @@ test('NAV_QA C12: a pooled line swapping between dot and stroke starts from the 
 		local real = N.GetRouteGeometry
 		N.GetRouteGeometry = function() return geom end
 		SendaFH.Fire("NAV_ROUTE_GEOMETRY")
+		stub.advance(.3)
 		N.GetRouteGeometry = real
 		emit({ coords = line.texCoord, dot = pin.dots[1] })`);
-	assert.equal(out.dot, false);
+	assert.equal(out.dot, 'flat');
 	assert.deepEqual(out.coords, [0, 1, 0, 1]);
 });
 
@@ -442,24 +452,27 @@ test('NAV_QA K8: a chokepoint stop wears its glyph; a hand-made stop (no choke) 
 test('review P3-8: Blizzard_WorldMap loading after login installs the route-line pin', () => {
 	const [out] = runAddon({
 		stubs: ['stub_nav.lua'],
-		before: 'stub.savedPools = WorldMapFrame.pinPools; WorldMapFrame.pinPools = nil',
+		before: 'stub.savedMap = WorldMapFrame; WorldMapFrame = nil',
 		addons: [LINES],
 		login: true,
 		script: `
 local N, R, nav = SendaFH.Nav, SendaFH.RouteLines, stub.nav
-WorldMapFrame:GetCanvas():SetSize(1000, 1000)
+SendaFH.Set("nav.lineStyle","dots")
+stub.savedMap:GetCanvas():SetSize(1000, 1000)
 SendaFH.Set("nav.travel", false)
 nav.place(0, 0)
 local m, x, y = nav.mapPoint(0, -600)
 N.SetTarget(m, x, y, "Target")
 stub.advance(0.3)
-local before = WorldMapFrame.pinPools
-WorldMapFrame.pinPools = stub.savedPools
+local before = WorldMapFrame
+WorldMapFrame = stub.savedMap
 stub.fire("ADDON_LOADED", "Blizzard_WorldMap")
 nav.showWorldMap(9000)
 local pool = WorldMapFrame.pinPools.SendaFHRouteLinesTemplate
-local n = 0
-if pool then for _ in pool:EnumerateActive() do n = n + 1 end end
+stub.advance(.3)
+${WORLD_LINES}
+local n = worldPin() and 1 or 0
+assert(not pool, "polluted the Blizzard pin pool")
 emit({ before = before == nil, pins = n, strokes = R.GetStrokes("world").n })`,
 	}).emitted;
 	assert.equal(out.before, true);
@@ -525,6 +538,7 @@ test('review P3-9: a theme change re-applies the outline colour to pooled lines'
 		login: true,
 		script: `
 local N, nav, T = SendaFH.Nav, stub.nav, SendaFH.Theme
+SendaFH.Set("nav.lineStyle","dots")
 WorldMapFrame:GetCanvas():SetSize(1000, 1000)
 SendaFH.Set("nav.travel", false)
 nav.place(0, 0)
@@ -532,8 +546,8 @@ local m, x, y = nav.mapPoint(0, -600)
 N.SetTarget(m, x, y, "Target")
 nav.showWorldMap(9000)
 stub.advance(0.3)
-local pin
-for p in WorldMapFrame.pinPools.SendaFHRouteLinesTemplate:EnumerateActive() do pin = p end
+${WORLD_LINES}
+local pin = worldPin()
 local outline = pin.outlines[1]
 outline:SetVertexColor(1, 0, 0) -- stale
 T.Refresh()

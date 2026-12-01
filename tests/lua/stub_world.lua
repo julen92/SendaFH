@@ -570,6 +570,7 @@ function C_GossipInfo.SelectActiveQuest(questID)
 	call("C_GossipInfo.SelectActiveQuest", questID)
 	if f and findIn(f.active, questID) then world.questProgress(f.npc, questID) end
 end
+function C_GossipInfo.SelectOption(id) if frameOf("gossip") then call("C_GossipInfo.SelectOption", id) end end
 function C_GossipInfo.CloseGossip() world.close() end
 
 ---------------------------------------------------------------------------

@@ -274,3 +274,5 @@ The seven-page setup adapts Polestar 0.4.3.1's Welcome module and its esES/esMX 
 This beta adapts selected quest data, dungeon journal entries, walking legs, and guide instructions from Polestar 0.4.3.1 (GPL-3.0). The release includes Senda-specific integration with the older journal and quest data formats, both Spanish locales, and save migrations for the existing route editions.
 https://github.com/fitzforge/polestar/releases/tag/v0.4.3.1
 Source commit efccd3c027327537746819a6e60ec689ca2e6a71.
+
+The development build integrates selected changes from Polestar 0.4.4 and its corrected 0.4.4.1 release. The dungeon run model is adapted from Polestar. The nine profession routes (including Camping and the paired routes), nine Dungeon Set 2 routes, corresponding Spanish texts, dungeon encounter and loot identifiers, and selected travel and quest locations come from the corrected tag and its published data. Senda retains its own guide engine, localized overlays, route editions and saved progress. The guide and Codex packs retain their original data licenses. [Polestar 0.4.4.1](https://github.com/fitzforge/polestar/releases/tag/v0.4.4.1)

@@ -20,7 +20,7 @@
 ## Title-zhTW: SendaFH 指南 (esMX)
 ## Notes-zhTW: SendaFH 指南文字。語言：西班牙語（拉丁美洲）。僅在該語言的用戶端中按需載入。
 ## Author: Forever Hispano
-## Version: 0.6.6
+## Version: 0.7.1
 ## Category: Quests
 ## Group: SendaFH
 ## LoadOnDemand: 1

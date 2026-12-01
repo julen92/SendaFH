@@ -74,7 +74,7 @@ test('C9: an untimed loop costs its expected wait and is captioned "about", neve
 		emit(T.NextDeparture("boat", "nope", T.Now(), "a") == nil)
 	`);
 	assert.deepEqual(dep, [60, 30, false]);
-	assert.equal(caption, 'Next boat in about 1:00');
+	assert.equal(caption, 'Boat: average wait 1:00');
 	assert.equal(arrival, true, 'no countdown to an arrival nobody has timed');
 	assert.equal(unknown, true);
 });
@@ -206,7 +206,7 @@ test('lifts: found near a crossing, listed, untimed "about" captions then timed,
 	assert.deepEqual(near, ['lift-x', 'The Test Lift']);
 	assert.equal(far, true);
 	assert.deepEqual(list, [{ id: 'lift-x', name: 'The Test Lift', c: 0, wx: 500, wy: 500, top: 100, bottom: 0 }]);
-	assert.equal(untimed, 'Next lift in about 0:17');
+	assert.equal(untimed, 'Lift: average wait 0:17');
 	assert.deepEqual(timed, ['Next lift in 0:14', 'Lift here, leaves in 0:04']);
 	assert.equal(either, 4, 'no side: the landing it leaves first');
 });

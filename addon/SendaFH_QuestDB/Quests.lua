@@ -5825,3 +5825,20 @@ add("quests", {
 [98233]={"Sword in the Slime",42,36,77,nil,1,271167,271167,nil,nil,nil,{2,280203,1},1445,nil,nil,nil,nil,1,nil},
 [99258]={"Mana Mania",43,nil,nil,nil,nil,255486,255486,nil,99257,nil,{1,276401,1},2652,nil,nil,nil,nil,nil,nil},
 })
+
+-- Additional Dungeon Set 2 quest records from Polestar v0.4.4.1.
+add("quests", {
+[84185]={"Anthion's Parting Words",60,58,77,256,1,16016,230319,nil,9015,nil,{2,16704,1,2,16699,1,2,16701,1},1423,nil,nil,nil,nil,3},
+[84197]={"Saving the Best for Last",60,58,77,128,1,230319,230319,nil,8997,nil,{2,16686,1,2,16688,1},1426,nil,nil,nil,nil,3},
+[84198]={"Saving the Best for Last",60,58,77,2,1,230319,230319,nil,8997,nil,{2,16727,1,2,16726,1},1426,nil,nil,nil,nil,3},
+[84199]={"Saving the Best for Last",60,58,77,16,1,230319,230319,nil,8997,nil,{2,16693,1,2,16690,1},1426,nil,nil,nil,nil,3},
+[84201]={"Saving the Best for Last",60,58,77,256,1,230319,230319,nil,8997,nil,{2,16698,1,2,16700,1},1426,nil,nil,nil,nil,3},
+[84204]={"Saving the Best for Last",60,58,178,4,2,230317,230317,nil,8998,nil,{2,16677,1,2,16674,1},1454,nil,nil,nil,nil,3},
+[84205]={"Saving the Best for Last",60,58,178,128,2,230317,230317,nil,8998,nil,{2,16686,1,2,16688,1},1454,nil,nil,nil,nil,3},
+[84206]={"Saving the Best for Last",60,58,178,16,2,230317,230317,nil,8998,nil,{2,16693,1,2,16690,1},1454,nil,nil,nil,nil,3},
+[84207]={"Saving the Best for Last",60,58,178,8,2,230317,230317,nil,8998,nil,{2,16707,1,2,16721,1},1454,nil,nil,nil,nil,3},
+[84209]={"Saving the Best for Last",60,58,178,256,2,230317,230317,nil,8998,nil,{2,16698,1,2,16700,1},1454,nil,nil,nil,nil,3},
+[97414]={"Saving the Best for Last",60,58,178,2,2,230317,230317,nil,8998,nil,{2,16727,1,2,16726,1},1454,nil,nil,nil,nil,3},
+[97449]={"Anthion's Parting Words",60,58,77,64,1,16016,230319,nil,9015,nil,{2,16670,1,2,16668,1,2,16669,1},1423,nil,nil,nil,nil,3},
+[97450]={"Saving the Best for Last",60,58,77,64,1,230319,230319,nil,8997,nil,{2,16667,1,2,16666,1},1426,nil,nil,nil,nil,3},
+})

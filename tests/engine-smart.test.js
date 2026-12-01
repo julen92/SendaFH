@@ -128,16 +128,16 @@ test('a profession train completes from the skill cap at any trainer; a trainer 
 	assert.deepEqual(out, { manual: false, afterWindow: 1, apprentice: 1, journeyman: 2 });
 });
 
-test('train class completes on any candidate trainer window during the step; sethome nearest on binding', () => {
+test('train class completes on learning at any candidate trainer during the step; sethome nearest on binding', () => {
 	const [out] = run({
 		before: 'stub.world.learnSkill(129, "First Aid", 75, 150)',
 		script: `
 			local w = stub.world
 			E.SetGuide("test/fa")
 			local r = { start = E.GetStepIndex(), classNpc = E.GetStepView(2).goals[1].npcName, alts = E.GetStepView(2).goals[1].alternatives }
-			w.trainer(1234); w.close(); flush()   -- some other trainer
+			w.trainer(1234); w.learnSpell(116); w.close(); flush()   -- some other trainer
 			r.other = E.GetStepIndex()
-			w.trainer(5885); w.close(); flush()   -- a mage trainer, not the chosen one
+			w.trainer(5885); flush(); r.open = E.GetStepIndex(); w.learnSpell(10); w.close(); flush()   -- a mage trainer, not the chosen one
 			r.mage = E.GetStepIndex()
 			r.inn = { E.GetStepView(3).goals[1].npcName, E.GetStepView(3).goals[1].text }
 			w.bind("The Crossroads"); flush()
@@ -150,6 +150,7 @@ test('train class completes on any candidate trainer window during the step; set
 		classNpc: 'Archmage Shymm',
 		alts: 2,
 		other: 2,
+		open: 2,
 		mage: 3,
 		inn: ['Innkeeper Boorand', 'Set your home at Innkeeper Boorand'],
 		bound: 4,

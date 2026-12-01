@@ -101,7 +101,10 @@ print("Dungeon sets: "..tested.." class/faction/quest combinations with and with
 local pack
 ns.RegisterPack=function(info) pack=info end
 loadFile("SendaFH_Guides/Pack.lua")
-assert(pack.id=="guides" and pack.version=="0.6.6")
+local toc = assert(io.open(root.."/SendaFH/SendaFH.toc", "r"))
+local version = assert(toc:read("*a"):match("## Version: ([^\r\n]+)"))
+toc:close()
+assert(pack.id == "guides" and pack.version == version)
 
 local paths={"SendaFH_Guides","SendaFH_Guides_Alliance","SendaFH_Guides_Horde"}
 ns.PartWants=function() return true end

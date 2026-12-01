@@ -37,7 +37,7 @@ end
 
 local defaults = {
 	itemButton = true,       -- quest item button
-	targetSimple = true,  -- preserve the familiar single button for existing characters
+	targetSimple = false, -- show quest targets as cards unless the compact button is selected
 	targetPlate = true,
 	pingTarget = false,
 	targetButton = true,     -- target macro button

@@ -15927,9 +15927,9 @@ do
 					title = "{npc:249235}'s workshop",
 					note = "North-west over the shrub field to {npc:249235}'s workshop on the slope above it. {quest:91923}, an elite (level 57), patrols the field, and {npc:248709}, an elite ancient (level 56), stands in its middle: give both room. Ghansurok, an elite chimaera (level 61), prowls around the workshop itself: see where he is before you ride up to {npc:249235}.",
 					goals = {
-						{ t = "turnin", quest = 96796, title = "Woods Workshop", npc = 249235, npcName = "Kaylaena Springwhisper", map = 2482, x = 60.15, y = 62.08, spotsPacked = "60.1,61.7,1196.5,15,2" },
-						{ t = "accept", quest = 92594, title = "Kindling, Kinda", npc = 249235, npcName = "Kaylaena Springwhisper", qlvl = 56, map = 2482, x = 60.15, y = 62.08, spotsPacked = "60.1,61.7,1196.5,15,2", note = "{quest:92594}" },
-						{ t = "accept", quest = 92008, title = "Premiere Parts", npc = 249235, npcName = "Kaylaena Springwhisper", qlvl = 56, map = 2482, x = 60.15, y = 62.08, spotsPacked = "60.1,61.7,1196.5,15,2", note = "{quest:92008}: for {npc:228216} in {area:2255}; you go there from {area:493} at the end of this guide" },
+						{ t = "turnin", quest = 96796, title = "Woods Workshop", npc = 249235, npcName = "Kaylaena Springwhisper", map = 2482, x = 60.15, y = 62.08, z = 1196.5, spotsPacked = "60.1,61.7,1196.5,15,2" },
+						{ t = "accept", quest = 92594, title = "Kindling, Kinda", npc = 249235, npcName = "Kaylaena Springwhisper", qlvl = 56, map = 2482, x = 60.15, y = 62.08, z = 1196.5, spotsPacked = "60.1,61.7,1196.5,15,2", note = "{quest:92594}" },
+						{ t = "accept", quest = 92008, title = "Premiere Parts", npc = 249235, npcName = "Kaylaena Springwhisper", qlvl = 56, map = 2482, x = 60.15, y = 62.08, z = 1196.5, spotsPacked = "60.1,61.7,1196.5,15,2", note = "{quest:92008}: for {npc:228216} in {area:2255}; you go there from {area:493} at the end of this guide" },
 					},
 				},
 				{
@@ -15946,7 +15946,7 @@ do
 					note = "{quest:91923} is elite (level 57) and patrols the shrub field: grouping up is advised.",
 					when = { { k = "group", q = 91923 } },
 					goals = {
-						{ t = "accept", quest = 91923, title = "Celastrus the Bitter", npc = 265586, npcName = "Thylaen", qlvl = 57, map = 2482, x = 54.73, y = 84.6, spotsPacked = "55.3,84.3,1091.8,21,5" },
+						{ t = "accept", quest = 91923, title = "Celastrus the Bitter", npc = 265586, npcName = "Thylaen", qlvl = 57, map = 2482, x = 54.73, y = 84.6, z = 1091.8, spotsPacked = "55.3,84.3,1091.8,21,5" },
 					},
 				},
 				{
@@ -16020,9 +16020,9 @@ do
 				},
 				{
 					title = "{npc:265586}",
-					when = { { k = "onquest", q = { 91923 } } },
+					when = { { k = "complete", q = 91923 }, { k = "onquest", q = { 91923 } } },
 					goals = {
-						{ t = "turnin", quest = 91923, title = "Celastrus the Bitter", npc = 265586, npcName = "Thylaen", map = 2482, x = 54.73, y = 84.6, spotsPacked = "55.3,84.3,1091.8,21,5" },
+						{ t = "turnin", quest = 91923, title = "Celastrus the Bitter", npc = 265586, npcName = "Thylaen", map = 2482, x = 54.73, y = 84.6, z = 1091.8, spotsPacked = "55.3,84.3,1091.8,21,5" },
 					},
 				},
 				{
@@ -16052,7 +16052,7 @@ do
 				},
 				{
 					title = "{npc:248366}",
-					when = { { k = "onquest", q = { 92959 } } },
+					when = { { k = "complete", q = 92959 }, { k = "onquest", q = { 92959 } } },
 					goals = {
 						{ t = "turnin", quest = 92959, title = "The Dying Ancients", npc = 248366, npcName = "Fraxinus", map = 2482, x = 53.59, y = 84.35, z = 1102.5, spotsPacked = "53.5,84.5,1102.5,15,2" },
 					},
@@ -16991,7 +16991,7 @@ do
 					note = "North-east to {npc:263394}. Drain him first: use {npc:263406}'s eye on him, and only then fight him. Undrained, he and {npc:252457} are level 60 elites. {npc:267439}, an elite (level 61), walks this corner of {area:16866}: keep out of his way.\nCareful: Legion Hulks (60, rare elites) stomp through {area:16866}'s camps: give them room.",
 					when = { { k = "group", q = 96003 }, { k = "onquest", q = { 96003 } } },
 					goals = {
-						{ t = "kill", quest = 96003, title = "Drawing Down the Malevolent", target = "Bethra'zel the Feeble", npc = 263394, count = 1, oi = 1, map = 2482, x = 57.61, y = 31.11, spotsPacked = "58.6,32.44,,21,3;58.3,35.4,,15,1", lvl = 60, note = "{npc:263394}", group = { kind = "elite", lvl = 60, rank = 1 } },
+						{ t = "kill", quest = 96003, title = "Drawing Down the Malevolent", target = "Bethra'zel the Feeble", npc = 263394, count = 1, oi = 1, map = 2482, x = 58.6, y = 32.3, spotsPacked = "58.6,32.44,,21,3;58.3,35.4,,15,1", lvl = 60, note = "{npc:263394}", group = { kind = "elite", lvl = 60, rank = 1 } },
 					},
 				},
 				{
@@ -17175,7 +17175,7 @@ do
 				{
 					title = "{npc:244511}",
 					only = { factions = { "Horde" } },
-					when = { { k = "onquest", q = { 92446 } } },
+					when = { { k = "complete", q = 92446 }, { k = "onquest", q = { 92446 } } },
 					goals = {
 						{ t = "turnin", quest = 92446, title = "Head Scratcher", npc = 244511, npcName = "Zet'gan", map = 2482, x = 13.89, y = 54.87, z = 1337.1, spotsPacked = "13.9,54.7,1337.1,15,2", note = "{quest:92446}'s claws" },
 					},
@@ -17276,4 +17276,3 @@ do
 	end
 	register()
 end
-

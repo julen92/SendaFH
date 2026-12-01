@@ -32,6 +32,10 @@ do
 		return function(name, ns)
 			chunk(name, ns)
 			ns.Compat = stub.nav.Compat
+			ns.Compat.AddOnPresent = function(name)
+				if name == "TomTom" and TomTom and TomTom.calls then return true end
+				return C_AddOns.IsAddOnLoaded(name)
+			end
 			ns.Compat.Readable = ns.Compat.Readable or function(v) return v end
 		end
 	end
@@ -205,18 +209,29 @@ end
 
 // The TomTom stand-in ("Let other addons set waypoints") is off by default;
 // it is on here so its stepping aside is seen.
-const SAVED = 'SendaFHDB = { schema = 1, settings = { nav = { answerTomTom = true } } }';
+const SAVED = 'SendaFHDB = { schema = 1, settings = { nav = { answerTomTom = true, spfHandoff = true } } }';
 
-function run(script, { spf = SPF, files = FILES } = {}) {
+function run(script, { spf = SPF, files = FILES, saved = SAVED } = {}) {
 	return runAddon({
 		stubs: ['stub_nav.lua'],
 		before: EARLY + (spf || ''),
 		addons: [{ name: 'SendaFH', files }],
-		saved: { SendaFH: SAVED },
+		saved: { SendaFH: saved },
 		login: true,
 		script: PRELUDE + script,
 	}).emitted;
 }
+
+test('installing Shortest Path Forever leaves Senda in charge until the player opts in', () => {
+	const [out] = run(`
+		nav.setWaypoint(copy(FARLAND))
+		local active = N.HandedOff() or false
+		local previous = sent()
+		SendaFH.Set("nav.spfHandoff", true)
+		emit({ active, previous, sent() })
+	`, { saved: 'SendaFHDB = {}' });
+	assert.deepEqual(out, [false, 0, 1]);
+});
 
 test('without Shortest Path Forever nothing changes: SendaFH guides, plans, walks and answers TomTom and /way, and the option is hidden', () => {
 	const [out] = run(`
@@ -555,7 +570,7 @@ local O, W = SendaFH.UI.Options, SendaFH.Widgets
 local function controls()
 	local out = {}
 	SendaFH.UI.ShowOptions("guide")
-	for _, at in ipairs({ { "guide", "Arrow & routes" }, { "appearance", "Arrow" }, { "map", "Guide & quests" } }) do
+	for _, at in ipairs({ { "guide", "Arrow & routes" }, { "appearance", "Arrow" }, { "map", "Guide & quests" }, { "integrations", "" } }) do
 		O.Select(at[1], at[2])
 		for key, w in pairs(O.Controls(at[1], at[2])) do out[key] = w end
 	end

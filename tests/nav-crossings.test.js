@@ -65,6 +65,32 @@ ${script}`,
 	}).emitted;
 }
 
+test('riding ranks change walking estimates and only Alliance Skyborne can take their portal', () => {
+	const [speeds, gates] = run(`
+		local C, rank = SendaFH.Compat, 0
+		C.GetSkillRank = function(id) assert(id==762); return rank end
+		local speed = N.travel.GroundSpeed
+		local s = {speed(false)}
+		rank=75; stub.fire("SKILL_LINES_CHANGED"); s[2]=speed(false)
+		rank=150; stub.fire("SKILL_LINES_CHANGED"); s[3]=speed(false); s[4]=speed(true)
+		emit(s)
+		local race = "Skyborne"
+		C.GetPlayerInfo = function() return {race=race,class="MAGE"} end
+		N.RegisterTravelData({portals={{id="skyborne",faction=1,race="Skyborne",name="Dalaran",seconds=5,
+			a={"Entrance",0,0,0,9002,10,10}, b={"Dalaran",0,7000,0,9003,40,40}}}},true)
+		local function takes(side)
+			local legs=N.PlanRoute({c=0,wx=1,wy=0,map=9002,faction=side,known={},speed=7,target={c=0,wx=7001,wy=0,map=9003}})
+			for _,l in ipairs(legs or {}) do if l.kind=="portal" then return true end end
+			return false
+		end
+		local alliance,horde=takes(1),takes(2)
+		race="Human"
+		emit({alliance,horde,takes(1)})
+	`);
+	assert.deepEqual(speeds.map(v => Math.round(v * 10)), [70,112,140,70]);
+	assert.deepEqual(gates, [true,false,false]);
+});
+
 test('a route into another zone goes through the crossing, not a straight line; no crossing data walks as before', () => {
 	const [out] = run(`
 		local r = {}
@@ -188,7 +214,10 @@ test('the arrow shows the leg caption, aims at the waypoint, advances inside its
 
 test('moving more than 50 yd re-plans once the plan is 30 s old, at most once a second, and only with crossing data', () => {
 	const [out] = run(`
-		local r, changes = {}, 0
+		local r, changes, plans = {}, 0, 0
+		local travel = SendaFH.Nav.travel
+		local replan = travel.Replan
+		travel.Replan = function(...) plans = plans + 1; return replan(...) end
 		SendaFH.On("ROUTE_CHANGED", function() changes = changes + 1 end)
 		local function walk(seconds)
 			for _ = 1, seconds do
@@ -199,19 +228,21 @@ test('moving more than 50 yd re-plans once the plan is 30 s old, at most once a 
 		end
 		nav.place(-500, 500)
 		target(-500, -500)
-		local c0 = changes
+		local c0 = plans
 		walk(40)                                         -- 200 yd in 40 s, no crossing data
-		r.plain = changes - c0
+		r.plain = plans - c0
 		crossings()
 		nav.place(-500, 500)
 		target(-500, -500)
-		c0 = changes
+		c0 = plans
+		local events = changes
 		walk(25)
-		r.early = changes - c0                           -- moved 125 yd, but the plan is younger than 30 s
+		r.early = plans - c0                           -- moved 125 yd, but the plan is younger than 30 s
 		walk(6)
-		r.late = changes - c0
+		r.late = plans - c0
 		walk(5)
-		r.after = changes - c0                           -- the new plan is young again
+		r.after = plans - c0
+		assert(events == changes, "same route was replaced")                           -- the new plan is young again
 		emit(r)`);
 	assert.equal(out.plain, 0, 'no crossing data: no movement re-plans');
 	assert.equal(out.early, 0);
@@ -230,8 +261,8 @@ test('learning a flight path re-plans with it', () => {
 		local other = route()
 		stub.fire("UI_INFO_MESSAGE", 0, ERR_NEWTAXIPATH)
 		emit({ before = before, other = other, after = route(), saved = SendaFH.CharState().flags.taxi[1] == true })`);
-	assert.deepEqual(out.before, ['walk|Target']);
-	assert.deepEqual(out.other, ['walk|Target']);
+	assert.deepEqual(out.before, ['fly|Fly to East Hold', 'walk|Target']);
+	assert.deepEqual(out.other, out.before);
 	assert.deepEqual(out.after, ['fly|Fly to East Hold', 'walk|Target']);
 	assert.equal(out.saved, true);
 });

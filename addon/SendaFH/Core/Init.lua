@@ -21,7 +21,7 @@ ns.stage = prerelease and (prerelease:lower() == "rc" and "RC" or "Beta") or (ns
 ns.sendaVersion = ns.version
 -- Historical base and latest selectively integrated upstream patch.
 ns.upstreamVersion = "0.3.5"
-ns.upstreamPatchVersion = "0.4.3.1"
+ns.upstreamPatchVersion = "0.4.4.1"
 ns.review = C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(ADDON, "X-SendaFH-Review") or nil
 -- The leveling routes are planned and played in the simulator but not yet
 -- followed through the live game: the welcome (UI/Welcome.lua) says so on

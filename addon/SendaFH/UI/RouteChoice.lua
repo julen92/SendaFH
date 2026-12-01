@@ -332,6 +332,7 @@ local function build()
 			unasked = function() return unasked end,
 		})
 	end
+	F:HookScript("OnHide", function() if not F:IsShown() then ns.Fire("ROUTE_CHOICE_CLOSED") end end)
 	RC.frame = F
 end
 

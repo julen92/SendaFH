@@ -11,15 +11,15 @@
 -- addon messages (Quests/Party.lua) are separate and never reach chat.
 --
 -- Rules: settings party.chat (objectives and ready quests) and party.chatLoot
--- (a looted item that starts a quest), both off until the player turns them
--- on; a party or an instance group only, never solo or in a raid; only the
--- QUEST_LOG_UPDATE, PLAYER_ENTERING_WORLD and CHAT_MSG_LOOT listeners while
--- in one. Objectives of one quest finished within BATCH seconds go out as one
+-- (a looted item that starts a quest), quest progress on by default, loot off by
+-- default; a party or an instance group only, never solo or in a raid; only the
+-- quest and loot listeners while in one. Objectives of one quest finished
+-- within BATCH seconds go out as one
 -- line; the read in which the quest becomes ready gives the ready line alone,
 -- and drops the objectives still waiting. Each objective and each quest is
 -- said at most once while the quest stays in the log: a count that drops and
--- comes back says nothing. For SETTLE seconds after login, a reload, joining a
--- party, the setting turned on or a loading screen, reads only learn the log
+-- comes back says nothing. For SETTLE seconds after login or a loading
+-- screen, reads only learn the log
 -- (the client fills counts in late), so nothing already done is said. Lines
 -- go out GAP seconds apart, each under MAX_BYTES (the objective list is cut,
 -- never a link); while the client locks chat (InChatMessagingLockdown: boss
@@ -56,20 +56,22 @@ PartyChat.MAX_BYTES = MAX_BYTES
 local live = false -- in a party with party.chat or party.chatLoot on
 local logLive, lootLive = false, false -- the log and loot listeners registered
 local state = {} -- quest id -> { done = { [objective index] = true }, ready = bool }
+local changed = {} -- quest IDs supplied by the client but possibly missing from the visible log
 local batches = {} -- quest id -> { objective text, ... } waiting BATCH seconds
-local queue = {} -- { text, at } lines waiting to go out
+local queue = {} -- { text, at, kind, quest } lines waiting to go out
 local lootSaid = {} -- quest id -> true: its starting item was said this session
 local settleUntil = 0
 local readPending, pumpPending = false, false
 local lastSentAt
 
-local function grouped()
-	return IsInGroup and IsInGroup() and not (IsInRaid and IsInRaid()) or false
-end
-
 local function chatType()
-	if LE_PARTY_CATEGORY_INSTANCE and IsInGroup(LE_PARTY_CATEGORY_INSTANCE) then return "INSTANCE_CHAT" end
-	return "PARTY"
+	if not IsInGroup then return nil end
+	local instance = LE_PARTY_CATEGORY_INSTANCE
+	if instance and IsInGroup(instance) then
+		if not (IsInRaid and IsInRaid(instance)) then return "INSTANCE_CHAT" end
+	elseif IsInGroup() and not (IsInRaid and IsInRaid()) then
+		return "PARTY"
+	end
 end
 
 local function locked()
@@ -87,7 +89,8 @@ end
 -- title as plain text; nil when neither can be read.
 local function questLink(q)
 	local C = ns.Compat
-	local link = GetQuestLink and GetQuestLink(q)
+	local getLink = (C_QuestLog and C_QuestLog.GetQuestLink) or GetQuestLink
+	local link = getLink and getLink(q)
 	if type(link) == "string" and not C.IsSecret(link) and link ~= "" then return link end
 	local title = C.GetQuestTitle(q) or (ns.Names and ns.Names.Quest and ns.Names.Quest(q))
 		or (ns.QuestDB and ns.QuestDB.GetQuestTitle and ns.QuestDB.GetQuestTitle(q))
@@ -114,7 +117,7 @@ local function marker() return L["{rt1} SendaFH: "] end
 -- many as fit under MAX_BYTES, the rest cut to an ellipsis; nil when not even
 -- the link fits.
 function PartyChat.ObjectivesLine(link, texts)
-	local frame = LC("party chat", "%s %s")
+	local frame = #texts == 1 and L["%s — objective complete: %s"] or L["%s — objectives complete: %s"]
 	local room = MAX_BYTES - #marker() - #frame:format(link, "")
 	if room <= #ELLIPSIS or #texts == 0 then return nil end
 	local sep = LC("party chat", ", ")
@@ -146,7 +149,8 @@ local function pump()
 	while queue[1] and now - queue[1].at > MAX_AGE do table.remove(queue, 1) end
 	if not queue[1] then return end
 	local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
-	if not (live and send) or allHaveSendaFH() then
+	local channel = chatType()
+	if not (live and send and channel) or allHaveSendaFH() then
 		queue = {}
 		return
 	end
@@ -158,7 +162,7 @@ local function pump()
 	end
 	if not wait then
 		local line = table.remove(queue, 1)
-		send(line.text, chatType())
+		send(line.text, channel)
 		lastSentAt = now
 		tellOnce()
 		if not queue[1] then return end
@@ -168,11 +172,24 @@ local function pump()
 	ns.After(wait, pump)
 end
 
-local function say(text)
+-- Chat can stay locked across several quest updates or a settings change.
+local function discard(kind, quest)
+	local removed = false
+	for i = #queue, 1, -1 do
+		local line = queue[i]
+		if line.kind == kind and (not quest or line.quest == quest) then
+			table.remove(queue, i)
+			removed = true
+		end
+	end
+	return removed
+end
+
+local function say(text, kind, quest)
 	if not text or #queue >= MAX_QUEUE then return end
 	text = marker() .. text
 	if #text > MAX_BYTES then return end
-	queue[#queue + 1] = { text = text, at = GetTime() }
+	queue[#queue + 1] = { text = text, at = GetTime(), kind = kind, quest = quest }
 	if not pumpPending then pump() end
 end
 
@@ -189,8 +206,8 @@ local function flushBatch(q, b)
 	if batches[q] ~= b then return end
 	batches[q] = nil
 	if not logLive or #b == 0 then return end
-	local link = questLink(q)
-	if link then say(PartyChat.ObjectivesLine(link, b)) end
+	local link = questLink(q) or (state[q] and state[q].link)
+	if link then say(PartyChat.ObjectivesLine(link, b), "progress", q) end
 end
 
 -- A quest first seen is learned, never said. `finished` is the client's
@@ -200,30 +217,30 @@ local function check(q, objs, quiet)
 	local ready = C.IsQuestReadyForTurnIn(q)
 	local s = state[q]
 	if not s then
-		s = { done = {}, ready = ready }
-		for i, o in ipairs(objs) do
-			if o.finished then s.done[i] = true end
-		end
+		s = { ready = ready, link = questLink(q) }
 		state[q] = s
-		return
 	end
 	local newly = {}
-	for i, o in ipairs(objs) do
+	-- Objective details can arrive after the quest and its ready flag. The
+	-- first readable list is the baseline, even if it comes in a later event.
+	local hadObjectives = s.done ~= nil
+	if objs and not hadObjectives then s.done = {} end
+	for i, o in ipairs(objs or {}) do
 		if o.finished and not s.done[i] then
 			s.done[i] = true
-			newly[#newly + 1] = o
+			if hadObjectives then newly[#newly + 1] = o end
 		end
 	end
-	local nowReady = ready and not s.ready
-	if nowReady then s.ready = true end
-	if quiet or (not nowReady and #newly == 0) then return end
-	if nowReady then
-		-- The ready line says it all: objectives still waiting are dropped.
+	if ready and not s.ready then
+		s.ready = true
 		batches[q] = nil
-		local link = questLink(q)
-		if link then say(L["%s is ready to turn in"]:format(link)) end
-		return
+		discard("progress", q)
+		if not quiet then
+			local link = questLink(q) or s.link
+			if link then say(L["%s is ready to turn in"]:format(link), "ready", q) end
+		end
 	end
+	if quiet or s.ready or #newly == 0 then return end
 	local b = batches[q]
 	if not b then
 		b = {}
@@ -239,24 +256,31 @@ end
 local function read()
 	readPending = false
 	if not logLive then return end
-	local Q, C = C_QuestLog, ns.Compat
-	if not (Q and Q.GetNumQuestLogEntries and Q.GetInfo) then return end
+	local C = ns.Compat
+	local quests = C.GetLogQuests()
 	local quiet = GetTime() < settleUntil
 	local seen = {}
-	for i = 1, Q.GetNumQuestLogEntries() or 0 do
-		local info = Q.GetInfo(i)
-		local q = info and not info.isHeader and not info.isHidden and info.questID
-		if q and q > 0 and not seen[q] then
-			seen[q] = true
-			local objs = C.GetQuestObjectives(q)
-			if objs then check(q, objs, quiet) end
-		end
+	for _, q in ipairs(quests or {}) do
+		seen[q] = true
+		check(q, C.GetQuestObjectives(q), quiet)
 	end
-	-- Gone from the log (turned in, abandoned): taken again, it starts over.
+	for q in pairs(changed) do
+		if not seen[q] and C.IsOnQuest(q) then
+			seen[q] = true
+			check(q, C.GetQuestObjectives(q), quiet)
+		end
+		changed[q] = nil
+	end
+	-- A collapsed header can omit active quests. Read those by ID too.
 	for q in pairs(state) do
-		if not seen[q] and not C.IsOnQuest(q) then
-			state[q] = nil
-			batches[q] = nil
+		if not seen[q] then
+			if C.IsOnQuest(q) then
+				check(q, C.GetQuestObjectives(q), quiet)
+			elseif quests then
+				state[q], batches[q] = nil, nil
+				discard("progress", q)
+				discard("ready", q)
+			end
 		end
 	end
 end
@@ -271,6 +295,33 @@ local function settle()
 	settleUntil = GetTime() + SETTLE
 	onLog()
 end
+
+local function questEvent(event, arg, id)
+	if event == "UNIT_QUEST_LOG_CHANGED" and arg ~= "player" then return end
+	if event == "QUEST_ACCEPTED" or event == "QUEST_WATCH_UPDATE" then
+		local q = event == "QUEST_ACCEPTED" and type(id) == "number" and id or arg
+		if type(q) == "number" and q > 0 then
+			changed[q] = true
+			if event == "QUEST_ACCEPTED" and not state[q] and ns.Compat.IsOnQuest(q) then
+				check(q, ns.Compat.GetQuestObjectives(q), true)
+			end
+		end
+	elseif event == "QUEST_TURNED_IN" then
+		if type(arg) ~= "number" or arg <= 0 then return end
+		local s = state[arg]
+		batches[arg], changed[arg] = nil, nil
+		discard("progress", arg)
+		local waiting = discard("ready", arg)
+		if waiting or (s and not s.ready and GetTime() >= settleUntil) then
+			local link = questLink(arg) or (s and s.link)
+			if link then say(L["Quest turned in: %s"]:format(link), "turnedIn", arg) end
+		end
+		state[arg] = nil
+	end
+	onLog()
+end
+
+local LOG_EVENTS = { "QUEST_LOG_UPDATE", "QUEST_WATCH_UPDATE", "UNIT_QUEST_LOG_CHANGED", "QUEST_ACCEPTED", "QUEST_TURNED_IN" }
 
 ---------------------------------------------------------------------------
 -- Loot that starts a quest
@@ -322,7 +373,7 @@ local function onLoot(_, msg)
 	ns.After(READ_DELAY, function()
 		if not lootLive then return end
 		local ql = questLink(q)
-		if ql then say(L["looted %s, which starts %s"]:format(link, ql)) end
+		if ql then say(L["looted %s, which starts %s"]:format(link, ql), "loot", q) end
 	end)
 end
 
@@ -332,7 +383,7 @@ end
 
 -- Listens while a setting is on and you are in a party; solo, only the
 -- roster events (with a setting on).
-local function apply()
+local function apply(event)
 	local chat, loot = ns.Get("party.chat") and true or false, ns.Get("party.chatLoot") and true or false
 	local enabled = chat or loot
 	if enabled then
@@ -342,20 +393,26 @@ local function apply()
 		ns.UnregisterEvent("GROUP_ROSTER_UPDATE", apply)
 		ns.UnregisterEvent("GROUP_LEFT", apply)
 	end
-	local on = enabled and grouped()
+	local on = enabled and chatType() ~= nil
 	live = on
 	if not on then queue = {} end
 	local wantLog, wantLoot = on and chat, on and loot
 	if wantLog ~= logLive then
 		logLive = wantLog
 		if wantLog then
-			ns.RegisterEvent("QUEST_LOG_UPDATE", onLog)
+			for _, ev in ipairs(LOG_EVENTS) do ns.RegisterEvent(ev, questEvent) end
 			ns.RegisterEvent("PLAYER_ENTERING_WORLD", settle)
-			settle()
+			-- On joining or enabling chat the log is already loaded. Capture
+			-- its baseline now, before the next kill or immediate turn-in.
+			settleUntil = event == "PLAYER_LOGIN" and GetTime() + SETTLE or 0
+			read()
 		else
-			ns.UnregisterEvent("QUEST_LOG_UPDATE", onLog)
+			for _, ev in ipairs(LOG_EVENTS) do ns.UnregisterEvent(ev, questEvent) end
 			ns.UnregisterEvent("PLAYER_ENTERING_WORLD", settle)
-			state, batches = {}, {}
+			state, batches, changed = {}, {}, {}
+			discard("progress")
+			discard("ready")
+			discard("turnedIn")
 		end
 	end
 	if wantLoot ~= lootLive then
@@ -364,6 +421,7 @@ local function apply()
 			ns.RegisterEvent("CHAT_MSG_LOOT", onLoot)
 		else
 			ns.UnregisterEvent("CHAT_MSG_LOOT", onLoot)
+			discard("loot")
 		end
 	end
 end
@@ -411,7 +469,7 @@ end
 
 ns.OnLogin(function()
 	addFilter()
-	apply()
+	apply("PLAYER_LOGIN")
 end)
 ns.On("SETTING_CHANGED", function(path)
 	if type(path) == "string" and (path == "" or path == "party" or path:find("^party%.chat")) and ns.IsLoggedIn() then

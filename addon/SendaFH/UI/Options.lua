@@ -347,7 +347,7 @@ local BUILTIN = {
 	} },
 	{ page = LOOK, tab = L["Windows"], section = L["Frame"], controls = {
 		{ kind = "dropdown", key = "ui.skin", label = L["Skin"], literalText = true,
-			help = L["Atlas is Senda's field-journal look. Original, Halo, Hearth, WoW Forever, Blizzard and Classic remain available. Your personal colours and compact mode are kept."],
+			help = L["Choose the look of Senda's windows."],
 			choices = function()
 				local list = {}
 				for i, c in ipairs(Theme.SkinChoices()) do list[i] = { value = c.value, label = c.text } end
@@ -485,7 +485,8 @@ end
 O.RecorderState = recorderState
 
 local function recorderCommand(arg)
-	if SendaFHRecorder_Command then SendaFHRecorder_Command(arg) end
+	local command = SendaFHRecorder_Command or (SlashCmdList and SlashCmdList.SENDAFHREC)
+	if command then command(arg) end
 end
 
 -- Two widgets side by side in the body's columns at y, sized by

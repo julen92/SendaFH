@@ -15,7 +15,10 @@ tocs = sorted(p.relative_to(addon).as_posix() for p in addon.glob("SendaFH*/*.to
 if tocs != sorted(meta["toc_files"]):
     raise SystemExit("The module list differs from RELEASE.json.")
 for toc in tocs:
-    versions = re.findall(r"^## Version: ([^\r\n]+)", (addon / toc).read_text(encoding="utf-8"), re.M)
+    content = (addon / toc).read_text(encoding="utf-8")
+    versions = re.findall(r"^## Version: ([^\r\n]+)", content, re.M)
+    if toc == "SendaFH/SendaFH.toc" and re.findall(r"^## X-SendaFH-Version: ([^\r\n]+)", content, re.M) != [version]:
+        raise SystemExit(f"X-SendaFH-Version mismatch in {toc}")
     if versions != [version]:
         raise SystemExit(f"Version mismatch in {toc}")
 

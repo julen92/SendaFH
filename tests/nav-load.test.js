@@ -15,6 +15,7 @@ const { runAddon, tocFiles, ADDONS } = require('./helpers/lua');
 
 const NAV = path.join(ADDONS, 'SendaFH_Nav');
 const T = 1600 / 3;
+const continents = ['SendaFH_Nav_EK', 'SendaFH_Nav_Kalimdor'];
 
 // The cluster of a world point on `map` (its metadata file's frame), and the part file holding its graph.
 function partOf(map, wx, wy) {
@@ -22,7 +23,8 @@ function partOf(map, wx, wy) {
 	const num = (k) => Number(new RegExp(`\\t${k} = (-?\\d+),`).exec(meta)[1]);
 	const k = (Math.floor(wx / T) - num('cx0')) * num('ny') + (Math.floor(wy / T) - num('cy0'));
 	const re = new RegExp(`^Nav${map}_\\d+\\.lua$`);
-	const file = fs.readdirSync(path.join(NAV, 'Nav')).find((f) => re.test(f) && fs.readFileSync(path.join(NAV, 'Nav', f), 'utf8').includes(`.graph[${k + 1}] = `));
+	const folder = path.join(ADDONS, continents[map]);
+	const file = fs.readdirSync(folder).find((f) => re.test(f) && fs.readFileSync(path.join(folder, f), 'utf8').includes(`.graph[${k + 1}] = `));
 	return { k, file };
 }
 
@@ -44,8 +46,14 @@ function middlePart(map) {
 	return null;
 }
 
-// SendaFH_Nav's files without `drop`, relative to its folder.
-const without = (drop) => tocFiles('SendaFH_Nav').map((f) => path.relative(NAV, f)).filter((f) => path.basename(f) !== drop);
+// Load the distributed continent packs after their shared map metadata.
+function modules(map, drop) {
+	return ['SendaFH_Nav', ...continents.map((name, index) => {
+		if (index !== map || !drop) return name;
+		const files = tocFiles(name).filter((f) => path.basename(f) !== drop);
+		return { name, files: files.map((f) => path.relative(path.join(ADDONS, name), f)) };
+	})];
+}
 
 const WALK = (map) => `
 local Path = SendaFH_NavEngine
@@ -61,9 +69,9 @@ for (const map of [0, 1]) {
 	test(`C17: a part file of map ${map} missing from the folder drops that map (no data, the straight arrow), with no Lua error; the other maps still route`, () => {
 		const drop = middlePart(map);
 		assert.ok(drop, `a part file holding a cluster between the walk's ends (map ${map})`);
-		const [whole] = runAddon({ stubs: ['stub_encoding.lua'], addons: ['SendaFH_Nav'], script: WALK(map) }).emitted;
+		const [whole] = runAddon({ stubs: ['stub_encoding.lua'], addons: modules(map), script: WALK(map) }).emitted;
 		assert.equal(whole.found, true, `with every file the walk routes (map ${map})`);
-		const [out] = runAddon({ stubs: ['stub_encoding.lua'], addons: [{ name: 'SendaFH_Nav', files: without(drop) }], script: WALK(map) }).emitted;
+		const [out] = runAddon({ stubs: ['stub_encoding.lua'], addons: modules(map, drop), script: WALK(map) }).emitted;
 		assert.equal(out.ok, true, `no Lua error without ${drop}: ${out.why}`);
 		assert.equal(out.found, false);
 		assert.equal(out.why, 'nodata', 'the map is dropped whole');

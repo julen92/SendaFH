@@ -67,7 +67,7 @@ local type, pairs, ipairs, pcall, tostring = type, pairs, ipairs, pcall, tostrin
 local find, lower, format, gsub = string.find, string.lower, string.format, string.gsub
 local sort = table.sort
 
-ns.RegisterDefaults("dungeons", { enabled = true })
+ns.RegisterDefaults("dungeons", { enabled = true, tracker = true })
 
 local function enabled() return ns.Get("dungeons.enabled") and true or false end
 Dungeons.IsEnabled = enabled
@@ -107,6 +107,13 @@ end
 local function ready()
 	if meta then return enabled() end
 	return (Dungeons.Load())
+end
+
+function Dungeons.ForMap(mapID)
+	if type(mapID) ~= "number" or not ready() then return nil end
+	for key, summary in pairs(summaries) do
+		if summary.map == mapID then return key end
+	end
 end
 
 -- A page's quest, NPC, object and item names in the client's language
@@ -430,6 +437,7 @@ if ns.RegisterOptions then
 	local ok, err = ns.RegisterOptions({
 		page = L["Discovery"], tab = L["Dungeons"], section = ENCOUNTER_JOURNAL,
 		controls = {
+			{ kind = "toggle", key = "dungeons.tracker", label = L["Dungeon quest tracker"] },
 			{ kind = "toggle", key = "dungeons.enabled", label = L["Dungeons"],
 				help = L["A page per dungeon and raid: every quest with where to get it, its chain and rewards, the bosses and the entrance."] },
 		},

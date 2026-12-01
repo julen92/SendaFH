@@ -109,6 +109,116 @@ emit({
 	assert.deepEqual(out.keys, ['rare:61', 'treasure:2843', 'name:Some Name']);
 });
 
+test('rare skull uses the secure click, respects raid roles and waits for the client marker', () => {
+	const [out] = run(`
+local U = stub.rares
+local edan = { npc = 1130, name = "Edan el Aullador", level = 9, class = "rare" }
+local direct, marker, raid, lead, assist = 0, nil, false, false, false
+SetRaidTarget = function() direct = direct + 1 end
+GetRaidTargetIndex = function() return marker end
+IsInRaid = function() return raid end
+UnitIsGroupLeader = function() return lead end
+UnitIsGroupAssistant = function() return assist end
+U.unit("nameplate1", edan)
+stub.fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
+local f = R.Toast.frame
+local b = f.Target
+local function pre() b:GetScript("PreClick")(b, "LeftButton", false); return b:GetAttribute("macrotext1") end
+local function post() b:GetScript("PostClick")(b, "LeftButton", false); return f.ActionStatus:GetText() end
+local idle = b:GetAttribute("macrotext1") == nil
+local first = pre()
+U.unit("target", edan)
+local pending = post()
+marker = 8
+stub.fire("RAID_TARGET_UPDATE")
+local confirmed = f.ActionStatus:GetText()
+marker, raid = nil, true
+local member, denied = pre(), post()
+lead = true
+local leader = pre()
+lead, assist = false, true
+emit({ idle = idle, first = first, pending = pending, confirmed = confirmed, member = member,
+       denied = denied, leader = leader, assist = pre(), direct = direct })`);
+	const guard = '/stopmacro [combat][@player,dead]\n';
+	assert.equal(out.idle, true);
+	assert.equal(out.first, guard + '/target [@nameplate1,exists,nodead]\n/tm [@nameplate1,exists,nodead] !8');
+	assert.equal(out.pending, 'Target selected');
+	assert.equal(out.confirmed, 'Skull marked');
+	assert.equal(out.member, guard + '/target [@target,exists,nodead]');
+	assert.equal(out.denied, 'Cannot mark in this group');
+	assert.equal(out.leader, guard + '/target [@target,exists,nodead]\n/tm [@target,exists,nodead] !8');
+	assert.equal(out.assist, out.leader);
+	assert.equal(out.direct, 0);
+});
+
+test('an expired rare nameplate cannot mark an old target, a lookalike or a pet', () => {
+	const [out] = run(`
+local U = stub.rares
+local edan = { npc = 1130, name = "Edan el Aullador", level = 9, class = "rare" }
+U.unit("nameplate1", edan)
+stub.fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
+local f, b = R.Toast.frame, R.Toast.frame.Target
+local function pre() b:GetScript("PreClick")(b, "LeftButton", false); return b:GetAttribute("macrotext1") end
+local function post() b:GetScript("PostClick")(b, "LeftButton", false); return f.ActionStatus:GetText() end
+U.unit("nameplate1", { guid = "Creature-0-1-0-1-1130-ABCD", name = edan.name })
+U.unit("target", { npc = 809, name = "Wendigo" })
+local reused, wrong = pre(), post()
+U.unit("target", edan)
+local selected = post()
+local verified = pre()
+U.clear("nameplate1")
+edan.dead = true
+local dead = pre()
+edan.dead, edan.controlled = false, true
+local pet = pre()
+edan.controlled, edan.secret = false, true
+local secret = pre()
+R.Toast.Show({ kind = "rare", id = 1130, name = "Edan\\n/dead" })
+emit({ reused = reused, wrong = wrong, selected = selected, verified = verified,
+       dead = dead, pet = pet, secret = secret, disarmed = b:GetAttribute("type1") == nil })`);
+	const search = '/stopmacro [combat][@player,dead]\n/targetexact Edan el Aullador';
+	assert.equal(out.reused, search);
+	assert.equal(out.wrong, 'Rare not found nearby');
+	assert.equal(out.selected, 'Click again to mark');
+	assert.match(out.verified, /\/tm \[@target,exists,nodead\] !8$/);
+	assert.deepEqual([out.dead, out.pet, out.secret], [search, search, search]);
+	assert.equal(out.disarmed, true);
+});
+
+test('death dismisses the toast, protects the button in combat and preserves later sightings', () => {
+	const [out] = run(`
+local dead = false
+UnitIsDeadOrGhost = function(unit) return unit == "player" and dead end
+local U = stub.rares
+U.unit("nameplate1", { npc = 1130, name = "Edan", level = 9, class = "rare" })
+stub.fire("NAME_PLATE_UNIT_ADDED", "nameplate1")
+local f, b = R.Toast.frame, R.Toast.frame.Target
+local sets, unsafe = b.SetAttribute, 0
+b.SetAttribute = function(self, ...) if InCombatLockdown() then unsafe = unsafe + 1 end; return sets(self, ...) end
+stub.inCombat = true
+stub.fire("PLAYER_REGEN_DISABLED")
+U.unit("nameplate2", { npc = 99, name = "Morgaine", level = 9, class = "rare" })
+stub.fire("NAME_PLATE_UNIT_ADDED", "nameplate2")
+local held = R.Held() ~= nil
+dead = true
+stub.fire("PLAYER_DEAD")
+b:GetScript("PreClick")(b, "LeftButton", false)
+local dismissed = R.Toast.Current() == nil and R.Held() == nil and not f:IsShown()
+stub.inCombat = false
+stub.fire("PLAYER_REGEN_ENABLED")
+U.unit("nameplate3", { npc = 61, name = "Thuros", level = 9, class = "rare" })
+stub.fire("NAME_PLATE_UNIT_ADDED", "nameplate3")
+local quiet = #got == 1 and #stub.sounds == 1 and R.Held() == nil and not f:IsShown()
+local saved = R.History()["rare:61"] and not R.History()["rare:61"].alerted and not R.History()["rare:99"].alerted
+local disarmed = not b:IsShown() and b:GetAttribute("type1") == nil
+dead = false
+stub.advance(4)
+stub.fire("NAME_PLATE_UNIT_ADDED", "nameplate3")
+emit({ held = held, dismissed = dismissed, quiet = quiet, saved = saved, disarmed = disarmed,
+       unsafe = unsafe, revived = #got == 2 and f:IsShown() and b:IsShown() })`);
+	assert.deepEqual(out, { held: true, dismissed: true, quiet: true, saved: true, disarmed: true, unsafe: 0, revived: true });
+});
+
 // ---------------------------------------------------- detection and cooldown
 
 test('a rare nameplate alerts once: sound, history, debounce, then the per-rare cooldown', () => {
@@ -426,7 +536,7 @@ emit({ treasure = opts["rares.treasure"] })
 SendaFH.Set("rares.worldTreasures", false)
 emit({ treasure = SendaFH.Pins.GetLayer("rares.treasure") ~= nil, rare = opts["rares.rare"] })
 SendaFH.Set("rares.ignored", { ["rare:61"] = true })
-emit({ rare = opts["rares.rare"] })`, { settings: '{ worldRares = true, worldTreasures = true, minimapRares = true }' });
+emit({ rare = opts["rares.rare"] })`, { setup: 'function WorldMapFrame:GetCanvas() return self.ScrollContainer end', settings: '{ worldRares = true, worldTreasures = true, minimapRares = true }' });
 	assert.equal(on[0].codex, true);
 	// The sample Codex: 1 placed rare (2 spawns), 1 treasure (2 spawns). The
 	// treasure layer is world-map only, so it waits for the map to open.

@@ -83,7 +83,7 @@ function D.Unit(unit, source)
 	if not CLASS_RARE[class or ""] and not Rares.Known("rare", id) then return nil end
 	local level = readable(UnitLevel(unit))
 	return Rares.Sighting({
-		source = source, kind = "rare", id = id, guid = guid,
+		source = source, kind = "rare", id = id, guid = guid, unit = unit,
 		name = readable(UnitName(unit)), classification = class,
 		level = type(level) == "number" and level or nil,
 		dead = readable(UnitIsDead and UnitIsDead(unit)) and true or false,

@@ -601,6 +601,28 @@ emit({ sq.pins.layers["quests.available"] == nil, #Q.GetAvailableQuests() })
 	assert.deepEqual(noAvailable, [true, 0]);
 });
 
+test('a scoped exploration leaves the other quest mobs unmarked even when the client reorders the lines', () => {
+	const [scoped, whole] = run(`
+w.accept(7, {{text="Explore the cave", type="event", required=1},
+	{text="Kobold Vermin slain: 0/10", type="monster", required=10}})
+stub.advance(0.3)
+local goal = {t="complete", quest=7, oi=2, area=1, status="active"}
+SendaFH.Engine.GetStepIndex = function() return 1 end
+SendaFH.Engine.GetGuide = function() return {steps={{goals={goal}}}} end
+SendaFH.Engine.GetStepView = function() return {goals={goal}} end
+SendaFH.Set("qol.nameplateIcons", true)
+sq.addPlate("nameplate1", 6)
+emit(Q.NameplateIcons())
+goal.oi=nil
+SendaFH.Set("qol.nameplateIcons", false)
+SendaFH.Set("qol.nameplateIcons", true)
+sq.addPlate("nameplate1", 6)
+emit(Q.NameplateIcons())
+`, {setup: 'w.complete({ 783 })'});
+	assert.deepEqual(scoped, {});
+	assert.deepEqual(whole, ['nameplate1']);
+});
+
 test('nameplate icons mark objective mobs until the objective is done', () => {
 	const [shown, secretPlate, done] = run(`
 SendaFH.Set("qol.nameplateIcons", true)
@@ -729,7 +751,7 @@ emit(other)
 `);
 	assert.deepEqual(defaults, {
 		questDB: true, mapObjectives: false, minimapObjectives: false, objectiveAreas: false, turnInMarkers: false,
-		availableQuests: false, lowLevelQuests: false, questLevelWindow: 5, questTooltips: true, nameplateIcons: false,
+		availableQuests: false, lowLevelQuests: false, questLevelWindow: 5, questTooltips: true, nameplateIcons: true,
 		questLevels: true, guideHighlight: true, guideDim: false,
 	});
 	assert.deepEqual(pages.Questing, ['qol.questDB+help', 'qol.questTooltips+help', 'qol.nameplateIcons+help', 'qol.questLevels+help']);
@@ -885,7 +907,7 @@ emit(sq.pins.layers["quests.turnin"] == nil)
 });
 
 test('the database loads on demand: not while every quest feature is off, at once when one turns on', () => {
-	const allOff = '{ questDB = true, mapObjectives = false, minimapObjectives = false, availableQuests = false, turnInMarkers = false, questTooltips = false, nameplateIcons = false }';
+	const allOff = '{ questDB = true, questItemWarnings = false, itemButton = false, mapObjectives = false, minimapObjectives = false, availableQuests = false, turnInMarkers = false, questTooltips = false, nameplateIcons = false }';
 	const [before, after] = run(`
 emit({ Q.IsLoaded(), sq.loadCalls, Q.IsRunning() })
 SendaFH.Set("qol.questTooltips", true)

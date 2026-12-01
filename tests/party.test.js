@@ -92,16 +92,20 @@ const SENT = `
 local p = stub.party
 local function texts()
 	local out = {}
-	for i, m in ipairs(p.sent) do out[i] = m.text end
+	-- A guide snapshot accompanies quest snapshots on the same private channel.
+	for _, m in ipairs(p.sent) do
+		if m.text ~= "2G|0|" then out[#out + 1] = m.text end
+	end
 	return out
 end`;
 
 test('party: progress goes to the party 2 seconds after the log changes, once per burst', () => {
-	const [before, after, chat] = run(`${SENT}
+	const [before, guide, after, chat] = run(`${SENT}
 w.onQuest(33, { 8 })
 p.join("Ana")
 stub.advance(6)
 emit(texts())
+emit(p.sent[2].text)
 w.progress(33, 1, 1); stub.advance(0.3)
 w.progress(33, 1, 2); stub.advance(0.3)
 w.progress(33, 1, 3)
@@ -110,6 +114,7 @@ emit(texts())
 emit(p.sent[#p.sent].chatType .. " " .. p.sent[#p.sent].prefix)`, LIVE);
 	// Solo before, so we knew nobody's progress: the snapshot asks for theirs.
 	assert.deepEqual(before, ['1R|33:0/8']);
+	assert.equal(guide, '2G|0|', 'the companion packet clears the previous guide');
 	assert.deepEqual(after, ['1R|33:0/8', '1|33:3/8']);
 	assert.equal(chat, 'PARTY SendaFH');
 });
@@ -121,7 +126,7 @@ p.join("Ana")
 stub.advance(6)
 stub.fire("QUEST_LOG_UPDATE")
 stub.advance(3)
-emit(#p.sent)`, LIVE);
+emit(#texts())`, LIVE);
 	assert.equal(n, 1);
 });
 
@@ -191,7 +196,7 @@ stub.advance(6)
 p.result = Enum.SendAddonMessageResult.AddonMessageThrottle
 w.progress(33, 1, 5)
 stub.advance(10)
-emit(#p.sent)
+emit(#texts())
 p.result = 0
 w.progress(60, 1, 1)
 stub.advance(2)
@@ -405,7 +410,7 @@ emit(SendaFH.UI.GoalSubline({ t = "kill", quest = 33, oi = 1, status = "active" 
 	assert.equal(sub, 'Ana 5/8');
 });
 
-test('party: the Questing page has the two party switches, both off until turned on', () => {
+test('party: the Questing page exposes announcements and both private progress switches start off', () => {
 	const [keys, share, show] = run(`
 local keys = {}
 SendaFH.Widgets.OnOptionsRegistered(function(spec)
@@ -414,7 +419,8 @@ SendaFH.Widgets.OnOptionsRegistered(function(spec)
 	end
 end)
 emit(keys); emit(SendaFH.Get("party.share")); emit(SendaFH.Get("party.show"))`, { ...SHOWN, saved: null });
-	assert.deepEqual(keys, ['Questing/party.share', 'Questing/party.show']);
+	assert.deepEqual(keys, ['party.chat', 'party.chatLoot', 'party.chatEcho', 'party.chatHideOthers',
+		'party.share', 'party.panel', 'party.show'].map(key => 'Questing/' + key));
 	assert.deepEqual([share, show], [false, false]);
 });
 
@@ -451,7 +457,8 @@ stub.advance(6)
 p.result = 0
 w.progress(60, 1, 1)
 stub.advance(2)
-emit(p.sent[#p.sent].text)`, LIVE);
+local quests = texts()
+emit(quests[#quests])`, LIVE);
 	assert.equal(last, '1R|33:0/8;60:1/4');
 });
 

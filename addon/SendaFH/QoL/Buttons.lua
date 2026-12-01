@@ -98,6 +98,7 @@ end
 ---------------------------------------------------------------------------
 
 local holder, set
+local positionTargetRows
 
 local function savedPos()
 	local p = QoL.State().buttonPos
@@ -119,18 +120,24 @@ local function place()
 			b:ClearAllPoints()
 			b:SetPoint("CENTER", holder, "CENTER", 0, SLOT[b:GetName()] * GAP)
 		end
+		if positionTargetRows then positionTargetRows() end
 	end)
 end
 
 local moving = false
 local function stopMoving()
 	if not moving then return end
+	if QoL.InLockdown() then
+		QoL.Secure("stopButtonDrag", stopMoving)
+		return
+	end
 	moving = false
 	holder:StopMovingOrSizing()
 	local point, _, relPoint, x, y = holder:GetPoint(1)
 	if point then QoL.State().buttonPos = { point, relPoint, x, y } end
+	if positionTargetRows then QoL.Secure("targetRowPosition", positionTargetRows) end
 end
--- Fires before lockdown begins: a drag still going stops while the set may move.
+-- Some clients have already locked the protected children when this event fires.
 ns.RegisterEvent("PLAYER_REGEN_DISABLED", stopMoving)
 
 -- Mouse clicks and drags. The secure click handler (SecureActionButton_OnClick)
@@ -144,7 +151,8 @@ ns.RegisterEvent("PLAYER_REGEN_DISABLED", stopMoving)
 -- CVar again, for key bindings); a drag's end does so a frame later, after
 -- the release's click, or back to false while the cursor is still on it.
 local function useOnKeyDown(b, v)
-	QoL.Secure("press:" .. b:GetName(), function() b:SetAttribute("useOnKeyDown", v) end)
+	-- Target cards are anonymous. Their frame identity survives label changes and recycling.
+	QoL.Secure(b, function() b:SetAttribute("useOnKeyDown", v) end)
 end
 
 local function hoverStart(b)
@@ -516,17 +524,34 @@ function Buttons.MacroSafeName(n)
 	return type(n) == "string" and n ~= "" and not n:find("%c")
 end
 
-local function addName(n)
+local function addName(n, info, id, item, friendly, progress)
 	if not Buttons.MacroSafeName(n) then return end
 	local list = goalNames[goalCount]
 	list[#list + 1] = n
+	if info and not info[n] then info[n] = { id = id, item = item, friendly = friendly, progress = progress } end
 end
 
-local function addDroppers(list)
+local function checkMap(match, _, map)
+	if map == match.map then match.found = true end
+end
+
+local function addDroppers(list, sources, rg, info, progress)
 	if type(list) ~= "table" then return end
+	local db = ns.QuestDB
+	local match = { map = rg.map }
 	for i = 1, #list do
 		local e = list[i]
-		addName(type(e) == "table" and e.name or e)
+		local source = type(e) == "table" and e or sources and sources[i]
+		local id = source and source.id
+		local name = type(e) == "string" and e or source and source.name
+		-- Unplaced database entries include internal test creatures. Where the
+		-- step gives a map, only offer database spawns on that map.
+		if id and db.EachSpawn then
+			match.found = false
+			local count = db.EachSpawn(id, checkMap, match)
+			if count == 0 or (rg.map and not match.found) then name = nil end
+		end
+		addName(name, info, id, rg.item, false, progress)
 	end
 end
 
@@ -537,7 +562,7 @@ end
 local npcFallbackVerb = { accept = true, turnin = true, train = true, talk = true }
 local fallbackNames = {}
 
-function Buttons.TargetNames(view, raw)
+function Buttons.TargetNames(view, raw, info)
 	wipe(names)
 	wipe(nameSeen)
 	wipe(fallbackNames)
@@ -554,28 +579,39 @@ function Buttons.TargetNames(view, raw)
 			goalCount = goalCount + 1
 			goalNames[goalCount] = wipe(goalNames[goalCount] or {})
 			goalPos[goalCount] = 1
-			if gv.t == "kill" or (gv.t == "talk" and gv.quest) or (gv.t == "use" and (rg.npc or gv.npc)) then
+			local progress = info and ns.UI and ns.UI.GoalProgress and ns.UI.GoalProgress(gv)
+			if gv.t == "kill" or (gv.t == "level" and rg.grind) or (gv.t == "talk" and gv.quest) or (gv.t == "use" and (rg.npc or gv.npc)) then
 				-- /targetexact needs the name as the client writes it.
 				local N = ns.Names
-				addName((N and N.Npc(rg.npc or gv.npc)) or rg.npcName or gv.npcName or rg.target or gv.subject)
+				local id = rg.grind or rg.npc or gv.npc
+				addName((id and N and N.Npc(id)) or rg.npcName or gv.npcName or rg.target or gv.subject, info, id, rg.item, gv.t == "talk", progress)
 			elseif npcFallbackVerb[gv.t] then
 				local id = rg.npc or gv.npc
 				local name = (id and ns.Names and ns.Names.Npc(id)) or rg.npcName or gv.npcName
-				if Buttons.MacroSafeName(name) then fallbackNames[#fallbackNames + 1] = name end
+				if Buttons.MacroSafeName(name) then
+					fallbackNames[#fallbackNames + 1] = name
+					if info and not info[name] then info[name] = { id = id, friendly = true, progress = progress } end
+				end
 			elseif gv.t == "collect" or gv.t == "use" then
 				-- Prefer this goal's farm creatures to world-wide drop tables.
 				local N = ns.Names
 				local npc = gv.npc or rg.npc
-				if npc then addName((N and N.Npc(npc)) or gv.npcName or rg.npcName) end
+				if npc then addName((N and N.Npc(npc)) or gv.npcName or rg.npcName, info, npc, rg.item, false, progress) end
 				local src = rg.fromNpcs or gv.fromNpcs
 				for i = 1, src and #src or 0 do
-					addName((N and N.Npc(src[i].npc)) or src[i].npcName)
+					addName((N and N.Npc(src[i].npc)) or src[i].npcName, info, src[i].npc, rg.item, false, progress)
 				end
-				if qdb then
+				if #goalNames[goalCount] == 0 and rg.fromKind == "npc" then
+					addName((N and rg.fromId and N.Npc(rg.fromId)) or rg.from, info, rg.fromId, rg.item, false, progress)
+					addName((N and rg.fromAlsoId and N.Npc(rg.fromAlsoId)) or rg.fromAlso, info, rg.fromAlsoId, rg.item, false, progress)
+				end
+				local gather = rg.gather or gv.gather
+				if qdb and #goalNames[goalCount] == 0 and not (type(gather) == "table" and gather.skill) and rg.fromKind ~= "object" then
 					if gv.quest and rg.oi and QDB.GetObjectiveMobs then
-						addDroppers(QDB.GetObjectiveMobs(gv.quest, rg.oi))
+						local mobs, sources = QDB.GetObjectiveMobs(gv.quest, rg.oi)
+						addDroppers(mobs, sources, rg, info, progress)
 					elseif gv.t == "collect" and (gv.item or rg.item) and QDB.GetItemDroppers then
-						addDroppers(QDB.GetItemDroppers(gv.item or rg.item))
+						addDroppers(QDB.GetItemDroppers(gv.item or rg.item), nil, rg, info, progress)
 					end
 				end
 			end
@@ -714,46 +750,251 @@ local function questMark(kind)
 end
 
 -- Plain frames in the wizard, secure buttons with the same face on the HUD.
+local ROW_WIDTH, ROW_HEIGHT, ROW_GAP = 220, 32, 2
 local function targetRow(parent, secure)
 	local row = CreateFrame(secure and "Button" or "Frame", nil, parent, secure and "SecureActionButtonTemplate" or nil)
-	row:SetSize(176, 24)
+	row:SetSize(ROW_WIDTH, ROW_HEIGHT)
 	if secure then row:RegisterForClicks("AnyUp", "AnyDown") end
 	row.bg = row:CreateTexture(nil, "BACKGROUND")
 	row.bg:SetAllPoints()
 	row.bg:SetTexture(media("white"))
+	row.selected = row:CreateTexture(nil, "BACKGROUND", nil, 1)
+	row.selected:SetTexture(media("white"))
+	row.selected:SetAllPoints()
+	row.edge = row:CreateTexture(nil, "BORDER")
+	row.edge:SetTexture(media("white"))
+	row.edge:SetPoint("TOPLEFT")
+	row.edge:SetPoint("BOTTOMLEFT")
+	row.edge:SetWidth(2)
 	row.icon = row:CreateTexture(nil, "ARTWORK")
-	row.icon:SetSize(20, 20)
-	row.icon:SetPoint("LEFT", row, "LEFT", 3, 0)
+	row.icon:SetSize(27, 27)
+	row.icon:SetPoint("LEFT", row, "LEFT", 4, 0)
+	row.count = row:CreateFontString(nil, "OVERLAY")
+	font(row.count, "number")
+	row.count:SetPoint("RIGHT", row, "RIGHT", -6, 0)
 	row.label = row:CreateFontString(nil, "OVERLAY")
-	font(row.label, "small")
-	row.label:SetPoint("LEFT", row.icon, "RIGHT", 5, 0)
-	row.label:SetPoint("RIGHT", row, "RIGHT", -4, 0)
+	font(row.label, "label")
+	row.label:SetPoint("LEFT", row.icon, "RIGHT", 7, 0)
 	row.label:SetJustifyH("LEFT")
 	row.label:SetWordWrap(false)
+	if secure then
+		row:RegisterForDrag("LeftButton")
+		row:SetScript("OnDragStart", onDragStart)
+		row:SetScript("OnDragStop", onDragStop)
+		row:SetScript("OnHide", function(self) if self.dragging then onDragStop(self) end end)
+		row:SetScript("OnEnter", function(self)
+			hoverStart(self)
+			if ns.Widgets and self.name then ns.Widgets.Tooltip(self, "ANCHOR_TOP", self.name, self.progress and {self.progress} or {}) end
+		end)
+		row:SetScript("OnLeave", function(self)
+			hoverEnd(self)
+			if GameTooltip then GameTooltip:Hide() end
+		end)
+	end
 	return row
 end
 
-local function paintRow(row, name, data)
-	color(row.bg, "panelAlt")
-	color(row.label, data and data.friendly and "npc" or "text")
-	row.label:SetText(name)
-	row.icon:SetTexture(data and data.item and GetItemIcon and GetItemIcon(data.item) or media("qol-target"))
-	if data and data.id and SetPortraitTextureFromCreatureDisplayID and C_CreatureInfo and C_CreatureInfo.GetCreatureInfo then
-		local info = C_CreatureInfo.GetCreatureInfo(data.id)
-		if info and info.displayID then SetPortraitTextureFromCreatureDisplayID(row.icon, info.displayID) end
+-- A nearby unit supplies its actual portrait, including creatures with no
+-- cached model yet. Keep it on this row until the objective changes.
+local function liveFace(row, unit)
+	if not (SetPortraitTexture and UnitExists and UnitExists(unit)) then return end
+	if UnitIsPlayer and UnitIsPlayer(unit) then return end
+	local id = ns.Compat.GetNpcID and ns.Compat.GetNpcID(unit)
+	if row.npc then
+		if row.npc ~= id then return end
+	else
+		local name = UnitName(unit)
+		if not name or (issecretvalue and issecretvalue(name)) or name ~= row.name then return end
 	end
+	SetPortraitTexture(row.icon, unit, true)
+	row.icon:SetAlpha(1)
+	row.hasFace = true
+	if row.model then row.model:Hide() end
+end
+
+-- SetCreature can return before Forever has received the creature record.
+-- Reading its unit link requests the data. Retry only the current portrait
+-- and stop as soon as the model loads or a matching unit supplies its face.
+local function requestModel(row, attempt)
+	local id = row.npc
+	if not id or row.hasFace then return end
+	local model = row.model
+	if not model then
+		model = CreateFrame("PlayerModel", nil, row)
+		row.model = model
+		model:SetAllPoints(row.icon)
+		model:EnableMouse(false)
+	end
+	if not model.SetCreature then return end
+	local get = C_TooltipInfo and C_TooltipInfo.GetHyperlink
+	local waiting = false
+	if get then
+		local ok, data = pcall(get, ("unit:Creature-0-0-0-0-%d-0000000000"):format(id))
+		local line = ok and data and data.lines and data.lines[1]
+		local label = line and line.leftText
+		waiting = ok and (type(label) ~= "string" or (issecretvalue and issecretvalue(label))
+			or label == "" or label == UNKNOWNOBJECT or label == RETRIEVING_DATA)
+	end
+	-- Try immediately too: some clients already have the mesh when the
+	-- tooltip does not have the name. Once cached, rebind an empty model.
+	if attempt == 0 or not waiting or attempt == 5 then
+		model:Show()
+		model:SetCreature(id)
+		if model.SetPortraitZoom then model:SetPortraitZoom(1) end
+	end
+	local ticket = row.faceTicket
+	ns.After(math.min(2 ^ attempt, 8), function()
+		if row.faceTicket ~= ticket or row.hasFace then return end
+		if not row:IsVisible() then row.retryOnShow = true; return end
+		local file = model.GetModelFileID and model:GetModelFileID()
+		if type(file) == "number" and file > 0 then
+			row.icon:SetAlpha(0)
+		elseif attempt < 5 then
+			requestModel(row, attempt + 1)
+		end
+	end)
+end
+
+local function paintFace(row, name, data, scan)
+	local id, item = data and data.id, data and data.item
+	local friendly = data and data.friendly or false
+	if row.name == name and row.npc == id and row.item == item then
+		if row.friendly ~= friendly and not row.hasFace then
+			row.icon:SetTexture(media(friendly and "icon-talk" or "icon-kill"))
+		end
+		row.friendly = friendly
+		return
+	end
+	row.friendly = friendly
+	row.faceTicket = (row.faceTicket or 0) + 1
+	row.retryOnShow = nil
+	if not row.faceHook then
+		row.faceHook = true
+		row:HookScript("OnShow", function(self)
+			if self.retryOnShow then
+				self.retryOnShow = nil
+				requestModel(self, 0)
+			end
+		end)
+	end
+	row.name, row.npc, row.item, row.hasFace = name, id, item, nil
+	if row.model then
+		row.model:Hide()
+		row.model:ClearModel()
+	end
+	row.icon:SetAlpha(1)
+	row.icon:SetTexture(media(data and data.friendly and "icon-talk" or "icon-kill"))
+	liveFace(row, "target")
+	if not row.hasFace then liveFace(row, "mouseover") end
+	if not row.hasFace then liveFace(row, "npc") end
+	if not row.hasFace and C_NamePlate and C_NamePlate.GetNamePlates then
+		local plates = scan and scan.plates
+		if not plates then
+			local ok, found = pcall(C_NamePlate.GetNamePlates)
+			plates = ok and type(found) == "table" and found or {}
+			if scan then scan.plates = plates end
+		end
+		for _, plate in pairs(plates) do
+			local unit = plate.namePlateUnitToken or (plate.UnitFrame and plate.UnitFrame.unit)
+			if type(unit) == "string" and not (issecretvalue and issecretvalue(unit)) then liveFace(row, unit) end
+			if row.hasFace then break end
+		end
+	end
+	if not row.hasFace then requestModel(row, 0) end
+end
+
+local function paintRow(row, name, data, selected, scan)
+	local progress = data and data.progress
+	local friendly = data and data.friendly
+	color(row.bg, "panel")
+	color(row.selected, "selected")
+	row.selected:SetShown(selected == true)
+	color(row.edge, friendly and "success" or "warning")
+	color(row.label, friendly and "success" or "text")
+	color(row.count, "textDim")
+	row.count:SetText(progress or "")
+	row.label:SetText(name)
+	row.label:ClearAllPoints()
+	row.label:SetPoint("LEFT", row.icon, "RIGHT", 7, 0)
+	if progress then row.label:SetPoint("RIGHT", row.count, "LEFT", -5, 0)
+	else row.label:SetPoint("RIGHT", row, "RIGHT", -6, 0) end
+	row.progress = progress
+	paintFace(row, name, data, scan)
 end
 
 function Buttons.PreviewTarget(parent, name, data)
 	local row = targetRow(parent, false)
-	paintRow(row, name, data)
+	row.repaint = function() paintRow(row, name, data, data.selected) end
+	row.repaint()
 	return row
 end
 
-local targetRows, details = {}, {}
-local function detail(name, id, item, friendly)
-	if name then details[name] = { id = id, item = item, friendly = friendly } end
+local function compactFace(button)
+	button.Icon:SetTexCoord(0, 1, 0, 1)
+	local portrait = CreateFrame("Frame", nil, button)
+	portrait:SetAllPoints(button.Icon)
+	portrait:EnableMouse(false)
+	portrait.icon = button.Icon
+	return portrait
 end
+
+function Buttons.PreviewCompactTarget(parent, name, data)
+	local b = CreateFrame("Frame", nil, parent)
+	b:SetSize(SIZE, SIZE)
+	b.Bg = b:CreateTexture(nil, "BACKGROUND")
+	b.Bg:SetAllPoints()
+	b.Bg:SetTexture(media("white"))
+	b.Icon = b:CreateTexture(nil, "ARTWORK")
+	b.Icon:SetPoint("TOPLEFT", 2, -2)
+	b.Icon:SetPoint("BOTTOMRIGHT", -2, 2)
+	b.Label = b:CreateFontString(nil, "OVERLAY")
+	font(b.Label, "small")
+	b.Label:SetPoint("LEFT", b, "RIGHT", 8, 0)
+	b.Label:SetText(name)
+	b.portrait = compactFace(b)
+	b.repaint = function()
+		color(b.Bg, "panel")
+		color(b.Label, "textDim")
+		paintBorder(b, false)
+		paintFace(b.portrait, name, data)
+	end
+	b.repaint()
+	return b
+end
+
+local targetRows, details = {}, {}
+-- Keep the list inside the screen when the player drags the HUD to an edge.
+-- Called only through the secure queue, including changes of UI scale.
+positionTargetRows = function()
+	local b = Buttons.target
+	if not b or not targetRows[1] then return end
+	local scale = b:GetEffectiveScale() / UIParent:GetEffectiveScale()
+	local right = b:GetRight()
+	local leftward = right and (right + ROW_WIDTH + 5) * scale > UIParent:GetWidth()
+	local top = b:GetTop()
+	local upward = top and top < math.min(#target.list, MAX_NAMES) * (ROW_HEIGHT + ROW_GAP)
+	local side, anchor = leftward and "RIGHT" or "LEFT", leftward and "LEFT" or "RIGHT"
+	local corner = upward and "BOTTOM" or "TOP"
+	for i, row in ipairs(targetRows) do
+		row:ClearAllPoints()
+		row:SetPoint(corner .. side, b, corner .. anchor, leftward and -5 or 5, (upward and 1 or -1) * (i - 1) * (ROW_HEIGHT + ROW_GAP))
+	end
+end
+ns.RegisterEvent("DISPLAY_SIZE_CHANGED", function() QoL.Secure("targetRowPosition", positionTargetRows) end)
+ns.RegisterEvent("UI_SCALE_CHANGED", function() QoL.Secure("targetRowPosition", positionTargetRows) end)
+
+local function nearbyFace(unit)
+	local compact = Buttons.target and Buttons.target.portrait
+	if compact and compact:IsVisible() and not compact.hasFace then liveFace(compact, unit) end
+	for _, row in ipairs(targetRows) do
+		if not row.hasFace and row:IsVisible() then liveFace(row, unit) end
+	end
+end
+ns.RegisterEvent("PLAYER_TARGET_CHANGED", function() nearbyFace("target") end)
+ns.RegisterEvent("UPDATE_MOUSEOVER_UNIT", function() nearbyFace("mouseover") end)
+ns.RegisterEvent("NAME_PLATE_UNIT_ADDED", function(_, unit) nearbyFace(unit) end)
+ns.RegisterEvent("GOSSIP_SHOW", function() nearbyFace("npc") end)
+ns.RegisterEvent("QUEST_DETAIL", function() nearbyFace("npc") end)
 
 local function applyTarget(b)
 	QoL.Secure("target", function()
@@ -765,18 +1006,26 @@ local function applyTarget(b)
 		b:SetAttribute("macrotext", text)
 		b.applied = list[target.cycle]
 		local simple = ns.Get("qol.targetSimple")
+		-- Keep the named button available to its key binding. In list mode
+		-- only its child rows draw and receive mouse clicks and drags.
+		b:EnableMouse(simple == true)
+		for _, layer in ipairs({ "BACKGROUND", "BORDER", "ARTWORK", "OVERLAY", "HIGHLIGHT" }) do
+			if simple then b:EnableDrawLayer(layer) else b:DisableDrawLayer(layer) end
+		end
+		b.portrait:SetShown(simple and selected ~= nil)
+		if simple and selected then paintFace(b.portrait, selected, meta) end
 		b.Label:SetText(simple and ns.Get("qol.targetPlate") and b.applied or "")
+		local scan = not simple and #list > 1 and {}
 		for i = 1, MAX_NAMES do
 			local name = not simple and list[i]
 			local row = targetRows[i]
 			if name then
 				if not row then
 					row = targetRow(b, true)
-					row:SetPoint("TOPLEFT", b, "TOPRIGHT", 5, -(i - 1) * 26)
 					targetRows[i] = row
 				end
 				local data = details[name]
-				paintRow(row, name, data)
+				paintRow(row, name, data, name == selected, scan)
 				local macro = Buttons.TargetMacro({ name }, 1, questMark(data and data.friendly and "npc" or "mob"), target.allowDead)
 				row:SetAttribute("type", macro and "macro" or nil)
 				row:SetAttribute("macrotext", macro)
@@ -784,6 +1033,7 @@ local function applyTarget(b)
 			elseif row then row:Hide() end
 		end
 		if text then b:Show() else b:Hide() end
+		if not simple then positionTargetRows() end
 	end)
 end
 
@@ -845,7 +1095,7 @@ local function stepGoal(view, raw, goals, optional)
 				if item and Client.ItemCount(item) > 0 then return "item", item end
 			elseif t == "hearth" then
 				if QoL.HearthMatches(rg) and Client.ItemCount(Client.HEARTHSTONE) > 0 then return "item", Client.HEARTHSTONE end
-			elseif t == "kill" or t == "collect" then
+			elseif t == "kill" or t == "collect" or (t == "level" and rg.grind) then
 				-- This goal's own mobs decide; the key then cycles all the step's.
 				if #Buttons.TargetNames({ goals = { gv } }, { rg }) > 0 then return "target", Buttons.TargetNames(view, raw) end
 			elseif NPC_VERBS[t] then
@@ -903,6 +1153,12 @@ local function refresh()
 	if not visible then view, raw = nil, nil end
 	local item, quest, title
 	if QoL.On("itemButton") and view then item, quest, title = Buttons.ChooseQuestItem(view, raw) end
+	if visible and not item and QoL.On("itemButton") then
+		local run = ns.Dungeons and ns.Dungeons.Run
+		local model = run and run.Model()
+		local use = model and model.use[1]
+		if use then item, quest, title = use.item, use.quest, ns.Compat.GetQuestTitle(use.quest) end
+	end
 	applyItem(itemButton, item, quest, title)
 	local hg, hv = Buttons.HearthGoal(view, raw)
 	local haveHearth = visible and QoL.On("hearthButton") and hg and Client.ItemCount(Client.HEARTHSTONE) > 0
@@ -915,16 +1171,7 @@ local function refresh()
 	applyItem(hearthButton, haveHearth and Client.HEARTHSTONE or nil, nil, nil, blocked)
 
 	wipe(details)
-	for i, goal in ipairs(view and view.goals or {}) do
-		local g = raw and raw[i] or goal
-		local id = g.npc or goal.npc
-		local friendly = goal.t == "accept" or goal.t == "turnin" or goal.t == "train" or goal.t == "talk"
-		detail((id and ns.Names and ns.Names.Npc(id)) or g.npcName or g.target or goal.subject, id, g.item, friendly)
-		for _, source in ipairs(g.fromNpcs or {}) do
-			detail((source.npc and ns.Names and ns.Names.Npc(source.npc)) or source.npcName, source.npc, g.item)
-		end
-	end
-	local list = QoL.On("targetButton") and view and Buttons.TargetNames(view, raw) or {}
+	local list = QoL.On("targetButton") and view and Buttons.TargetNames(view, raw, details) or {}
 	-- The mark settings are part of both signatures, so changing one re-applies.
 	local mark = QoL.On("markTarget") and (markSetting("mob") .. " " .. markSetting("npc") .. "\n") or ""
 	local allowDead = Buttons.TargetAllowsDead(view, raw)
@@ -933,16 +1180,20 @@ local function refresh()
 	local signature = {}
 	for i, name in ipairs(list) do
 		local data = details[name]
-		signature[i] = data and (tostring(data.id) .. ":" .. tostring(data.item) .. ":" .. tostring(data.friendly)) or ""
+		signature[i] = data and (tostring(data.id) .. ":" .. tostring(data.item) .. ":" .. tostring(data.friendly) .. ":" .. tostring(data.progress)) or ""
 	end
 	local sig = appearance .. concat(signature, "\n") .. mark .. tostring(allowDead) .. "\n" .. concat(list, "\n")
 	if sig ~= target.sig then
 		target.sig = sig
 		target.allowDead = allowDead
-		local copy = {}
-		for i = 1, #list do copy[i] = list[i] end
+		local previous = target.list[target.cycle]
+		local copy, cycle = {}, 1
+		for i = 1, #list do
+			copy[i] = list[i]
+			if list[i] == previous then cycle = i end
+		end
 		target.list = copy
-		target.cycle = 1
+		target.cycle = cycle
 		applyTarget(targetButton)
 	end
 
@@ -977,6 +1228,7 @@ local function refresh()
 	end
 end
 local refreshSoon = QoL.Coalesce(refresh)
+ns.On("DUNGEON_RUN_CHANGED", refreshSoon)
 -- Secure updates are queued by applyItem/applyTarget until combat ends.
 ns.On("SENDAFH_HIDDEN", refreshSoon)
 Buttons.Refresh = refresh
@@ -999,9 +1251,7 @@ local function create()
 	itemButton = newItemButton("SendaFHQuestItemButton")
 	hearthButton = newItemButton("SendaFHHearthButton")
 	targetButton = newButton("SendaFHTargetButton", targetTooltip)
-	targetButton.Icon:SetTexture(media("qol-target"))
-	targetButton.Icon:SetTexCoord(0, 1, 0, 1)
-	color(targetButton.Icon, "danger")
+	targetButton.portrait = compactFace(targetButton)
 	targetButton:HookScript("PostClick", function(self, _, down)
 		if down or self.dragging then return end
 		local n = #target.list
@@ -1081,6 +1331,7 @@ ns.On("SETTING_CHANGED", function(path)
 	if path == "qol.buttonTextSide" or path == "qol" or path == "" then
 		for i = 1, #set do placeLabel(set[i]) end
 	end
+	if path == "ui.skin" or path == "ui.scheme" or path == "ui.accent" or path == "ui" or path == "" then target.sig = nil; refreshSoon() end
 	if path:sub(1, 4) == "qol." or path == "qol" or path == "" then refreshSoon() end
 end)
 

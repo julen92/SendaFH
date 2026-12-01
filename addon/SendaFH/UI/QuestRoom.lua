@@ -44,6 +44,12 @@ local function build()
 	F.Hint:SetJustifyH("LEFT")
 	F.Hint:SetWordWrap(true)
 	F.Scroll = W.Scroll(F)
+	F.Free = W.Button(F, ns.L["Free mode"], function() if ns.Lookup.OpenJournal(false) then F:Hide() end end)
+	F.Free:SetSize(125, 26)
+	F.Free:SetPoint("BOTTOMLEFT", F, "BOTTOMLEFT", PAD, 8)
+	F.Handins = W.Button(F, ns.L["Ready to turn in"], function() if ns.Lookup.OpenJournal(true) then F:Hide() end end)
+	F.Handins:SetSize(125, 26)
+	F.Handins:SetPoint("LEFT", F.Free, "RIGHT", 8, 0)
 	F.rows = {}
 	ns.CloseOnEscape("SendaFHQuestRoom")
 	if ns.Gamepad and ns.Gamepad.Register then ns.Gamepad.Register(F, {}) end
@@ -110,13 +116,14 @@ function UI.LayoutQuestRoom()
 		y = y + r:GetHeight() + 8
 	end
 	for i = #(list or {}) + 1, #F.rows do F.rows[i]:Hide() end
-	local viewport = math.max(1, math.min(y, UIParent:GetHeight() * .85 - top - PAD))
+	local footer = 42
+	local viewport = math.max(1, math.min(y, UIParent:GetHeight() * .85 - top - footer))
 	F.Scroll:ClearAllPoints()
 	F.Scroll:SetPoint("TOPLEFT", F, "TOPLEFT", PAD, -top)
 	F.Scroll:SetSize(width - PAD * 2, viewport)
 	F.Scroll.Child:SetWidth(width - PAD * 2)
 	W.SetScrollContent(F.Scroll, y, viewport)
-	F:SetHeight(top + viewport + PAD)
+	F:SetHeight(top + viewport + footer)
 end
 
 function UI.ShowQuestRoom()
